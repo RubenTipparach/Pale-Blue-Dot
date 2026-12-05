@@ -1155,12 +1155,16 @@ pub fn move_ship_decks(
     ships: Query<(Entity, &HexShip)>,
     frame: Option<Res<PlanetRenderFrame>>,
     fleet: Option<Res<Ships>>,
+    site_decks: Query<(Entity, &SiteDeck)>,
+    mut commands: Commands,
 ) {
     let (Some(mut decks), Some(fleet)) = (decks, fleet) else {
         return;
     };
     let centre = frame.map_or(DVec3::ZERO, |f| f.physics_center());
-    decks.list.retain(|d| ships.get(d.ship).is_ok());
+    decks
+        .list
+        .retain(|d| ships.get(d.ship).is_ok() || site_decks.get(d.ship).is_ok());
     for (entity, ship) in &ships {
         let now = ship_frame(&ship.afloat, centre);
         if let Some(deck) = decks.list.iter_mut().find(|d| d.ship == entity) {
@@ -1174,6 +1178,103 @@ pub fn move_ship_decks(
             ship: entity,
             solids,
             motion: Motion { then: now, now },
+        });
+    }
+    site_deck_list(&mut decks, &fleet, centre, &site_decks, &mut commands);
+}
+
+/// A ship site's built layers as a deck (`vehicle-yards` design 18, the
+/// owner: "built ship layers is missing collision, please let me stand"):
+/// cut as a finished ship's cells are, in the site's turned frame, on the
+/// walker's own deck path; its ghost layers are not in it.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SiteDeck {
+    pub yard: u64,
+    pub built: u32,
+    pub cells: usize,
+}
+
+impl SiteDeck {
+    pub fn of(site: &ShipSite) -> Self {
+        Self {
+            yard: site.yard,
+            built: site.built,
+            cells: site.cells.len(),
+        }
+    }
+}
+
+/// A site's frame in the walker's space, as [`ship_frame`] is a ship's.
+pub fn site_frame(site: &ShipSite, centre: DVec3) -> Frame {
+    let pose = site.pose();
+    let o = pose.orientation;
+    Frame {
+        origin: (centre + pose.position).as_vec3(),
+        x: (o * DVec3::X).as_vec3(),
+        y: (o * DVec3::Y).as_vec3(),
+        z: (o * DVec3::Z).as_vec3(),
+    }
+}
+
+/// Keep one deck per ship site with a built layer, cut again whenever its
+/// built layers change. A site that has become its ship keeps its deck
+/// until the ship's own is in the list, so the walker is never dropped
+/// between them and never stands on both.
+fn site_deck_list(
+    decks: &mut ShipDecks,
+    fleet: &Ships,
+    centre: DVec3,
+    site_decks: &Query<(Entity, &SiteDeck)>,
+    commands: &mut Commands,
+) {
+    let ship_near = |decks: &ShipDecks, at: Vec3, site_e: Entity| {
+        decks
+            .list
+            .iter()
+            .any(|d| d.ship != site_e && d.solids.frame.origin.distance(at) < 0.5)
+    };
+    for (e, key) in site_decks {
+        let now = fleet.sites.iter().find(|s| SiteDeck::of(s) == *key);
+        if let Some(site) = now {
+            let f = site_frame(site, centre);
+            if let Some(d) = decks.list.iter_mut().find(|d| d.ship == e) {
+                d.motion.then = f;
+                d.motion.now = f;
+                d.solids.frame = f;
+            }
+            continue;
+        }
+        let gone_to_ship = !fleet.sites.iter().any(|s| s.yard == key.yard);
+        if gone_to_ship {
+            let at = decks
+                .list
+                .iter()
+                .find(|d| d.ship == e)
+                .map(|d| d.solids.frame.origin);
+            let handed = at.is_none_or(|at| ship_near(decks, at, e));
+            if !handed && !fleet.laid.is_empty() {
+                // The ship is laid and not in the world yet: hold on.
+                continue;
+            }
+        }
+        decks.list.retain(|d| d.ship != e);
+        if decks.carrying == Some(e) {
+            decks.carrying = None;
+        }
+        commands.entity(e).despawn();
+    }
+    for site in fleet.sites.iter().filter(|s| s.built > 0) {
+        let key = SiteDeck::of(site);
+        if site_decks.iter().any(|(_, k)| *k == key) {
+            continue;
+        }
+        let (built, _) = site.split();
+        let f = site_frame(site, centre);
+        let e = commands.spawn((Name::new("Ship site deck"), key)).id();
+        decks.list.push(ShipDeck {
+            ship: e,
+            solids: cut_deck(&fleet.config, &built, f),
+            motion: Motion { then: f, now: f },
         });
     }
 }

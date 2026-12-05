@@ -2113,6 +2113,24 @@ bill and strokes, a redesign), `ships::tests` (set out, struck to a ship,
 the dock refusing to flood), the locale test. In-game feel for the desktop
 session's playtest.
 
+**Built layers are stood on (owner, 2026-12-05: "built ship layers is
+missing collision, please let me stand").** The first build drew the built
+layers but gave them no collision, so the walker fell through. A site's
+built layers are now a deck on the walker's one deck path, the same as a
+finished ship's: `ships::move_ship_decks` keeps a `ShipDecks` entry for
+every site with a built layer, its solids cut by `cut_deck` from the built
+layers only (`ShipSite::split`) in the site's turned frame
+(`ships::site_frame`), keyed by a small `SiteDeck` entity. `Meets`,
+`WalkWorld` and the bot's route model all read `ShipDecks`, so they agree
+with no new path. The ghost layers are not cut, so they are walked
+through. When a layer is struck the deck is cut again in the same step.
+When the last layer makes the ship, the site's deck stays until the
+ship's own deck is in the list at the same frame origin, and both change
+over in one step: no gap and no double deck.
+
+Tests: `a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost`
+(walking) and `a_sites_built_layers_are_a_deck_handed_to_the_ship` (ships).
+
 ## The dock's walls hold its water (owner, 2026-12-05)
 
 The owner, at night in their drained basin (`yard-cp`): "water rendering not

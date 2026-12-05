@@ -505,3 +505,90 @@ fn a_ships_file_from_before_sites_reads_with_none() {
     let file: ShipFile = ron::from_str(text).unwrap();
     assert!(file.sites.is_empty());
 }
+
+/// Design 18 (the owner: "built ship layers is missing collision, please
+/// let me stand"): a site's built layers are a deck on the walker's path,
+/// cut again as layers are struck, with no deck while nothing is built; the
+/// finished ship's deck takes over in one step, never both at once after
+/// it and never neither.
+#[test]
+fn a_sites_built_layers_are_a_deck_handed_to_the_ship() {
+    use bevy::ecs::system::RunSystemOnce;
+    use pbd_core::vehicle::hex_ship::build::ShipSite;
+    let mut world = World::new();
+    let ships = Ships::default();
+    let design = ships.config.preset("sloop").unwrap();
+    let pose = ShipPose {
+        position: DVec3::new(0.0, 4800.0, 0.0),
+        orientation: pbd_core::DQuat::IDENTITY,
+        velocity: DVec3::ZERO,
+        angular_velocity: DVec3::ZERO,
+    };
+    let mut site = ShipSite::new(9, &ships.config, &design, pose);
+    let layers = site.layers();
+    world.insert_resource(ships);
+    world.init_resource::<ShipDecks>();
+    let step = |world: &mut World, site: Option<&ShipSite>| {
+        world.resource_mut::<Ships>().sites = site.into_iter().cloned().collect();
+        world.run_system_once(move_ship_decks).unwrap();
+        world.flush();
+    };
+    step(&mut world, Some(&site));
+    assert!(
+        world.resource::<ShipDecks>().list.is_empty(),
+        "nothing built"
+    );
+    site.strike(layers[0]).unwrap();
+    step(&mut world, Some(&site));
+    step(&mut world, Some(&site));
+    let decks = &world.resource::<ShipDecks>().list;
+    assert_eq!(decks.len(), 1);
+    let (built, _) = site.split();
+    let keel = built
+        .cells
+        .iter()
+        .find(|(_, b)| **b == Block::Keel)
+        .map(|(c, _)| *c)
+        .unwrap();
+    let top = float::cell_foot(keel) + DVec3::Y * 1.2;
+    let (floor, _) = decks[0].solids.stand_in(top.as_vec3(), 0.5);
+    assert!(
+        floor.is_some_and(|y| (y - 1.0).abs() < 0.05),
+        "the keel layer's top stood on: {floor:?}"
+    );
+    // A ghost layer is not in it: from over layer 1's top the floor found
+    // is still the keel layer's.
+    let (high, _) = decks[0]
+        .solids
+        .stand_in((top + DVec3::Y * 1.0).as_vec3(), 0.3);
+    assert!(
+        high.is_some_and(|y| (y - 1.0).abs() < 0.05),
+        "a ghost layer stood on: {high:?}"
+    );
+    // A second layer struck: cut again, still one deck.
+    site.strike(layers[1]).unwrap();
+    step(&mut world, Some(&site));
+    step(&mut world, Some(&site));
+    assert_eq!(world.resource::<ShipDecks>().list.len(), 1);
+    // Finished: the site gone and the ship laid, not yet in the world: the
+    // site's deck holds on.
+    while let Some(l) = site.current() {
+        site.strike(l).unwrap();
+    }
+    let record = site
+        .complete(1, &world.resource::<Ships>().config, FRAME)
+        .unwrap();
+    world.resource_mut::<Ships>().laid.push(record.clone());
+    step(&mut world, None);
+    step(&mut world, None);
+    assert_eq!(world.resource::<ShipDecks>().list.len(), 1, "no gap");
+    // The ship in the world: its deck in, the site's out, in one step.
+    let config = world.resource::<Ships>().config.clone();
+    let (d, p) = record.open(&config).unwrap();
+    world.resource_mut::<Ships>().laid.clear();
+    let ship = world.spawn(HexShip::new(1, &config, d, p)).id();
+    step(&mut world, None);
+    let decks = &world.resource::<ShipDecks>().list;
+    assert_eq!(decks.len(), 1, "never both");
+    assert_eq!(decks[0].ship, ship);
+}

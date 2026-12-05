@@ -6459,6 +6459,117 @@ mod tests {
         assert!(left > 0.05, "left with the deck's way: {left} m/s");
         assert!(landed, "landed with the way gone");
     }
+    /// `vehicle-yards` design 18 (the owner: "built ship layers is missing
+    /// collision, please let me stand"): a ship site's built layer is a deck
+    /// on the walker's own path. A walker set on the keel layer stands and
+    /// walks along it toward the bow; set over a ghost layer it falls
+    /// through it onto the built layer.
+    #[test]
+    fn a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost() {
+        use pbd_core::settlement::pieces::Frame;
+        use pbd_core::vehicle::hex_ship::build::ShipSite;
+        use pbd_core::vehicle::hex_ship::record::ShipPose;
+        use pbd_core::vehicle::hex_ship::{Block, float};
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let at = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
+        // Held a few metres over the ground, as on its keel blocks.
+        let floor = terrain.sample(at).floor_radius + 3.0;
+        let x = at.any_orthonormal_vector();
+        let frame = Frame {
+            origin: at * floor,
+            x,
+            y: at,
+            z: x.cross(at),
+        };
+        let config = pbd_core::vehicle::hex_ship::ShipConfig::shipped().unwrap();
+        let design = config.preset("sloop").unwrap();
+        let pose = ShipPose {
+            position: frame.origin.as_dvec3(),
+            orientation: bevy::math::DQuat::IDENTITY,
+            velocity: bevy::math::DVec3::ZERO,
+            angular_velocity: bevy::math::DVec3::ZERO,
+        };
+        let mut site = ShipSite::new(1, &config, &design, pose);
+        let keel = site.layers()[0];
+        site.strike(keel).unwrap();
+        let (built, ghost) = site.split();
+        assert!(!ghost.is_empty());
+        let solids = crate::ships::cut_deck(&config, &built, frame);
+        let mut app = app_with_terrain_at(terrain, flat);
+        let entity = app.world_mut().spawn_empty().id();
+        app.insert_resource(crate::ships::ShipDecks {
+            list: vec![crate::ships::ShipDeck {
+                ship: entity,
+                solids: solids.clone(),
+                motion: crate::ships::Motion {
+                    then: frame,
+                    now: frame,
+                },
+            }],
+            carrying: None,
+        });
+        // The aftmost keel cell, its top one layer up.
+        let aft = *built
+            .cells
+            .iter()
+            .filter(|(c, b)| c.layer == keel && **b == Block::Keel)
+            .map(|(c, _)| c)
+            .min_by_key(|c| c.q)
+            .expect("a keel cell");
+        let foot = float::cell_foot(aft).as_vec3();
+        let top = foot.y + 1.0;
+        let body = app.world().resource::<WalkingState>().body;
+        stand_in(&mut app, &solids, foot.x, top, foot.z);
+        for _ in 0..30 {
+            app.update();
+        }
+        let local = |app: &App| {
+            let p = app.world().get::<Position>(body).unwrap().0;
+            frame.local(p) - Vec3::Y * (HALF_HEIGHT + CONTACT_SKIN)
+        };
+        assert!(
+            (local(&app).y - top).abs() < 0.1,
+            "stands on the built layer: feet at {}, its top {top}",
+            local(&app).y
+        );
+        // Walk toward the bow (-z in the frame) along the keel.
+        app.world_mut().resource_mut::<WalkingState>().captured = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let start = local(&app);
+        for _ in 0..40 {
+            let p = app.world().get::<Position>(body).unwrap().0;
+            app.world_mut()
+                .resource_mut::<WalkingState>()
+                .face(p.normalize(), -frame.z);
+            app.update();
+            assert!(
+                (local(&app).y - top).abs() < 0.15,
+                "kept on the built layer walking: feet at {}",
+                local(&app).y
+            );
+        }
+        assert!(
+            start.z - local(&app).z > 0.5,
+            "walked along it: {start} to {}",
+            local(&app)
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyW);
+        // Over a ghost layer: set at the top of the layer above, the walker
+        // falls through it to the built one.
+        stand_in(&mut app, &solids, foot.x, top + 1.0, foot.z);
+        for _ in 0..90 {
+            app.update();
+        }
+        assert!(
+            (local(&app).y - top).abs() < 0.1,
+            "fell through the ghost to the built layer: feet at {}",
+            local(&app).y
+        );
+    }
 }
 
 /// `world-frames` guards (design 6): the walker simulated in local space
