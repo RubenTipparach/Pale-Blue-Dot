@@ -757,8 +757,9 @@ pub enum Hand {
 /// hand", read by single player, the server and the drawing alike.
 ///
 /// Dual wielding is a tool in the tool slot (drawn in the right hand) and a
-/// selected hotbar item that is drawn in the left hand beside it: a weapon or
-/// a light (`dual` is the app's predicate, the one the drawing mirrors by).
+/// selected hotbar item worked in the left hand beside it: a weapon (`dual`
+/// is the app's predicate; a light is drawn in the left but only held, so it
+/// leaves both buttons as below, `dual-wield` design 3c).
 /// Then the left button works the left hand (the hotbar item) and the right
 /// button the right (the tool slot's tool). Otherwise one thing is in hand,
 /// drawn in the right: the left button works it (a hotbar tool, else the tool

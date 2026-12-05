@@ -14,9 +14,10 @@
 
 ## 1b. A light beside a tool (design 3c, owner 2026-12-05)
 
-- [ ] 1b.1 `held::works_left` (weapons) puts the buttons; `left_handed` still draws
-- [ ] 1b.2 Tests: torch + pickaxe mines on the left button, places on the right
-- [ ] 1b.3 Stills underground, torch in the left, pickaxe working (desktop playtest if not taken here)
+- [x] 1b.1 `held::works_left` (weapons) puts the buttons; `left_handed` still draws
+- [x] 1b.2 Tests: torch + pickaxe mines on the left button, places on the right
+- [x] 1b.3 Stills: torch in the left, pickaxe in the right digging a pit at night with the left button held (`docs/screenshots/bucket-and-torch/torch-mining.jpg`, `PBD_WATER_SHOT=torch:100 --tool pickaxe --break 30`). Tests: `a_torch_beside_a_tool_leaves_the_left_button_digging`, `a_torch_is_drawn_left_and_the_tool_keeps_the_left_button`
+- [ ] 1b.4 Play it underground (for the desktop session's playtest)
 
 ## 2. Readers
 

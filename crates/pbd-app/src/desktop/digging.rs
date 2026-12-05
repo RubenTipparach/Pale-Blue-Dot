@@ -2884,7 +2884,7 @@ mod felled_tree_tests {
 
     /// A tree near the fields spawn on level ground, and an eye a pace east
     /// of it: the tree's key, the ground at its foot, and the eye.
-    fn tree_and_eye(fine: &PlanetFine, anchor: Vec3) -> (u32, Vec3, Vec3) {
+    fn tree_and_eye(fine: &PlanetFine, anchor: Vec3, stand_m: f32) -> (u32, Vec3, Vec3) {
         fine.set
             .finest_records()
             .iter()
@@ -2902,7 +2902,7 @@ mod felled_tree_tests {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize();
                 let base = d * (planet_radius() + r.direction_height[3]);
                 let east = Vec3::Y.cross(d).normalize();
-                let stand_d = (base + east * 1.7).normalize();
+                let stand_d = (base + east * stand_m).normalize();
                 let h = surface_height(stand_d);
                 ((h - r.direction_height[3]).abs() < 0.3).then(|| {
                     let eye = stand_d * (planet_radius() + h + pbd_app::walking::EYE_HEIGHT);
@@ -2919,16 +2919,36 @@ mod felled_tree_tests {
     /// of a tree that is felled or standing: the logs the tree has given and
     /// the cells dug.
     fn hold_at_the_foot(felled: bool, frames: usize) -> (u16, usize) {
+        let (logs, dug, _) = hold_with(felled, None, MouseButton::Left, frames, 1.7);
+        (logs, dug)
+    }
+
+    /// `hold_at_the_foot` with `selected` in the selected hotbar slot,
+    /// `button` held and the eye `stand_m` off the tree: the logs, the
+    /// cells dug, and the torches placed.
+    fn hold_with(
+        felled: bool,
+        selected: Option<Item>,
+        button: MouseButton,
+        frames: usize,
+        stand_m: f32,
+    ) -> (u16, usize, usize) {
         let anchor = super::super::spawn_direction(&super::super::Launch::parse(&[
             "--walk".into(),
             "--spawn".into(),
             "fields".into(),
         ]));
         let (fine, contact) = pbd_app::planet::test_ground(anchor);
-        let (tree, base, eye) = tree_and_eye(&fine, anchor);
+        let (tree, base, eye) = tree_and_eye(&fine, anchor, stand_m);
         let gather = pbd_app::config::GatherConfig::default();
         let mut save = WorldSave::memory_only();
-        let hotbar = super::super::slots::Hotbar::restore(&mut save);
+        let mut hotbar = super::super::slots::Hotbar::restore(&mut save);
+        if let Some(item) = selected {
+            let at = hotbar.0.selected();
+            hotbar
+                .0
+                .set(at, Some(pbd_core::inventory::Stack::new(item, 2)));
+        }
         if felled {
             let record = pbd_core::records::Record::of(
                 TREE_KIND,
@@ -2970,7 +2990,7 @@ mod felled_tree_tests {
             .add_message::<pbd_app::hotbar::Gained>()
             .add_message::<pbd_app::hotbar::Planted>()
             .add_message::<pbd_app::missions::Did>()
-            .add_systems(First, |mut b: ResMut<ButtonInput<MouseButton>>| b.clear())
+            .add_systems(Last, |mut b: ResMut<ButtonInput<MouseButton>>| b.clear())
             .add_systems(Update, dig_and_place);
         let up = eye.normalize();
         let at = Transform::from_translation(eye).looking_at(base, up);
@@ -2979,7 +2999,7 @@ mod felled_tree_tests {
         app.update();
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Left);
+            .press(button);
         for _ in 0..frames {
             app.update();
         }
@@ -2989,7 +3009,31 @@ mod felled_tree_tests {
             .get(TREE_KIND, u64::from(tree))
             .and_then(|r| r.read::<TreeTaken>())
             .map_or(0, |t| t.logs);
-        (logs, save.edits.all().len())
+        let edits = save.edits.all();
+        let torches = edits
+            .iter()
+            .filter(|e| e.material == Material::Torch)
+            .count();
+        (logs, edits.len() - torches, torches)
+    }
+
+    /// `dual-wield` design 3c (owner, 2026-12-05: "why can't I mine and
+    /// hold torch at same time?"): a torch selected beside the shovel in the
+    /// tool slot is held in the left hand, and the left button digs with
+    /// the shovel as with nothing selected; a right click places the torch
+    /// and digs nothing.
+    #[test]
+    fn a_torch_beside_a_tool_leaves_the_left_button_digging() {
+        let torch = Some(Item::Block(Material::Torch));
+        let (_, alone, _) = hold_with(true, None, MouseButton::Left, 120, 1.7);
+        let (_, dug, placed) = hold_with(true, torch, MouseButton::Left, 120, 1.7);
+        assert!(dug > 0, "the left button digs beside the torch");
+        assert_eq!(dug, alone, "at the shovel's own speed");
+        assert_eq!(placed, 0);
+        // Stood a cell off, so the torch is not placed where the eye stands.
+        let (_, dug, placed) = hold_with(true, torch, MouseButton::Right, 120, 3.4);
+        assert_eq!(placed, 1, "the right button places the torch");
+        assert_eq!(dug, 0, "and digs nothing");
     }
 
     /// Standing, the tree takes the hold and gives a log, and the ground

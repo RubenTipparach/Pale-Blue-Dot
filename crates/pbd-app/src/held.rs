@@ -48,10 +48,19 @@ pub mod weapon;
 pub mod weapon_swing;
 
 /// Whether a hotbar item is drawn in the left hand beside a tool in the
-/// tool slot (`dual-wield`): a weapon or a light. The one predicate the
-/// drawing mirrors by and [`pbd_core::inventory::Hands`] puts the buttons by.
+/// tool slot (`dual-wield`): a weapon or a light. The predicate the drawing
+/// mirrors by.
 pub fn left_handed(item: pbd_core::inventory::Item) -> bool {
-    light::LightKind::of(item).is_some() || weapon::weapon_of(item).is_some()
+    light::LightKind::of(item).is_some() || works_left(item)
+}
+
+/// Whether a hotbar item drawn in the left hand beside a tool is worked by
+/// the left button (`dual-wield` design 3c): a weapon only. A light is held,
+/// not worked, so beside a tool the left button keeps the tool and the right
+/// places the light. The predicate [`pbd_core::inventory::Hands`] puts the
+/// buttons by.
+pub fn works_left(item: pbd_core::inventory::Item) -> bool {
+    weapon::weapon_of(item).is_some()
 }
 use stroke::{
     DigBeat, Gear, Meets, Motion, PunchSettings, ShovelSettings, StrokeClock, StrokeSettings,
@@ -3169,5 +3178,47 @@ mod tests {
             "relit: {differ} of {}",
             at_rest.len()
         );
+    }
+}
+
+/// `dual-wield` design 3c: the hand an item is drawn in and the button that
+/// works it agree.
+#[cfg(test)]
+mod hands_tests {
+    use crate::fish::ToolSlot;
+    use crate::hotbar::Hotbar;
+    use pbd_core::goods::Good;
+    use pbd_core::inventory::{Hand, Item, Stack, Tool};
+    use pbd_core::terrain::Material;
+
+    fn hands(item: Item) -> pbd_core::inventory::Hands {
+        let mut tools = ToolSlot::default();
+        assert!(tools.0.hold(Tool::Pickaxe) || tools.0.held() == Some(Tool::Pickaxe));
+        let mut hotbar = Hotbar::default();
+        let at = hotbar.0.selected();
+        hotbar.0.set(at, Some(Stack::new(item, 1)));
+        tools.hands(Some(&hotbar))
+    }
+
+    #[test]
+    fn a_torch_is_drawn_left_and_the_tool_keeps_the_left_button() {
+        let torch = Item::Block(Material::Torch);
+        assert!(super::left_handed(torch), "drawn in the left hand");
+        let h = hands(torch);
+        assert!(!h.dual, "held, not wielded");
+        assert_eq!(h.tool_for(Hand::Left), Some(Tool::Pickaxe));
+        assert_eq!(h.tool_for(Hand::Right), None, "the right button places it");
+        assert_eq!(h.shown(), Some(Tool::Pickaxe), "the right hand's tool");
+        // A weapon beside the tool is wielded: each button its hand.
+        let spear = Item::Good(Good::STONE_SPEAR);
+        assert!(super::left_handed(spear));
+        let h = hands(spear);
+        assert!(h.dual);
+        assert_eq!(h.tool_for(Hand::Left), None);
+        assert_eq!(h.tool_for(Hand::Right), Some(Tool::Pickaxe));
+        // A block is not held in the left: the tool is in hand.
+        let dirt = Item::Block(Material::Dirt);
+        assert!(!super::left_handed(dirt));
+        assert!(!hands(dirt).dual);
     }
 }

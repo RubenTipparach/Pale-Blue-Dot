@@ -4094,7 +4094,7 @@ impl Bot {
 /// The game's own rule answers: the button whose hand holds the thing in
 /// use, a weapon's strike or the tool's stroke (`Hands::tool_for`).
 fn work_right(s: &Sight, strike: bool) -> bool {
-    let hands = pbd_core::inventory::Hands::of(s.tools, s.slots, pbd_app::held::left_handed);
+    let hands = pbd_core::inventory::Hands::of(s.tools, s.slots, pbd_app::held::works_left);
     stroke_on_right(&hands, strike)
 }
 
