@@ -15,22 +15,14 @@ A person SHALL be the figure the owner approved in M5 version 9's Faces tab
 deep at its head scale, on a short rounded body of six-sided pieces, about
 1.55 m in all, with a face of layered pieces 2 mm proud of the head's front
 (eye whites, pupils with catch-lights, lids, brows, a pixel mouth and blush),
-coloured from its town's people's palette with no outline round the
-figure. Each open eye's white SHALL be ringed by a thin ink rim that is part
-of the eye's own shape, near and on the far face card alike (design "Eyes
-with a rim", owner 2026-12-05). Its look SHALL be generated from the
-settlement and the person's index, the same on every visit.
+coloured from its town's people's palette with no outline. Its look SHALL be
+generated from the settlement and the person's index, the same on every
+visit.
 
 #### Scenario: A close look
 
 - **WHEN** the camera is a metre from a townsperson
 - **THEN** the block head, its eyes, brows and mouth read as the Faces tab's
-
-#### Scenario: A rim round every open eye
-
-- **WHEN** a person shows any expression with open eyes, near or far
-- **THEN** each eye's white is ringed by the lash line's ink, under the lid
-  where the lid is down, and no white meets bare skin
 
 #### Scenario: The same faces
 
