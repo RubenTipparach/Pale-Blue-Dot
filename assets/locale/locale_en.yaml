@@ -3023,6 +3023,13 @@ gantry:
   seaward: Seaward
   near: Near side
   far: Far side
+  work: Work the crane
+crane:
+  move: Move
+  raise: Raise
+  lower: Lower
+  build: Build
+  leave: Leave
 power:
   needs_rise: Needs higher ground
   trees: Trees in the way

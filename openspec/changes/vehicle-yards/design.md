@@ -2454,10 +2454,32 @@ not this change: a built mast layer's cells cut a `Surface::Ladder` up the
 mast's aft face in `deck::solids`, so the walker and the route model
 read it through the one deck path.
 
-**Built in this step.** The core: the hook's travel and drive, the reach
-rule, the preset's two numbers and the record's field. The crane mode,
-its camera, bindings group, prompts and the hook's drawing are the next
-tasks; the game was being played and its systems wait for a build.
+**Built.** First the core (`97667dee`): the hook's travel and drive, the
+reach rule, the preset's two numbers and the record's field. Then crane
+mode (`desktop/crane.rs`), with these choices as built (recommendation
+taken, ask only with screenshots):
+- **The hook's top is 16 m** over the basin's floor, not 20: the baked
+  gantry's girders stand 8.75 m over its rails and the rails 8 m over the
+  floor, so the hook hangs under the girders. A mast layer up to about
+  21 m is in reach.
+- **The camera is the architecture view's** (`BuildView`, with a `crane`
+  flag so build mode leaves it alone): it eases toward the hook and holds
+  the walker's pose, which Tab hands back unchanged. The mouse turns it by
+  a right drag, as build mode's does, within the limits above.
+- **No new controls group.** The crane reads its keys as their on-foot
+  defaults after the remap (W, A, S, D, Shift, F, and Tab, the pack's
+  second key), so a player's rebinds hold, and then takes the keyboard for
+  the frame so the pack, build mode and the click see nothing. Ctrl is no
+  on-foot slot, so it is fixed. The prompts name the key bound in each
+  default's place (`crane::bound`). A `crane` group with its own `Live`
+  context, rebindable apart from walking, is left for the controls
+  page's next change.
+- **F from the hook** is `ships::hook_target`: the nearest site's lowest
+  unbuilt layer, `Ok` within the site's reach of the platform. The stroke
+  is design 18's own (`ship_site::strike` with the crane's F).
+- **The hook is drawn at its height**, the rope scaled from the drum to
+  it (`dock::HookDrop`). The cradle is not drawn yet: it needs a baked
+  model (21.5).
 
 Tests: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends` (riding
 the crane raises the hook to a mast layer's reach, from the floor it does

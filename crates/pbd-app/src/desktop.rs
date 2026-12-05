@@ -12,6 +12,7 @@ mod construction;
 mod cpu_times;
 mod cracks;
 mod craft;
+mod crane;
 mod digging;
 mod dock;
 mod drops_view;
@@ -2196,6 +2197,7 @@ pub fn run(args: &[String]) {
     // A shipyard's dock: its gate and pump (`vehicle-yards` design 11).
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
+    .add_plugins(crane::plugin)
     .add_plugins(ship_builder::plugin)
     .add_plugins(ship_preview::plugin)
     .add_plugins(ship_breaking::plugin)

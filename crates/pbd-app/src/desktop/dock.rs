@@ -56,6 +56,8 @@ pub enum DockButton {
     Move(i8, i8),
     /// Held: a hand at the pump (design 16).
     Pump,
+    /// Crane mode (design 21).
+    Work,
 }
 
 #[derive(Component)]
@@ -217,6 +219,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ] {
                             button(row, kit, words, DockButton::Move(along, across));
                         }
+                        button(row, kit, tr("gantry.work"), DockButton::Work);
                     });
                     panel.spawn((
                         KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
@@ -363,6 +366,7 @@ pub fn press(
     (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
     fine: Option<Res<PlanetFine>>,
     save: Option<ResMut<WorldSave>>,
+    mut crane: ResMut<super::crane::Crane>,
 ) {
     let (Some(fine), Some(mut save)) = (fine, save) else {
         return;
@@ -374,6 +378,12 @@ pub fn press(
         return;
     };
     for (interaction, button) in &buttons {
+        if (*interaction, *button) == (Interaction::Pressed, DockButton::Work)
+            && let Some(place) = panel.place
+        {
+            crane.asked = Some((site, place));
+            continue;
+        }
         let (Interaction::Pressed, DockButton::Act(action)) = (*interaction, *button) else {
             continue;
         };
@@ -673,6 +683,24 @@ pub struct Trolley {
     rest_x: f32,
 }
 
+/// The hook's height on the gantry and the rope's length to it (design
+/// 21): the hook's place over the basin's floor, under the girders.
+#[derive(Component)]
+pub struct HookDrop {
+    site: u64,
+    /// The rail's height over the basin's floor, and the hook's highest
+    /// drawn place (its rest, under the trolley), on the gantry's y.
+    rail_over_floor: f32,
+    top_y: f32,
+    /// The rope's drum on the gantry's y; the rope is one metre long.
+    drum_y: Option<f32>,
+}
+
+/// The hook's y on the gantry for `hook_m` over the floor.
+pub fn hook_y(hook_m: f32, rail_over_floor: f32, top_y: f32) -> f32 {
+    (hook_m - rail_over_floor).min(top_y)
+}
+
 /// Load the shipyard's baked props once.
 pub fn load_props(world: &mut World) {
     pbd_app::yard_props::YardProps::ensure(world);
@@ -685,7 +713,7 @@ use pbd_app::dock::cell_foot as foot;
 /// far, up its y), and the trolley's offset across the beam from the
 /// middle, metres. Its feet are paired by their place along the dock
 /// (`Yard::gantry_feet`), so it runs square across.
-fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Quat, f32)> {
+pub(super) fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Quat, f32)> {
     let (f, n) = yard.gantry_feet(place)?;
     let travel = Travel::of(&yard.laid.layout, yard.preset);
     let mid = (f + n) * 0.5;
@@ -707,7 +735,7 @@ fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Quat, f32)> {
 
 /// Draw each near finished yard's gantry at its place and its coping
 /// lamps, and move the trolleys across.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn show(
     mut commands: Commands,
     looks: Option<Res<pbd_app::yard_props::YardProps>>,
@@ -717,7 +745,8 @@ pub fn show(
     frame: Option<Res<PlanetRenderFrame>>,
     mut places: ResMut<GantryPlaces>,
     mut views: Query<(Entity, &YardView, &mut Transform), Without<Trolley>>,
-    mut trolleys: Query<(&Trolley, &mut Transform), Without<YardView>>,
+    mut trolleys: Query<(&Trolley, Option<&HookDrop>, &mut Transform), Without<YardView>>,
+    mut drops: Query<(&HookDrop, &mut Transform), (Without<YardView>, Without<Trolley>)>,
 ) {
     let (Some(looks), Some(save)) = (looks, save) else {
         return;
@@ -733,6 +762,7 @@ pub fn show(
     // What should stand: each near yard's gantry once built, and its lamps
     // once it works.
     let mut wanted: BTreeMap<(u64, Option<u32>), (Vec3, Quat, f32)> = BTreeMap::new();
+    let mut hooks: BTreeMap<u64, f32> = BTreeMap::new();
     for &id in sites.by_id.keys() {
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
@@ -752,6 +782,7 @@ pub fn show(
                         Place::from_cm(cm, dock_of(&save, id).gantry_hook_cm, travel)
                     })
             });
+            hooks.insert(id, place.hook_m);
             if let Some((mid, rotation, across)) = gantry_pose(&yard, place) {
                 wanted.insert((id, None), (mid, rotation, across));
             }
@@ -771,9 +802,12 @@ pub fn show(
                 transform.translation = drawn(at);
                 transform.rotation = rotation;
                 if view.lamp.is_none() {
-                    for (t, mut tt) in &mut trolleys {
+                    for (t, drop, mut tt) in &mut trolleys {
                         if t.site == view.site {
                             tt.translation.x = t.rest_x + across;
+                            if let (Some(d), Some(&hook_m)) = (drop, hooks.get(&t.site)) {
+                                tt.translation.y = hook_y(hook_m, d.rail_over_floor, d.top_y);
+                            }
                         }
                     }
                 }
@@ -781,7 +815,19 @@ pub fn show(
             None => commands.entity(entity).despawn(),
         }
     }
+    for (drop, mut transform) in &mut drops {
+        let Some(&hook_m) = hooks.get(&drop.site) else {
+            continue;
+        };
+        if let Some(drum) = drop.drum_y {
+            let y = hook_y(hook_m, drop.rail_over_floor, drop.top_y);
+            transform.scale.y = (drum - y).max(0.05);
+        }
+    }
     for ((site, lamp), (at, rotation, across)) in wanted {
+        let rail_over_floor = Yard::of(&sites, &data.presets, site).map_or(8.0, |y| {
+            f32::from(y.preset.basin_layers + y.preset.coping_layers)
+        });
         let mut root = commands.spawn((
             Transform::from_translation(drawn(at)).with_rotation(rotation),
             Visibility::default(),
@@ -819,15 +865,26 @@ pub fn show(
                             MeshMaterial3d(look.material.clone()),
                         ));
                     }
-                    t.spawn((looks.rest("gantry_rope"), Visibility::default()))
-                        .with_children(|r| {
-                            for look in looks.under(GANTRY_CRANE, "gantry_rope") {
-                                r.spawn((
-                                    Mesh3d(look.mesh.clone()),
-                                    MeshMaterial3d(look.material.clone()),
-                                ));
-                            }
-                        });
+                    let top_y = looks.rest("gantry_hook").translation.y;
+                    let drum_y = trolley.translation.y + 0.3;
+                    t.spawn((
+                        looks.rest("gantry_rope"),
+                        Visibility::default(),
+                        HookDrop {
+                            site,
+                            rail_over_floor,
+                            top_y,
+                            drum_y: Some(drum_y),
+                        },
+                    ))
+                    .with_children(|r| {
+                        for look in looks.under(GANTRY_CRANE, "gantry_rope") {
+                            r.spawn((
+                                Mesh3d(look.mesh.clone()),
+                                MeshMaterial3d(look.material.clone()),
+                            ));
+                        }
+                    });
                 });
             let mut hook = looks.rest("gantry_hook");
             let hook_x = hook.translation.x;
@@ -839,6 +896,12 @@ pub fn show(
                     Trolley {
                         site,
                         rest_x: hook_x,
+                    },
+                    HookDrop {
+                        site,
+                        rail_over_floor,
+                        top_y: hook.translation.y,
+                        drum_y: None,
                     },
                 ))
                 .with_children(|h| {

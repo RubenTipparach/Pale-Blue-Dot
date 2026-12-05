@@ -206,7 +206,7 @@ pub struct YardPreset {
     #[serde(default)]
     pub gantry_across_m_s: f32,
     /// The hook's speed up and down, metres a second, and the highest the
-    /// hook's platform rises above the basin's floor, metres (design 21:
+    /// hook's platform rises above the basin's floor, metres, under the girders (design 21:
     /// the crane carries the builder up to a mast's layers).
     #[serde(default)]
     pub gantry_hook_m_s: f32,

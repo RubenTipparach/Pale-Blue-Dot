@@ -552,7 +552,31 @@ pub fn strike_target(
         .filter(|c| c.layer == layer)
         .map(|c| (site_cell(site, *c).as_vec3().distance(eye) - r).max(0.0))
         .fold(f32::INFINITY, f32::min);
-    Some(if near <= reach_m { Ok(layer) } else { Err(near) })
+    Some(if near <= reach_m {
+        Ok(layer)
+    } else {
+        Err(near)
+    })
+}
+
+/// The layer a site's crane hook works (`vehicle-yards` design 21): its
+/// lowest unbuilt layer, `Ok` within `reach_m` of the hook's platform,
+/// else how far it is. None for a finished site.
+pub fn hook_target(site: &ShipSite, hook: Vec3, reach_m: f32) -> Option<Result<i32, f32>> {
+    let layer = site.current()?;
+    let (_, ghost) = site.split();
+    let r = pbd_core::vehicle::hex_ship::CELL_R as f32;
+    let near = ghost
+        .cells
+        .keys()
+        .filter(|c| c.layer == layer)
+        .map(|c| (site_cell(site, *c).as_vec3().distance(hook) - r).max(0.0))
+        .fold(f32::INFINITY, f32::min);
+    Some(if near <= reach_m {
+        Ok(layer)
+    } else {
+        Err(near)
+    })
 }
 
 /// Whether a ship is being built in yard `yard`'s dock, as the ships file

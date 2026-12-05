@@ -244,7 +244,7 @@ mod tests {
     fn the_hook_rises_to_a_masts_layer_and_stops_at_its_ends() {
         let p = preset();
         let t = Travel::of(&layout(&p), &p);
-        assert!((t.hook_m - 20.0).abs() < 1e-5, "{t:?}");
+        assert!((t.hook_m - 16.0).abs() < 1e-5, "{t:?}");
         let reach = 5.0;
         // A mast layer 14 to 15 m over the floor, 1 m across the plan.
         let (lo, hi, apart) = (14.0, 15.0, 1.0);

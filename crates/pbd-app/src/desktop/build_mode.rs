@@ -387,6 +387,9 @@ pub fn drive_view(
     time: Res<Time>,
     mut commands: Commands,
 ) {
+    if view.crane {
+        return;
+    }
     if view.on && !mode.on {
         view.leave();
         info!("BUILD view off");

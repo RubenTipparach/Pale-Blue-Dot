@@ -181,8 +181,11 @@ pub fn strike(
         ResMut<pbd_app::construction::SiteStrike>,
         ResMut<SiteTick>,
     ),
-    mut note: ResMut<FarmNote>,
-    mut work: ResMut<ShipStriking>,
+    (mut note, mut work, crane): (
+        ResMut<FarmNote>,
+        ResMut<ShipStriking>,
+        Res<super::crane::Crane>,
+    ),
 ) {
     let tun = &data.tun;
     let (Some(mut save), Some(mut ships)) = (save, ships) else {
@@ -212,20 +215,41 @@ pub fn strike(
     // F on any layer of a site works its lowest unbuilt layer (the owner:
     // "instead of this message pop up 'finish layer below' just build it
     // bro"), reached from where the player stands.
-    let aimed = on_foot
-        .then(|| {
-            ships.sites.iter().find_map(|s| {
-                pbd_app::ships::strike_target(s, eye, look, tun.reach_m).map(|t| (s.yard, t))
+    // From the crane (design 21): the hook's platform is the reach's
+    // middle, and the crane's F the key.
+    let from_hook = crane.on().then_some(crane.hook).flatten();
+    let aimed = if let Some(hook) = from_hook {
+        ships
+            .sites
+            .iter()
+            .filter_map(|s| pbd_app::ships::hook_target(s, hook, tun.reach_m).map(|t| (s.yard, t)))
+            .min_by(|a, b| {
+                let d = |t: &Result<i32, f32>| t.as_ref().map_or_else(|d| *d, |_| 0.0);
+                d(&a.1).total_cmp(&d(&b.1))
             })
-        })
-        .flatten();
+    } else {
+        on_foot
+            .then(|| {
+                ships.sites.iter().find_map(|s| {
+                    pbd_app::ships::strike_target(s, eye, look, tun.reach_m).map(|t| (s.yard, t))
+                })
+            })
+            .flatten()
+    };
+    let (held, tapped) = if crane.on() {
+        (crane.build_held, crane.build_tapped)
+    } else {
+        (
+            keys.pressed(KeyCode::KeyF),
+            keys.just_pressed(KeyCode::KeyF),
+        )
+    };
     let key = aimed.and_then(|(y, t)| t.ok().map(|l| (y, l)));
     if key != work.aimed {
         work.aimed = key;
         work.strokes = 0;
     }
     let now = time.elapsed_secs();
-    let held = keys.pressed(KeyCode::KeyF);
     let Some((yard, target)) = aimed.filter(|_| held) else {
         work.clock
             .step(false, 0.0, tun.first_stroke_s, tun.stroke_s);
@@ -235,7 +259,7 @@ pub fn strike(
         Ok(layer) => layer,
         Err(_) => {
             // Out of reach: the NEXT PIECE tick and the marker point at it.
-            if keys.just_pressed(KeyCode::KeyF) {
+            if tapped {
                 note.say(now, tr("farm.too_far"));
             }
             work.clock
@@ -251,7 +275,7 @@ pub fn strike(
     let Some(striker) = best_striker(tool, &hotbar.0, |g| {
         pbd_app::survival::striker_broken(&save, g)
     }) else {
-        if keys.just_pressed(KeyCode::KeyF) {
+        if tapped {
             note.say(
                 now,
                 match tool {

@@ -184,6 +184,9 @@ pub struct BuildView {
     /// The aerial view's tether (`vehicle-yards` design 8): the camera's
     /// eye kept within a reach of the player's feet along the ground.
     pub tether: Option<Tether>,
+    /// Held over the gantry's hook by crane mode (`vehicle-yards` design
+    /// 21), which drives it; build mode leaves it alone.
+    pub crane: bool,
     /// The eye and the point looked at, planet-centred, as drawn: eased
     /// toward [`BuildView::target`].
     shown: Option<(DVec3, DVec3)>,
