@@ -760,6 +760,13 @@ optimisation, so a small change rebuilds in seconds (about 10 s for a
 comment edit, 20 s for a changed constant in `walking.rs`), where
 `--release` takes 9-15 minutes.
 
+**Tests and clippy too (owner, 2026-12-05):** "Always run with fast. Release
+is only for perf". Every `cargo test`, `cargo clippy` and `cargo check` passes
+`--profile fast`, so it reuses `target/fast`. Never the default `dev`
+profile: it builds a second full copy into `target/debug` (52 GB on
+2026-12-05, which filled the disk). No agent makes its own target directory
+or worktree build.
+
 `--release` (`build-play.bat --full`) is for performance work only:
 `tools/perf_suite.py`, `--frame-log` numbers, benchmark reports and their
 captures. When the owner wants to play, build `fast`, skip tests, clippy and
