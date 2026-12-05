@@ -512,6 +512,23 @@ impl Layout {
         out
     }
 
+    /// The dock walls' edges: each basin cell and a coping cell beside it,
+    /// where a `DockWall` stands (design 11, "The dock's walls hold its
+    /// water"). With [`Self::gate_edges`], every edge round the basin.
+    pub fn wall_edges(&self) -> Vec<(Hex, Hex)> {
+        let coping: BTreeSet<Hex> = self.coping.iter().copied().collect();
+        let mut out = Vec::new();
+        for &c in &self.basin {
+            for d in 0..6u8 {
+                let n = step(c, d);
+                if coping.contains(&n) {
+                    out.push((c, n));
+                }
+            }
+        }
+        out
+    }
+
     /// The cells a site's ground is read in: the basin and its coping.
     pub fn footprint(&self) -> Vec<Hex> {
         self.basin.iter().chain(&self.coping).copied().collect()
@@ -577,6 +594,16 @@ impl Laid {
     pub fn gate_edges(&self) -> Vec<(u32, u32)> {
         self.layout
             .gate_edges()
+            .into_iter()
+            .map(|(a, b)| (self.key(a), self.key(b)))
+            .collect()
+    }
+
+    /// The dock walls' edges by key: the pairs the water rule sees no
+    /// neighbour across once the dock stands.
+    pub fn wall_edges(&self) -> Vec<(u32, u32)> {
+        self.layout
+            .wall_edges()
             .into_iter()
             .map(|(a, b)| (self.key(a), self.key(b)))
             .collect()

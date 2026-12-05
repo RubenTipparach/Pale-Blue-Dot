@@ -429,6 +429,24 @@ pub fn lamps(
     out
 }
 
+/// The edges of a yard's built dock walls (`DockWall` pieces, each on the
+/// edge between a basin cell and a coping cell): the barriers no water
+/// crosses. A wall not yet built, or taken down, is no barrier.
+pub fn wall_barriers(yard: &Yard, built: &BTreeMap<u64, Piece>) -> Vec<(u32, u32)> {
+    yard.pieces()
+        .filter(|p| pbd_core::building::site::is_built(built, p))
+        .filter_map(|p| match p.shape {
+            pbd_core::building::Shape::Yard {
+                cell,
+                across,
+                part: Part::DockWall,
+                ..
+            } => Some(dock::edge(cell, across)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Every shut dock gate's edges, and the cells to queue where a gate lets
 /// the sea through.
 pub fn gates(
@@ -446,6 +464,11 @@ pub fn gates(
         let works = dock_of(save, id).works;
         let gate = yard.built(built, Part::Gate).is_some();
         closed.extend(dock::closed_edges(&yard.laid, gate, works));
+        // Each built dock wall holds water across its edge, at every layer,
+        // whatever the gate does (design 11): a coping cell of sand that
+        // slumps, or a corner the sea reaches, never lets the sea round the
+        // shut gate into a drained basin.
+        closed.extend(wall_barriers(&yard, built));
         if gate && works.passes() {
             open.extend(yard.gate_cells());
         }

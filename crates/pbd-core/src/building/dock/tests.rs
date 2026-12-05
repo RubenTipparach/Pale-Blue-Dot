@@ -579,3 +579,44 @@ fn the_pump_works_once_it_the_gate_and_the_walls_stand() {
         "Build the gate first"
     );
 }
+
+/// The row with the sea standing in the land's column too (a coping cell of
+/// sand the sea reached and slumped, as at `yard-cp` 2026-12-05), settled
+/// with `closed` as the barriers. The basin's water after.
+fn settled_with_wet_coping(works: Works, closed: BTreeSet<(u32, u32)>) -> Water {
+    let mut row = Row::new();
+    for l in 1..SEA {
+        row.cells.insert(id(9, l), Cell::Source);
+    }
+    row.joined = works.passes();
+    let mut gated = Gated {
+        grid: &mut row,
+        closed: &closed,
+        key: col,
+    };
+    let mut queue = Queue::new();
+    let ids: Vec<u32> = gated.grid.cells.keys().copied().collect();
+    for at in ids {
+        queue.touch(&gated, at);
+    }
+    queue.settle(&mut gated, Rules::default(), 400);
+    assert!(queue.is_empty(), "the rule settles");
+    row.water()
+}
+
+/// A fully built dock is watertight (owner, 2026-12-05: "leaky walls,
+/// please fix so water never leaks into a fully built dock"): with the
+/// gate shut and the dock wall built, a drained basin beside the sea on
+/// both sides stays dry; open the gate and it floods; take the wall away
+/// and the sea leaks in at that edge.
+#[test]
+fn a_built_dock_is_watertight_and_leaks_where_a_wall_is_missing() {
+    let gate = edge(MOUTH, *BASIN.start());
+    let wall = edge(*BASIN.end(), 9);
+    let shut = settled_with_wet_coping(Works::Shut, [gate, wall].into_iter().collect());
+    assert!(shut.dry(), "walls and shut gate: {shut:?}");
+    let open = settled_with_wet_coping(Works::Open, [wall].into_iter().collect());
+    assert!(open.full(), "the gate open: {open:?}");
+    let leaky = settled_with_wet_coping(Works::Shut, [gate].into_iter().collect());
+    assert!(!leaky.dry(), "no wall: the sea leaks in, {leaky:?}");
+}

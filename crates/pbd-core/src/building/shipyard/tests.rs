@@ -738,3 +738,44 @@ fn a_walker_walks_on_the_dock_walls_and_the_gate() {
     assert!(!s.holds_in(Vec3::new(m.x, f + SKIN + HALF, m.z), HALF, RADIUS));
     assert!(s.holds_in(Vec3::new(m.x, f - 1.5, m.z), HALF, RADIUS));
 }
+
+/// The dock's walls hold its water (design 11, found at `yard-cp`
+/// 2026-12-05): every edge round the basin is a dock wall's or the gate's,
+/// so with both closed no basin cell has a neighbour the water reaches
+/// outside the basin, and the wall edges are the `DockWall` pieces' own.
+#[test]
+fn every_edge_round_the_basin_is_a_wall_or_the_gate() {
+    let l = layout(&preset());
+    let inside: BTreeSet<Hex> = l.basin.iter().copied().collect();
+    let mut held: BTreeSet<(Hex, Hex)> = l.wall_edges().into_iter().collect();
+    held.extend(l.gate_edges());
+    for &c in &l.basin {
+        for d in 0..6u8 {
+            let n = step(c, d);
+            if !inside.contains(&n) {
+                assert!(held.contains(&(c, n)), "{c:?} -> {n:?} holds no water");
+            }
+        }
+    }
+    let walls: BTreeSet<(Hex, Hex)> = l.wall_edges().into_iter().collect();
+    assert!(walls.is_disjoint(&l.gate_edges().into_iter().collect()));
+    for turn in [0, 2, 5] {
+        let (patch, pieces) = the_pieces(turn);
+        let cells = plan_cells(&patch, &preset(), patch.keys[0], turn).unwrap();
+        let laid = lay(&preset(), &cells).unwrap();
+        let edges: BTreeSet<(u32, u32)> = laid.wall_edges().into_iter().collect();
+        let built: BTreeSet<(u32, u32)> = pieces
+            .iter()
+            .filter_map(|p| match p.shape {
+                Shape::Yard {
+                    cell,
+                    across,
+                    part: Part::DockWall,
+                    ..
+                } => Some((cell, across)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(edges, built, "turn {turn}");
+    }
+}

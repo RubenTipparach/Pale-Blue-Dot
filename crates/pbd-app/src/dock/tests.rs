@@ -73,7 +73,11 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert!(builds.place(&mut save, all));
     assert!(yard.working(&builds.pieces));
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Dry);
-    let edges = yard.laid.gate_edges().len();
+    // The shut gate and the dock's walls, which hold its water whatever the
+    // gate does (design 11, "The dock's walls hold its water").
+    let walls = yard.laid.wall_edges().len();
+    assert!(walls > 0);
+    let edges = yard.laid.gate_edges().len() + walls;
     let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
     assert_eq!(
         (closed.len(), open.len()),
@@ -152,6 +156,9 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
         Ok(Works::Open)
     );
     assert_eq!(state_of(&yard, &save, &material(&save)), State::GateOpen);
+    let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
+    assert_eq!(closed.len(), walls, "the gate open, the walls still hold");
+    assert!(!open.is_empty());
     assert_eq!(
         {
             let m = material(&save);

@@ -2112,3 +2112,69 @@ order rule, a half-built site is no ship and the last layer makes one, the
 bill and strokes, a redesign), `ships::tests` (set out, struck to a ship,
 the dock refusing to flood), the locale test. In-game feel for the desktop
 session's playtest.
+
+## The dock's walls hold its water (owner, 2026-12-05)
+
+The owner, at night in their drained basin (`yard-cp`): "water rendering not
+working right here", "this area where there's water isn't fully drained",
+"the water surface hexes", "also a wall on the shipyard is missing". From the
+basin floor: hex-celled water tops overhead, a vertical face of water where a
+dock wall should be beside the gate, a flowing sheet over the floor, and the
+underwater tint on the lower walls.
+
+**Measured, not guessed: the save's own cells.** The final material of every
+basin cell, read back from `saves/yard-cp/edits.v1.log` (read only; the
+basin is layers 138 to 144, the sea's first air layer 145):
+- the pump took every one of the 350 basin cells (50 cells, 7 layers) to air,
+  journaled under the yard;
+- AFTER that the water rule wrote water back in: the two seaward basin cells
+  of the first row (`1326159394`, `1326159395`) hold falling water (79) from
+  layer 139 to 143, and the whole floor layer 138 holds flowing water at
+  levels 64 to 71, a slope running away from that corner;
+- the cell beyond the row's seaward end, `1326159396`, is not a basin cell:
+  it is the coping's corner by the gate (its basin neighbours are not all
+  seaward, so the layout makes it coping, not mouth). It was sand; the sea
+  reached it, its sand fell (`falling-sand`, `@wsand` edits at layers 138 to
+  144) and the rule made it still water from 138 to 143. That is the wall of
+  water the owner saw, and the hex tops overhead are the falling cells' and
+  its own.
+
+**The cause.** Only the gate's edges were closed to the water
+(`dock::closed_edges`). The dock walls (`DockWall`, on each basin-coping
+edge) were drawn pieces, but the rule saw open edges there; the coping is the
+ground the yard stands on. Where that ground is sand by the sea, it slumps,
+the sea stands in the corner cell, and from there it pours round the shut
+gate into the basin, faster than a hand pump lifts it. So the basin never
+drained there, and the water drawn was real water the rule kept making: the
+sim and the mesher were both right about the cells; the cells were wrong.
+
+**Why it looked like a timer** (owner: "must be a timer or something"):
+every leaked cell in the log is the flow rule's (`@wwater:flow/0`), none
+the yard's; no sluice, tide or reload wrote one. The pump's cells do not
+queue the rule (`apply_pumped`), so a drained basin sits still until
+something wakes the rule beside the slumped corner (a tier rebuild queues
+every edited water cell, or a neighbour's flow), and then the sea comes
+round the gate at a cell a tick (one a second).
+
+This is a correctness bug, not a look change: nothing about how falling water
+is drawn changes, so the waterfall rule's mockup does not apply.
+
+**The fix.** Every edge round the basin is a dock wall's or the gate's
+(`Layout::wall_edges` with `gate_edges`), and each BUILT dock wall's edge
+is closed to the water at every layer whatever the works (`dock::gates`
+through `dock::wall_barriers`, read from the built `DockWall` pieces, into
+the one closed-edge set the rule's `water_sides_of` already reads for the
+gate), so a fully built dock with its gate shut is watertight and water
+crosses into or out of it only through the gate. A wall not built, or taken
+down, is no barrier, and leaks at that edge. The gate's own edges open and close as before. In `yard-cp` the leaked
+water then has no source: queued at the build as edited water, the falling
+and flowing cells dry by the rule, and the pump lifts what stands.
+
+Proven by `every_edge_round_the_basin_is_a_wall_or_the_gate` (pbd-core: the
+two edge sets cover the basin's ring and the wall edges are the `DockWall`
+pieces') and `the_pump_house_works_the_dock_and_it_comes_back` (the walls'
+edges closed with the gate shut, and still closed with it open). The
+underwater tint and the sea's sheet already follow the columns
+(`dry-holes`); over a drained basin they were drawing the leaked water.
+Stills of the basin before and after are owed by the desktop once the game
+is closed.
