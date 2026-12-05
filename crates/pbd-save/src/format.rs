@@ -1016,7 +1016,7 @@ mod tests {
         }
         assert_eq!(codes.len(), 16);
         for block in Material::ALL {
-            assert!(material_code(block) < 64, "{block:?}");
+            assert!(!(64..80).contains(&material_code(block)), "{block:?}");
         }
         let author = crate::water_author();
         let edit = Edit {
@@ -1130,7 +1130,7 @@ mod tests {
             "",
             "7",
             "7 3",
-            "7 3 99",                       // no material has that code
+            "7 3 250",                      // no material has that code
             "7 3 1 b3,64",                  // a partial hotbar
             "7 3 1 x9,1 - - - - - - - - -", // no item kind is x
             "not a line at all",

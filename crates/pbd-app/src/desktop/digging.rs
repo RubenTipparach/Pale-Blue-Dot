@@ -1536,6 +1536,14 @@ pub fn dig_and_place(
             info!("PLACE refused: the selected slot holds no block");
             return;
         };
+        // One good, four ways to set it (`early-power` design 15.3): a
+        // wooden shaft lies along the axis nearest the view, or stands
+        // upright when the player looks steeply up or down.
+        let material = if material.shaft_axis().is_some() {
+            pbd_app::power::shaft_for_view(place.cell, look)
+        } else {
+            material
+        };
         if super::farm::crop_in_the_way(&fine, &edits, place.cell, place.layer) {
             info!(
                 "PLACE refused: a crop grows in cell {} layer {}",
@@ -1585,7 +1593,12 @@ pub fn dig_and_place(
             material,
             place.cell,
             place.layer as u16,
-        ) {
+        )
+        // A shaft where it can lie and rest (design 15.3): "Needs a
+        // gearbox here", "Needs a support".
+        .and_then(|()| {
+            pbd_app::power::may_place_shaft(&edits, &fine, material, place.cell, place.layer as u16)
+        }) {
             info!(
                 "PLACE refused: {material:?} at cell {}: {why:?}",
                 place.cell
@@ -1646,6 +1659,18 @@ pub fn dig_and_place(
                     place.layer as u16,
                     material,
                     &slots.0,
+                );
+            }
+            // A windmill faces the way the player looked, snapped to a
+            // twelfth (`early-power` design 15.1): aimed by looking into
+            // the wind.
+            if material == Material::Windmill
+                && let Some(facing) = pbd_app::power::facing_for_view(place.cell, look)
+            {
+                pbd_app::power::face_new_windmill(
+                    &mut edits,
+                    (place.cell, place.layer as u16),
+                    facing,
                 );
             }
             did.write(pbd_app::missions::Did::block(
@@ -1817,6 +1842,7 @@ pub(super) fn species_of(fine: &PlanetFine, cell: u32) -> Option<pbd_core::tree_
     let r = &fine.set.finest_records()[record_of(fine, cell)?];
     pbd_core::tree_kit::pick_word_in(
         pbd_app::planet::terrain_config().flora.roster(),
+        &pbd_app::planet::terrain_config().trees,
         r.spare[0],
         r.metadata[1],
     )
@@ -2664,6 +2690,8 @@ mod placed_tests {
                 // Turned soil is dirt again (`farming-and-smelting` decision 2).
                 Material::Tilled => Item::Block(Material::Dirt),
                 Material::Ore => pbd_core::station::ore_yield(cell, under as u16 + 1, true),
+                // A shaft on any axis is the one shaft item (`early-power` design 15).
+                shaft if shaft.shaft_axis().is_some() => Item::Block(Material::WoodenShaft0),
                 other => Item::Block(other),
             };
             assert_eq!(

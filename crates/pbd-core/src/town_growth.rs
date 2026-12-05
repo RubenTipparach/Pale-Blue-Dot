@@ -86,11 +86,22 @@ pub struct Tunables {
     pub template_workshop_words: Vec<String>,
     /// Planks a weathered house's mending asks for (design 9).
     pub mend_planks: u32,
+    /// Whether a town wants power at its town stage. Not in the file: it
+    /// is `phases.ron`'s (`early-power` design 16.4), where the want waits
+    /// for electricity's phase.
+    #[serde(skip)]
+    pub power_want: bool,
 }
 
 impl Tunables {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let t: Tunables = ron::from_str(text).map_err(|e| format!("town_growth.ron: {e}"))?;
+        Self::parse_at(text, crate::phase::Phases::shipped())
+    }
+
+    /// [`Tunables::parse`] for a build playing `phases`.
+    pub fn parse_at(text: &str, phases: &crate::phase::Phases) -> Result<Self, String> {
+        let mut t: Tunables = ron::from_str(text).map_err(|e| format!("town_growth.ron: {e}"))?;
+        t.power_want = !phases.want_later("power");
         t.validate()?;
         Ok(t)
     }
@@ -411,7 +422,8 @@ pub fn needs_for(life: &TownLife, inputs: &Inputs, t: &Tunables, people: u32) ->
         food: share(life.store, p * t.food_per_resident),
         water: share(water as f32, p),
         work: share(inputs.jobs, p * t.jobs_per_resident),
-        power: (life.stage == Stage::Town).then(|| share(inputs.powered as f32, households)),
+        power: (t.power_want && life.stage == Stage::Town)
+            .then(|| share(inputs.powered as f32, households)),
     }
 }
 

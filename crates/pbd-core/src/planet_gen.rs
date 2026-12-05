@@ -167,6 +167,14 @@ pub struct TerrainConfig {
     /// ecumenopolis): every dry top paved, every lot built on
     /// ([`crate::ecumenopolis`]). `None` everywhere but Metropoline v4.
     pub ecumenopolis: Option<crate::ecumenopolis::Ecumenopolis>,
+    /// A garden world's greens from its own ground (`intro-cutscene`
+    /// design 54, [`crate::meadows`]): drawn, never in the ground. `None`
+    /// everywhere but Solaria v4.
+    pub meadows: Option<crate::meadows::Meadows>,
+    /// A forest's rim thins into the open (`intro-cutscene` design 58,
+    /// [`crate::forest_edge`]): drawn, never in the ground. `None`
+    /// everywhere but Sequoia v4 and Solaria v5.
+    pub forest_edge: Option<crate::forest_edge::ForestEdge>,
 }
 
 /// A city world's cities (`intro-cutscene` design 23y): the site survey
@@ -290,7 +298,19 @@ pub struct Ranges {
 impl TerrainConfig {
     /// The main body's generator as the running build makes a new world:
     /// the newest version [`Self::for_version`] carries.
-    pub const TENEBRIS: Self = Self::TENEBRIS_V16;
+    pub const TENEBRIS: Self = Self::TENEBRIS_V17;
+
+    /// Generator version 17 (`rivers-reach-the-sea`, the owner 2026-12-04:
+    /// "there are rivers in the game that dont pour out to sea"): version 16
+    /// with every river reaching the open sea. A river that met sea-level
+    /// water shut in by land runs through it and on to the sea, at the sea's
+    /// level from there; a mouth comes down to the sea's level and raises no
+    /// bank over ground under the sea. Off the rivers' valleys it is version
+    /// 16.
+    pub const TENEBRIS_V17: Self = Self {
+        rivers: Some(crate::rivers::RiverSettings::V17),
+        ..Self::TENEBRIS_V16
+    };
 
     /// Generator version 16 (`ocean-environments` design B30, "reefs should
     /// increase to 10%"): version 15 with more reef. Every height, biome and
@@ -492,6 +512,8 @@ impl TerrainConfig {
         cities: None,
         farms: None,
         ecumenopolis: None,
+        meadows: None,
+        forest_edge: None,
     };
 }
 
@@ -593,8 +615,20 @@ pub mod worlds {
     /// Metropoline the ecumenopolis (design 23y): v2's ground, every dry top
     /// paved and every lot built on; no cities of towns.
     pub const METROPOLINE_V4: u32 = 4_004;
+    /// Metropoline with more sea (design 52): v4 at a lower land bias, about
+    /// 46 % of it sea where v4 had 30 %.
+    pub const METROPOLINE_V5: u32 = 4_005;
+    /// Solaria with its greens from its own ground (design 54): v3's ground,
+    /// flora and farms, cell for cell, and its meadows' shade.
+    pub const SOLARIA_V4: u32 = 3_004;
+    /// Sequoia with its forests thinning into the open (design 58): v3's
+    /// ground and flora, cell for cell, and its forest edges' bands.
+    pub const SEQUOIA_V4: u32 = 1_004;
+    /// Solaria with its forests thinning into the open (design 58): v4's
+    /// ground, flora, farms and meadows, and its forest edges' bands.
+    pub const SOLARIA_V5: u32 = 3_005;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 13] = [
+    pub const ALL: [u32; 17] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -608,6 +642,10 @@ pub mod worlds {
         METROPOLINE_V3,
         SOLARIA_V3,
         METROPOLINE_V4,
+        METROPOLINE_V5,
+        SOLARIA_V4,
+        SEQUOIA_V4,
+        SOLARIA_V5,
     ];
 }
 
@@ -772,6 +810,30 @@ impl TerrainConfig {
         ..Self::SOLARIA_V2
     };
 
+    /// Solaria v4 (design 54, the owner: "the green is also kinda too
+    /// uniform"): v3's ground, flora and farms, cell for cell, with its
+    /// meadows' shade by biome, height and patch, its wildflower cells and
+    /// each plant's own green (`crate::meadows`).
+    pub const SOLARIA_V4: Self = Self {
+        meadows: Some(crate::meadows::Meadows::SOLARIA),
+        ..Self::SOLARIA_V3
+    };
+
+    /// Sequoia v4 (design 58, the owner: "can we blend the tree line better
+    /// for planets?"): v3's ground and flora, cell for cell, with its forest
+    /// edges' bands (`crate::forest_edge`).
+    pub const SEQUOIA_V4: Self = Self {
+        forest_edge: Some(crate::forest_edge::ForestEdge::SEQUOIA),
+        ..Self::SEQUOIA_V3
+    };
+
+    /// Solaria v5 (design 58): v4's ground, flora, farms and meadows, cell
+    /// for cell, with its forest edges' bands.
+    pub const SOLARIA_V5: Self = Self {
+        forest_edge: Some(crate::forest_edge::ForestEdge::SOLARIA),
+        ..Self::SOLARIA_V4
+    };
+
     /// Metropoline v3: v2's ground with its cities (design 23y).
     pub const METROPOLINE_V3: Self = Self {
         cities: Some(Cities::METROPOLINE),
@@ -791,6 +853,14 @@ impl TerrainConfig {
         ..Self::METROPOLINE_V2
     };
 
+    /// Metropoline v5 (design 52, the owner: "more oceans"): v4 with its
+    /// continents pushed down (land bias 0.12 to 0.04), so about 46 % of it
+    /// is sea; the city, its paving and its bare flora as v4's.
+    pub const METROPOLINE_V5: Self = Self {
+        land_bias: 0.04,
+        ..Self::METROPOLINE_V4
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -808,6 +878,10 @@ impl TerrainConfig {
             worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
             worlds::SOLARIA_V3 => Some(Self::SOLARIA_V3),
             worlds::METROPOLINE_V4 => Some(Self::METROPOLINE_V4),
+            worlds::METROPOLINE_V5 => Some(Self::METROPOLINE_V5),
+            worlds::SOLARIA_V4 => Some(Self::SOLARIA_V4),
+            worlds::SEQUOIA_V4 => Some(Self::SEQUOIA_V4),
+            worlds::SOLARIA_V5 => Some(Self::SOLARIA_V5),
             _ => None,
         })
     }
@@ -838,6 +912,7 @@ impl TerrainConfig {
             14 => Some(Self::TENEBRIS_V14),
             15 => Some(Self::TENEBRIS_V15),
             16 => Some(Self::TENEBRIS_V16),
+            17 => Some(Self::TENEBRIS_V17),
             _ => None,
         }
     }
@@ -876,6 +951,13 @@ impl TerrainConfig {
             sea_cells: None,
             // Nor version 15's mountain tops: its climate is version 14's.
             mountains: None,
+            // Nor version 17's mouths (`rivers-reach-the-sea` design 6): its
+            // climate is version 16's.
+            rivers: if self.rivers == Some(crate::rivers::RiverSettings::V17) {
+                Some(crate::rivers::RiverSettings::V11)
+            } else {
+                self.rivers
+            },
             ..*self
         }
     }
@@ -1734,9 +1816,62 @@ mod tests {
             }
         }
         assert_eq!(top_digest(&v4, 2_000), METROPOLINE_V4_TOP_DIGEST);
+        // Metropoline v5 (design 52): v4 with more sea, every dry top still
+        // paved, its tops pinned under its own id.
+        let v5 = TerrainConfig::METROPOLINE_V5;
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::METROPOLINE_V5),
+            Some(v5)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::METROPOLINE_V5), None);
+        assert_eq!(
+            TerrainConfig {
+                land_bias: v4.land_bias,
+                ..v5
+            },
+            v4
+        );
+        let (sea4, _) = census(&v4, 4_000);
+        let (sea5, _) = census(&v5, 4_000);
+        assert!(sea4 < 0.35 && (0.40..0.55).contains(&sea5), "{sea4} {sea5}");
+        for d in sphere(2_000) {
+            let surface = surface_altitude(&v5, d).floor();
+            if surface >= v5.sea_level_m {
+                assert_eq!(top_material(&v5, d, surface), Material::Stone, "paved");
+            }
+        }
+        assert_eq!(top_digest(&v5, 2_000), METROPOLINE_V5_TOP_DIGEST);
+        // Solaria v4 (design 54): v3 with its meadows' shade, nothing in the
+        // ground moved (`farms::tests` pins its top blocks to v3's digest,
+        // `meadows::tests` its shade); only it has meadows.
+        let s4 = TerrainConfig::SOLARIA_V4;
+        assert_eq!(TerrainConfig::for_generator(worlds::SOLARIA_V4), Some(s4));
+        assert_eq!(TerrainConfig::for_version(worlds::SOLARIA_V4), None);
+        assert_eq!(
+            TerrainConfig {
+                meadows: None,
+                ..s4
+            },
+            TerrainConfig::SOLARIA_V3
+        );
+        for id in worlds::ALL {
+            let cfg = TerrainConfig::for_generator(id).unwrap();
+            assert_eq!(
+                cfg.meadows.is_some(),
+                id == worlds::SOLARIA_V4 || id == worlds::SOLARIA_V5,
+                "{id}"
+            );
+            assert_eq!(
+                cfg.forest_edge.is_some(),
+                id == worlds::SEQUOIA_V4 || id == worlds::SOLARIA_V5,
+                "{id}"
+            );
+        }
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.ecumenopolis.is_none()));
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.meadows.is_none()));
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.forest_edge.is_none()));
             if let Some(cfg) = TerrainConfig::for_version(v) {
                 assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
             }
@@ -1817,6 +1952,7 @@ mod tests {
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
     const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
     const METROPOLINE_V4_TOP_DIGEST: u64 = 3507886814333180299;
+    const METROPOLINE_V5_TOP_DIGEST: u64 = 460444293458729589;
     /// The v2 worlds' top blocks over 2,000 directions, by world number
     /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
     const V2_TOP_DIGESTS: [u64; 4] = [
@@ -2357,7 +2493,6 @@ mod tests {
         use crate::fauna::Environment;
         let v16 = TerrainConfig::for_version(16).expect("version 16 is carried");
         assert_eq!(v16, TerrainConfig::TENEBRIS_V16);
-        assert_eq!(TerrainConfig::TENEBRIS, v16, "a new world is made on 16");
         let v15 = TerrainConfig::TENEBRIS_V15;
         assert_eq!(
             TerrainConfig {
@@ -2402,6 +2537,89 @@ mod tests {
             "version 16's reef {}",
             share(reef16)
         );
+    }
+
+    /// Version 16's ground, biomes, top blocks and sea places, as every
+    /// world made on it was: taken before version 17 landed (CLAUDE.md,
+    /// "Saved games survive every change"; `rivers-reach-the-sea`). Its
+    /// heights are version 12's, pinned above on each platform; the land
+    /// digest, on 200,000 directions, crosses its rivers' valleys and was
+    /// taken in the Linux container (the Mac's is the owner's to take).
+    #[test]
+    fn version_16_keeps_its_ground() {
+        let v16 = TerrainConfig::for_version(16).expect("version 16 is carried");
+        assert_eq!(v16, TerrainConfig::TENEBRIS_V16);
+        assert_eq!(v16.rivers, Some(crate::rivers::RiverSettings::V11));
+        // The Linux container's ground digest, as version 12's (the Mac's
+        // maths library gives another).
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(digest(&v16, 10_000), VERSION_12_DIGEST);
+        assert_eq!(top_digest(&v16, 10_000), VERSION_16_TOP_DIGEST);
+        assert_eq!(place_digest(&v16, 100_000), VERSION_16_PLACE_DIGEST);
+        if cfg!(not(target_os = "macos")) {
+            assert_eq!(land_digest(&v16, 200_000), VERSION_16_LAND_DIGEST);
+        }
+    }
+
+    /// Prints version 16's digests, for pinning them. Run with `--ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_version_16_digests() {
+        let v16 = TerrainConfig::TENEBRIS_V16;
+        println!(
+            "V16 top {} place {} land {}",
+            top_digest(&v16, 10_000),
+            place_digest(&v16, 100_000),
+            land_digest(&v16, 200_000)
+        );
+    }
+
+    const VERSION_16_TOP_DIGEST: u64 = 169_756_825_224_305_026;
+    const VERSION_16_PLACE_DIGEST: u64 = 16_637_929_680_886_965_120;
+    const VERSION_16_LAND_DIGEST: u64 = 10_882_176_884_495_835_473;
+
+    /// Version 17 (`rivers-reach-the-sea`) is version 16 with its rivers
+    /// taken to the sea: only `rivers` differs in the config; a new world is
+    /// made on 17; its climate and its sites read version 16's ground; and
+    /// off its rivers' and version 16's valleys every altitude, biome and
+    /// top block is version 16's.
+    #[test]
+    fn version_17_is_version_16_off_its_rivers() {
+        let v17 = TerrainConfig::for_version(17).expect("version 17 is carried");
+        assert_eq!(v17, TerrainConfig::TENEBRIS_V17);
+        assert_eq!(TerrainConfig::TENEBRIS, v17, "a new world is made on 17");
+        assert_eq!(crate::terrain::GENERATOR_VERSION, 17);
+        let v16 = TerrainConfig::TENEBRIS_V16;
+        assert_eq!(
+            TerrainConfig {
+                rivers: v16.rivers,
+                ..v17
+            },
+            v16
+        );
+        assert_eq!(v17.climate_ground(), v16.climate_ground());
+        assert_eq!(v17.site_ground(), v16.site_ground());
+        let (mut off, mut moved) = (0usize, 0usize);
+        for d in sphere(100_000) {
+            // A swamp reads a river 40 m off (`Swamps::river_m`).
+            if crate::rivers::near(&v17, d, 60.0) || crate::rivers::near(&v16, d, 60.0) {
+                moved += usize::from(surface_altitude(&v17, d) != surface_altitude(&v16, d));
+                continue;
+            }
+            off += 1;
+            let (h17, h16) = (surface_altitude(&v17, d), surface_altitude(&v16, d));
+            assert_eq!(h17.to_bits(), h16.to_bits(), "{d}");
+            assert_eq!(biome_at(&v17, d, h17), biome_at(&v16, d, h16), "{d}");
+            assert_eq!(
+                top_material(&v17, d, h17.floor()),
+                top_material(&v16, d, h16.floor()),
+                "{d}"
+            );
+        }
+        assert!(off > 80_000, "{off} samples off the rivers");
+        assert!(moved > 0, "version 17 moves some ground by its rivers");
+        eprintln!("version 17: {moved} of 100,000 directions moved, all by a river");
     }
 
     /// A digest of the sea's places (`ocean::places::environment_at`) and the

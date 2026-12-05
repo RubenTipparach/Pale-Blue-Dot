@@ -102,7 +102,7 @@ judged against what they would cost.
 
 - [x] 16.1 Metered flooding in core (`dock::fill`, the gate holding the rule's flow while Flood) and in the game (`pbd_app::dock::work_water`, `fill_cells_per_s` 5.0 in `blueprints.ron`), the gate opening only on a full basin. Verify: `flood_fills_the_basin_gradually_to_the_seas_level`; the app's `the_pump_house_works_the_dock_and_it_comes_back`.
 - [x] 16.2 The pump needs work: `dock::PumpDrive`, `pump_rate` and `needs_work`; the hand at the pump (the panel open, F or the Pump plaque held, 1.5 cells a second) and a mechanical share through `DockDrives::set_share` (4.0 at the whole share); "Needs power or a hand at the pump" on the panel. Verify: `the_pump_needs_a_hand_or_power`, `the_shipped_rates_are_ordered`, and the app test's hand and share.
-- [ ] 16.3 The mill's shafts and gearboxes set the pump house's share (`early-power`). Waits on that change.
+- [x] 16.3 The mill's shafts and gearboxes set the pump house's share (`early-power` design 15.4 and 16.3). Done 2026-12-04: a shaft network that reaches the built pump house (any side, 1 to 3 layers over its foot) takes the pump as a 2.0 kW consumer while the dock drains, and its share is the pump's (`dock::pump_houses`, `pbd_app::power::drive_pumps`, `DockDrives::set_share`); with no shaft or nothing turning it the pump is the hand's. Verify: `power::tests::a_windmills_shaft_drives_the_dock_pump`. How it looks and plays is the desktop session's (16.4).
 - [ ] 16.4 How flooding and pumping by hand look and feel. For the desktop session's playtest.
 
 ## 6. Aircraft (on request, after approval)

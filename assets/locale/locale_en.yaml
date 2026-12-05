@@ -57,6 +57,14 @@ block:
     name: loom
   tar_kiln:
     name: tar kiln
+  wooden_shaft:
+    name: wooden shaft
+  gearbox:
+    name: gearbox
+  shaft_trestle:
+    name: trestle
+  water_wheel:
+    name: water wheel
   hopper:
     name: hopper
   bin:
@@ -630,6 +638,7 @@ craft:
   need_have: "{item}: need {need}, have {have}"
   not_enough: "Not enough for {recipe}"
   opens_with: "Opens with: {mission}"
+  later: Later
   pick: PICK A RECIPE
   powered: "{line}  {power}"
   queue: "QUEUE"
@@ -1184,6 +1193,27 @@ infra_mission:
     objective:
       "0": "Finish a site"
     title: "Raise a building"
+  face-wind:
+    help: "Turn the windmill to face the wind."
+    objective:
+      "0": "Turn the windmill"
+    title: "Face the wind"
+  shafts:
+    help: "Join 6 shafts and a gearbox to a mill."
+    objective:
+      "0": "Run a shaft from a mill"
+    title: "Run a shaft"
+  water-wheel:
+    help: "Set a water wheel on flowing water."
+    objective:
+      "0": "Make a water wheel"
+      "1": "Set it on moving water"
+    title: "Set a water wheel"
+  shaft-work:
+    help: "Drive a pump, a saw bench, a grinder or a mixer from a shaft."
+    objective:
+      "0": "Drive a machine"
+    title: "Put it to work"
   sluice:
     help: "Shut the sluice at night."
     objective:
@@ -2950,6 +2980,19 @@ power:
   share: Power {percent}%
   wind: Wind {percent}%
   kw: "{supply} of {demand} kW"
+  turning: Turning
+  needs_gearbox: Needs a gearbox here
+  needs_support: Needs a support
+  shaft_share: Turning {percent}%
+  shaft_still: Still
+  facing: Facing {percent}%
+  side_on: Side on
+  pump: Pump {percent}%
+  by_hand: By hand
+  clutch_line: "Clutch: line"
+  clutch_shaft: "Clutch: shaft"
+  turn_left: Turn left
+  turn_right: Turn right
 recipe:
   coke-oven:
     name: COKE OVEN
@@ -3145,6 +3188,14 @@ recipe:
     name: DYNAMO
   water-mill:
     name: WATER MILL
+  wooden-shaft:
+    name: WOODEN SHAFT X2
+  shaft-trestle:
+    name: TRESTLE X2
+  gearbox:
+    name: GEARBOX
+  water-wheel:
+    name: WATER WHEEL
   power-pole:
     name: POWER POLE
   electric-lamp:

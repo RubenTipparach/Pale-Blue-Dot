@@ -7,7 +7,9 @@
 // nothing falls back silently. Validated at load: the windmill's speeds
 // ascending (cut_in < full < furl), every draw and capacity positive and
 // finite, every time_scale in (0, 1], tick_s and both means above zero,
-// share_steps from 1 to 255.
+// share_steps from 1 to 255, facing_steps even and 4 to 24, the facing
+// exponent and turn_s above zero, both shaft losses in [0, 1), the shaft's
+// cap above zero and its span at least 1.
 //
 // The code defaults written out; a test holds the two together.
 (
@@ -30,6 +32,13 @@
         shaft_kw: 3.0,
         // The wind it turns on is a mean over this, s.
         wind_mean_s: 60.0,
+        // The ways it can face: twelfths of a turn from its cell's side 0.
+        facing_steps: 12,
+        // Its facing share is max(0, cos a) raised to this, where a is the
+        // angle between its sails and the wind.
+        facing_exponent: 1.0,
+        // World seconds a turn of its cap takes; the sails stand meanwhile.
+        turn_s: 2.0,
     ),
     water_mill: (
         // The slowest water it may be set on, m/s.
@@ -47,6 +56,17 @@
         join_reach_cells: 1,
         // What a light line carries, kW.
         capacity_kw: 20.0,
+    ),
+    // Wooden shafts and gearboxes (design 15.5).
+    shaft: (
+        // The share of its power a network loses to each shaft cell.
+        loss_per_cell: 0.005,
+        // And to each gearbox.
+        loss_per_gearbox: 0.03,
+        // What a wooden shaft or gearbox carries, kW.
+        cap_kw: 8.0,
+        // A shaft rests on a support this many cells along its run.
+        span_cells: 2,
     ),
     network: (
         // World seconds between ticks.
@@ -68,5 +88,14 @@
         // line; one water mill at full flow (6 kW) carries either.
         (code: "advanced-blast-furnace", draw_kw: 4.0),
         (code: "rolling-mill", draw_kw: 5.0),
+        // What a shaft network drives (design 15.4, 16.2), kW while it
+        // works: the dock's pump, a windmill's own stones, and a grinder,
+        // a mixer or a saw bench beside a shaft's end or a gearbox. A belt
+        // on a shaft draws automation.ron's belt row.
+        (code: "dock-pump", draw_kw: 2.0),
+        (code: "millstones", draw_kw: 1.5),
+        (code: "shaft-grinder", draw_kw: 2.0, time_scale: Some(0.5)),
+        (code: "shaft-mixer", draw_kw: 2.5, time_scale: Some(0.5)),
+        (code: "shaft-saw", draw_kw: 2.0),
     ],
 )

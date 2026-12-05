@@ -7,6 +7,11 @@ be compared side by side, the recommendation is taken (CLAUDE.md, "Ask only
 with screenshots") and marked so. The owner's survey answers of 2026-11-29
 are in 13.11 and design 14.
 
+**Phase 4 is mechanical only (owner, 2026-12-04, design 16).** Windmills,
+water wheels, shafts and gearboxes are phase 4's power. The dynamo, the
+poles and wire, the electric appliances, motors and switches below are
+built and kept, and wait for phase 5 behind `assets/config/phases.ron`.
+
 ## Context
 
 - The starter tree (`starter-missions`) ends its mining branch at "The iron
@@ -27,7 +32,8 @@ are in 13.11 and design 14.
 
 **Goals**: a small tree that teaches mechanical power (the windmill), then
 electric power (the water mill), lines and appliances, with the lesson that
-power is used as it is made. It leads into M20's tier II without changing
+power is used as it is made. **Changed 2026-12-04 (design 16):** phase 4
+is mechanical only; the electric half waits for phase 5 behind a gate. It leads into M20's tier II without changing
 any of its numbers.
 
 **Non-Goals**: batteries or any storage (owner: "no battery storage for
@@ -862,6 +868,213 @@ positive and finite, `span_cells` at least 1. Zero is a valid loss.
   the facing share, the efficiency and the share are `pbd_core::power`, run
   by the host; clients draw from the published share.
 
+### 16. Phase 4 is mechanical only (owner, 2026-12-04)
+
+The owner, 2026-12-04, verbatim: "Merge current pr, then implement the new
+power system. Move electromagnetic energy to phase 5. And the wires and
+pylons with it. Phase 5 will also deal with coal energy as well. Phase 4
+only mechanical energy".
+
+"The new power system" is design 15 (shafts, gearboxes and a windmill that
+faces the wind), built now. What is the owner's: phase 4 has mechanical
+energy only; electricity, its wires and its pylons move to phase 5; coal
+power arrives in phase 5 too. **Everything else in this section is
+recommendation taken (ask only with screenshots)**: which piece counts as
+electric, how each phase 4 machine is driven, the gate and its file, the
+new missions and the recipes.
+
+This section **replaces** the parts of designs 2, 3, 5 to 8, 13 and 14 that
+put electricity in phase 4. Those sections stay as the record of what was
+built, and their code stays (16.4); what a new world plays in phase 4 is
+this section.
+
+#### 16.1 What moves to phase 5
+
+Each is built, tested and kept in the code; none is deleted. Coal power
+arrives in phase 5 beside them.
+
+- the water mill's **dynamo**, and so the water mill itself (its recipe
+  takes a dynamo) and its clutch (15.4): phase 4's water power is the
+  **water wheel** (16.2);
+- **copper wire**, **power poles** and the wire between them;
+- the **electric lamp**, the **electric stove** and the **boiler**;
+- **motors**, and the **bellows** (its recipe takes a motor);
+- in `early-automation`: the **belt drive on the line**, the **electric
+  fence**, the **daylight switch** and the **lever** (both are electric
+  only: they route a line and nothing else);
+- the missions that teach them (16.5);
+- `town-growth`'s power want at the town stage (a line into the claim);
+- `advanced-smelting`'s rung 2 (the advanced blast furnace and the rolling
+  mill run on the line): it is mass transit's, phase 5, and runs when
+  phase 5's electricity opens.
+
+The share rule, the union-find, the tick, the work clock and the server's
+authority (design 13) are not electric: the shaft network runs on the same
+ones.
+
+#### 16.2 How each phase 4 machine is driven
+
+| Machine | Drive in phase 4 | Row in `power.ron` |
+| --- | --- | --- |
+| The windmill's stones (flour, feed mash) | the windmill's own shaft, as built; on a shaft network they are a consumer | `millstones`, 1.5 kW |
+| Grinder | by hand; on a windmill's floor (as built); or beside a shaft's end or a gearbox | `shaft-grinder`, 2.0 kW, half the time |
+| Mixer | by hand; or beside a shaft's end or a gearbox | `shaft-mixer`, 2.5 kW, half the time |
+| Saw bench | beside a shaft's end or a gearbox (it has no hand mode) | `shaft-saw`, 2.0 kW |
+| Dock pump (`vehicle-yards` 16) | by hand; or a shaft network that reaches the pump house | `dock-pump`, 2.0 kW |
+| Belt | a belt drive beside a shaft's end or a gearbox | `shaft-belt`, the belt's own 0.1 kW a cell |
+| Noria, fish trap | the river's current, as built | none |
+| Chute, hopper, bin, feed hopper, flume, aqueduct and its boats | gravity and water, as built | none |
+| Hired hand | wages, as built | none |
+| Forge | by hand: bellows wait for phase 5 with the motor their recipe takes | none |
+
+- **Sources.** The **windmill** (design 15.4), and the **water wheel**: a
+  new block, the mill's wheel on a timber frame with no house and no
+  dynamo, set on a bank beside moving water by the water mill's own site
+  rule ("Needs moving water"), shaft only, `rated_kw` 6.0 at `full_flow_m_s`
+  as the mill's wheel is (the mockup's bare water wheel). It has no sluice
+  and no clutch. Recipe `water-wheel` (workbench, 10 s): 16 planks, 4 log,
+  2 wooden gear, 1 axle, 4 block:stone.
+- **A shaft-driven belt stays in phase 4.** The owner pulled belts into
+  phase 4 on 2026-11-29 ("power conveyor belts") and now says "only
+  mechanical energy"; a rope-and-slat belt turned from a line shaft is
+  mechanical, so the belt stays and only its drive changes: the belt
+  drive's recipe loses its copper wire (2 iron ingot, 2 wooden gear, 1
+  axle) and the drive takes its share from the shaft network that reaches
+  it. A belt drive on a line (an old save's) keeps running on the line.
+  **Recommendation taken (ask only with screenshots).**
+- **Shaft or line.** A station, a belt drive or a saw bench that a shaft or
+  gearbox reaches is on the shaft network; otherwise it is on the line if a
+  pole reaches it. A fitted motor still wins over a shaft, as it does over
+  a floor (design 15.4). Old saves have no shafts, so nothing in one
+  changes network.
+- **A shaft-driven station needs no fitting.** Setting a grinder, a mixer
+  or a saw bench with its side to a shaft's end or a gearbox drives it; it
+  joins with an empty queue, as a grinder joins a floor ("Fittings", the
+  windmill's floor).
+
+#### 16.3 Design 15 as it is built
+
+Design 15 stands. Where the mockup (M20's Shafts tab, version 13, its
+build mode) and the hex world need a choice, it is made here:
+
+- **Sides.** A cell's sides are `roads::ring(cell)` (its neighbours in
+  turn, counter-clockwise), side `k` toward `ring[k]`. A level shaft's axis
+  `a` (0 to 2) joins sides `a` and `a + 3`. Two pieces in neighbouring
+  cells join when each offers the side toward the other at one layer and
+  one of them is a shaft or a gearbox (the mockup's `joins`).
+- **Four shaft blocks.** A block carries no setting, so a shaft's axis is
+  its block: `wooden-shaft` set along axis 0, 1 or 2, or upright. One good
+  (`wooden-shaft`); the axis is taken from the view when it is set, and
+  breaking any of them gives the good back.
+- **The drop.** Two gearboxes in one cell, two layers apart or more, with
+  nothing an edit placed between them, are joined by the upper one's
+  upright axle (15.3), the layers between counted as shaft cells. An
+  upright shaft block joins the block above and below it the same way.
+- **Sockets.** The windmill takes a shaft or a gearbox on any side, one
+  layer above its foot (the mockup's `sockL`); the water wheel and the
+  water mill on any side at their own layer; the pump house on any side, 1
+  to 3 layers over its foot.
+- **Refusals.** "Needs a gearbox here" (a level shaft in a pentagon, and a
+  level shaft set across the end of another: a turn needs a gearbox);
+  "Needs a support" (no solid block under it, trestle, gearbox, source or
+  consumer within `span_cells` along its run).
+- **A support broken later.** A shaft left with no support within its span
+  joins no network and stands still, shown `Needs a support` when looked
+  at, until a trestle is set. It is not dropped as an item (15.3 said
+  dropped): a derived rule needs no world process to take a block a player
+  set. **Recommendation taken.**
+- **The cap turning.** A turn is one `power-mill` line with the new facing
+  and the world second it was asked at; for `turn_s` after it the windmill
+  gives nothing.
+- **Loss, cap, share, tick**: exactly 15.5.
+
+#### 16.4 The gate: one file, nothing deleted
+
+`assets/config/phases.ron` (new, validated) says which roadmap phase the
+build plays and what waits for a later one:
+
+```ron
+(
+    // The roadmap phase this build plays (CLAUDE.md, "The first game loop").
+    now: 4,
+    later: [
+        (
+            phase: 5,
+            // Recipes not offered until then.
+            recipes: ["copper-wire", "dynamo", "water-mill", "power-pole",
+                      "electric-lamp", "motor", "bellows", "electric-stove",
+                      "boiler", "daylight-switch", "lever", "electric-fence"],
+            // Missions not shown or counted until then.
+            missions: ["dynamo", "water-mill", "turn", "poles", "line",
+                       "line-lamps", "sluice", "motor-grinder", "bellows",
+                       "motor-mixer", "daylight"],
+            // Town wants not posted until then.
+            wants: ["power"],
+        ),
+    ],
+)
+```
+
+- **Setting `now: 5` re-enables all of it**; no code changes with it.
+- **A later recipe** is not offered at its station, unless the world
+  already holds what it makes (an item carried, a block placed) or a
+  mission done in that world opened or crafted it: the missions' own rule
+  for a world from before a tree (`missions::Chain::recipe_open`). So a
+  save that has poles can still make poles.
+- **A later mission** is left out of the tree and never counted. One
+  already done stays done in the world's record, and its coins were paid
+  once under its key (`infrastructure::paid_key`), never again; the tree
+  shows it again in phase 5 ("As built").
+  One part done keeps its counts in the record for phase 5. A mission that
+  needed a later one is given a mechanical parent in the file (16.5).
+- **Nothing placed is touched.** The blocks, records, networks, tick,
+  models and requests of designs 4 to 14 are unchanged: a mill's dynamo
+  makes its kW, poles join, lamps light, a stove cooks and a boiler heats,
+  belts and fences draw, exactly as built; each can be picked up and set
+  again. An app test opens an old save with a dynamo line, poles, a lamp
+  and a stove and finds them running unchanged.
+
+#### 16.5 Phase 4's Power and Automation branches
+
+Ids are append-only; the later ones stay in the file behind the gate.
+
+| id | Mission | Parent | Objectives | Unlocks |
+| --- | --- | --- | --- | --- |
+| `gears` | Cut gears | `grinder` | as built | `millstone` (and, behind the gate, `copper-wire`, `dynamo`) |
+| `millstones`, `windmill`, `grind`, `loaf`, `mash`, `wind-grinder` | as built | as built | as built | as built |
+| `face-wind` (new) | Face the wind | `windmill` | turn a windmill in its panel (`drive facing`) | `wooden-shaft`, `shaft-trestle`, `gearbox` |
+| `shafts` (new) | Run a shaft | `face-wind` | join 6 shafts and a gearbox to a mill (`drive shaft`) | `water-wheel` |
+| `water-wheel` (new) | Set a water wheel | `shafts` | craft a water wheel; set it on moving water (`flow water-wheel`) | - |
+| `shaft-work` (new) | Put it to work | `shafts` | drive a pump, a saw bench, a grinder or a mixer from a shaft (`drive pump|saw|shaft-grinder|shaft-mixer`) | - |
+| `hopper` | Fill the hopper | `windmill` (was `line`) | as built | as built |
+| `noria` | Lift the water | `gears` (was `water-mill`) | as built | as built |
+| `chute`, `aqueduct`, `boats`, `belt`, `feeder` | as built | as built | as built | as built |
+
+Behind the gate until phase 5: `dynamo`, `water-mill`, `turn`, `poles`,
+`line`, `line-lamps`, `sluice`, `motor-grinder`, `bellows`, `motor-mixer`,
+`daylight`.
+
+#### 16.6 `power.ron`, the rows this adds to 15.7
+
+```ron
+    appliances: [ ...,
+        (code: "shaft-mixer", draw_kw: 2.5, time_scale: Some(0.5)),
+    ],
+```
+
+`shaft-saw` has no `time_scale` (the saw bench's recipe time is its own,
+as built). The belt on a shaft draws `automation.ron`'s belt row.
+
+#### 16.7 Saves and multiplayer
+
+- New block codes after the ones in use (97 to 103: the shaft's four, the
+  gearbox, the trestle, the water wheel), new optional fields in
+  `power-mill` (`facing`, `turned_s`, `clutch`), and a protocol bump for
+  `Request::Facing` and `Request::Clutch`; a shaft network's share goes out
+  in `ToClient::Power` as a line's does, the networks' ids being record ids
+  on both and never shared between the two kinds.
+- No record kind, block or mission id is removed or renamed.
+
 ## As built (2026-11-29)
 
 Tasks 1.1, 1.2 and 2.1 to 2.7 are built and unit tested in a cloud session
@@ -1003,6 +1216,101 @@ throughout.
   missions only): written up in `infrastructure-missions` design, "Joined
   players", not built.
 
+### As built: shafts, a faced windmill and the phase gate (2026-12-04)
+
+Designs 15 and 16 are built and unit tested in a cloud session (no GPU, no
+playtest). How any of it looks or plays is for the desktop session's
+playtest; frame cost was not measured. Where the build departs from the
+design it is a recommendation taken (ask only with screenshots), listed
+here.
+
+- **One rule, `pbd_core::power::shaft`.** The pieces, the joins, the
+  supports, the refusals, the union-find, the efficiency, the cap and the
+  tick, with no Bevy in it; the facing, the turn and the clutch are in
+  `pbd_core::power` beside the sluice. The host's tick
+  (`pbd_app::power::tick`) runs both networks and publishes one set of
+  shares; a joined game derives the same shaft networks from the same
+  blocks and reads the share it was sent.
+- **Blocks 97 to 103**: `WoodenShaft0`, `1`, `2` (the three level axes),
+  `WoodenShaftUp`, `Gearbox`, `ShaftTrestle`, `WaterWheel`. One good makes
+  all four shafts and breaking any gives it back (`accept::yield_of`). A
+  trestle is a solid block and no network piece: it only holds a shaft up.
+- **The shaft's axis comes from the view when it is set**, upright when the
+  player looks steeply up or down. There is no ghost to turn with the wheel
+  (design 15.1 and 15.3 said the wheel turns the ghost): the game places a
+  block with no preview today. The same for a windmill: it faces the way
+  the player looks, snapped to a twelfth, and is turned after in its panel.
+- **The windmill's facing row** is two plaques in its panel (Turn left,
+  Turn right) and a third that reads `Facing 87%`, `Side on`, or its wind
+  on a windmill never turned. The small wind rose is not built. A windmill
+  never turned keeps a facing share of 1; its first turn starts from side
+  0.
+- **A faced windmill turns whole**, tower and cap together, a twelfth in
+  `turn_s`: its tower is round, so this reads as the cap turning without a
+  second model. Its sails stand while it turns.
+- **The windmill on a shaft network** gives it `shaft_kw` times its share,
+  and its own stones draw `millstones` (1.5 kW) while they grind, at the
+  network's share. A grinder on its floor runs at that same share and adds
+  no draw of its own (15.4 gave it `shaft-grinder`'s).
+- **The drop** joins two gearboxes in one cell two layers apart or more
+  with no shaft piece between them; what else stands between is not read.
+  The mockup's "Two gearboxes at most" and "Too close" refusals are not
+  built: two gearboxes one layer apart simply do not join.
+- **The pillow block stands on the deck.** A gearbox's shaft lies in a
+  saddle on its deck, not on a rail between two posts (15.3): the planet's
+  cells are not perfect hexagons, so a side is up to five degrees off the
+  tower's posts and a rail would pass through one. The saddle, the stub
+  axle and the pinion stand at the side's own direction; each pinion is
+  phased to the crown at its own angle, so every one meshes.
+- **All crowns turn one way.** Two gearboxes on one shaft would turn
+  opposite ways; the game turns every crown the same way and each pinion
+  from its own crown, which shows only as a shaft's bands turning the
+  other way at one end. Shafts and gears turn at a speed set by what the
+  network's sources make, and stand when nothing drives them.
+- **A shaft with no support stands still** and reads `Needs a support`; it
+  is not dropped as an item (design 16.3).
+- **The bake** is `tools/art/shaft_props.py`
+  (`assets/models/props/shaft_props.glb`): the shaft and its iron bands,
+  the upright shaft, the saddle with its half-round notch, the trestle, the
+  gearbox's tower, lid and shingle cap, the crown wheel (36 cogs) and a
+  pinion (12) as a bevel pair whose pitch cones share their apex, and the
+  water wheel's frame and axle, in the settlement set's timber, boards,
+  plank, shingle and iron. Its `--check` proves no crown cog is inside a
+  pinion's body or cog at seven phases. The water wheel turns the mill's
+  own baked wheel. Icons by `tools/art/early_power_icons.py --game`.
+- **The water wheel is one cell on the bank**, as the water mill is (the
+  mockup set it in a river cell with an axis): it takes a shaft on any side
+  at its own layer.
+- **The pump house** is found from the shipyard's built pump house piece
+  (`dock::pump_houses`); its share goes to `DockDrives::set_share` each
+  tick (`vehicle-yards` task 16.3), none when nothing turns its shafts.
+- **The water mill's clutch** is set with F at the mill while the readout
+  key (left Alt) is held, where the mill reads `Clutch: line` or `Clutch:
+  shaft`; the mill has no panel to put it in. The mill itself waits for
+  phase 5, so only a save that has one meets it.
+- **Protocol 12** (minimum 12): `Request::Facing` and `Request::Clutch`,
+  decided by the core's rules on the server (`Server::mill_setting`, which
+  the sluice shares, each keeping the record's other settings). No new
+  refusal: both refuse as `Refusal::NoMill`.
+- **The gate** is `assets/config/phases.ron` and `pbd_core::phase`.
+  `missions::Chain::gated` shelves the later missions (kept in
+  `Chain::shelved`, read only for what a world already did) and holds the
+  later recipes (`Chain::later`); every tree is gated when it is loaded.
+  A later recipe a mission names reads "Opens with" that mission; one no
+  mission names reads "Opens with: Later". `town_growth::Tunables` reads
+  the power want from the gate.
+- **A shelved mission is off the tree**, done or not (16.4 said one done
+  stays on it): the tree is laid out from the chain, and a mission shown
+  for some worlds and not others needs the tree's layout to change. Its
+  done mark, its counts and its coins in the record are untouched, and
+  phase 5 shows it again as it was.
+- **`advanced-smelting`'s rolling mill and advanced blast furnace** take a
+  motor to make and a line to run, so a new world cannot use them until
+  the gate plays phase 5. Mass transit is phase 5; nothing was changed in
+  that change.
+- **Not moved into `openspec/specs/`**: unarchived until the owner has
+  played it, as the phase changes are.
+
 ## Risks / Trade-offs
 
 - A cross-tree `after` gate is new to the tree's rules; the alternative, a
@@ -1023,6 +1331,11 @@ throughout.
   appliances' numbers and recipes are a recommendation taken; 14.2 is a
   list of proposals for the owner, not a plan.
 - The approval for build: the owner's words, 2026-11-29.
+- Design 16: phase 4 mechanical only, electricity with its wires and
+  pylons in phase 5 beside coal: the owner's words (2026-12-04). What counts
+  as electric, each machine's drive, the shaft-driven belt staying in phase
+  4, the water wheel, the gate and the new missions: recommendation taken
+  (ask only with screenshots).
 - Design 15: shafts and gear boxes carrying power to pumps, the windmill
   subject to the wind's speed and direction, and turned for the best
   output are the owner's words (2026-12-03); every number, key, recipe and

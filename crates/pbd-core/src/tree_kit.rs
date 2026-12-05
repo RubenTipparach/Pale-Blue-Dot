@@ -326,7 +326,7 @@ pub fn krummholz_turn(r: f32) -> f32 {
 pub fn pick_word(tree_id: u32, word: u32) -> Option<Pick> {
     let biome = crate::flora::tree_biome(word);
     let p = pick(tree_id, biome)?;
-    if (word >> crate::flora::KRUMMHOLZ_BIT) & 1 == 1 {
+    if crate::flora::krummholz(word) {
         return Some(Pick {
             species: Species::Krummholz,
             turn: krummholz_turn(roll(tree_id, SALT_TURN)),
@@ -351,12 +351,23 @@ pub fn pick_in(roster: &crate::flora_kit::Roster, tree_id: u32, biome: u32) -> O
 }
 
 /// [`pick_word`] on a world's roster: its krummholz at a tree line, where
-/// it has one.
-pub fn pick_word_in(roster: &crate::flora_kit::Roster, tree_id: u32, word: u32) -> Option<Pick> {
+/// it has one, and a sapling past a forest's edge (`intro-cutscene` design
+/// 58: [`crate::flora::sapling`] on the world's tree `table`), as the
+/// shaders' `tree_frame` sizes it.
+pub fn pick_word_in(
+    roster: &crate::flora_kit::Roster,
+    table: &crate::flora::TreeTable,
+    tree_id: u32,
+    word: u32,
+) -> Option<Pick> {
     let biome = crate::flora::tree_biome(word);
-    let p = pick_in(roster, tree_id, biome)?;
+    let mut p = pick_in(roster, tree_id, biome)?;
+    let own = table.density.get(biome as usize).copied().unwrap_or(0);
+    if crate::flora::sapling(own, tree_id, word) {
+        p.size *= crate::flora::EDGE_SAPLING;
+    }
     if let Some(k) = roster.krummholz
-        && (word >> crate::flora::KRUMMHOLZ_BIT) & 1 == 1
+        && crate::flora::krummholz(word)
     {
         return Some(Pick {
             species: k,

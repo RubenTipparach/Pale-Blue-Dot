@@ -362,7 +362,10 @@ pub fn paint(
     mut rows: Query<(&mut Node, Has<PumpRow>), Or<(With<PumpRow>, With<GantryRow>)>>,
     (mut since, mut needs): (Local<f32>, Local<bool>),
     time: Res<Time>,
-    drives: Res<pbd_app::dock::DockDrives>,
+    (drives, power): (
+        Res<pbd_app::dock::DockDrives>,
+        Option<Res<pbd_app::power::PowerNow>>,
+    ),
 ) {
     let (Some(fine), Some(mut save)) = (fine, save) else {
         return;
@@ -406,10 +409,20 @@ pub fn paint(
             }),
         );
     }
+    // A draining pump says what works it (`early-power` design 15.6): its
+    // shaft's share, or the hand.
+    let draining =
+        !panel.gantry && dock_of(&save, site).works == pbd_core::building::dock::Works::Drain;
     let said = panel
         .said
         .clone()
-        .or_else(|| needs.then(|| tr("dock.needs_work")));
+        .or_else(|| needs.then(|| tr("dock.needs_work")))
+        .or_else(|| {
+            power
+                .as_deref()
+                .filter(|_| draining)
+                .map(|now| pbd_app::power::pump_line(now, site))
+        });
     for mut t in &mut texts.p2() {
         set(&mut t, said.clone().unwrap_or_else(Localized::empty));
     }

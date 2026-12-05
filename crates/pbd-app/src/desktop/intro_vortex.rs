@@ -15,9 +15,13 @@
 //!   and the pole line (`power_props.glb`, `automation_props.glb`), and
 //!   M38's car, truck and tank engine (`land_transport.glb`). Each is
 //!   fitted to its era's size by its bounds and flies broadside.
-//! - **Light.** No field reaches the tunnel (design 23p): each model keeps
-//!   a soft fill of its own texture, a cool lamp stands at the eye and a
-//!   warm one down at the core, coloured with the tunnel.
+//! - **Light** (design 55). The vortex is sealed from the world's light
+//!   (`field_light::SealedView`, set by `intro_camp::seal`), and every
+//!   flyer is lit as the terrain is (`LitByField`, `LitLikeTerrain`) by the
+//!   vortex's own two lights, room-light rows on its meshes
+//!   (`field_light::LightRows`): the core, warm, from the tunnel's far end
+//!   and falling off with the distance from it, and the streaks, cool, from
+//!   the tube's wall outside it. Nothing lights from the eye.
 
 use bevy::math::DVec3;
 use bevy::mesh::VertexAttributeValues;
@@ -50,8 +54,29 @@ const LAYERS: [f32; 3] = [0.55, 0.78, 1.0];
 /// car or an engine, a rocket (design 33).
 pub const ERA_SIZE_M: [f32; shots::ERAS] = [2.0, 4.5, 5.5, 7.0, 4.2, 7.0];
 
-/// The models' own soft fill, as emissive over their texture.
-const FILL: f32 = 0.3;
+/// Where the core's light comes from, tunnel frame: the disc across the far
+/// end (design 55).
+const CORE: Vec3 = Vec3::new(0.0, 0.0, -50.0);
+
+/// How far from a flyer its key and its fill are set, toward the core and
+/// out toward the wall, m, and how far each reaches: inside its reach a
+/// room light's strength barely changes with its distance (`room_lights`
+/// in `field_lit.wgsl`), so the core's fall-off is set by its power.
+const WARP_LIGHT_FROM_M: f32 = 6.0;
+const WARP_LIGHT_REACH_M: f32 = 12.0;
+
+/// The core's fall-off with a flyer's distance from it, the carried lamps'
+/// `1 / (1 + (d / L)^2)` with this L, m, and the key's power where a flyer
+/// lingers mid-tunnel (35 m from the core).
+const KEY_FALLOFF_M: f32 = 25.0;
+const KEY_POWER_MID: f32 = 2.0;
+const KEY_MID_M: f32 = 35.0;
+
+/// The streaks' fill, power, and how far toward the eye its light is set
+/// from straight out (a share of the way out): the walls round and ahead
+/// of a flyer, so its outward and camera-side faces, its shade, are cool.
+const FILL_POWER: f32 = 0.8;
+const FILL_TOWARD_EYE: f32 = 0.5;
 
 /// The tunnel's colours, era by era (design 33): near the eye, midway and
 /// at the core, linear. Warm at the start, cooling through cyan to violet.
@@ -129,10 +154,51 @@ impl Material for VortexMaterial {
 #[derive(Component)]
 pub struct VortexLayer(pub usize);
 
-/// The warp's two lights: at the eye (cool) and down at the core (warm).
+/// One of a flyer's meshes, lit by its flyer's warp lights (design 55).
 #[derive(Component)]
+pub struct FlyerPart(pub Entity);
+
+/// One of a flyer's two warp lights (design 55), tunnel frame: where it
+/// stands, its colour times its power, and its reach, m.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WarpLight {
-    pub core: bool,
+    pub at: Vec3,
+    pub colour: Vec3,
+    pub reach: f32,
+}
+
+/// The core's light at `d` m from it: `KEY_POWER_MID` at `KEY_MID_M`,
+/// brighter toward the core and dimmer past it.
+pub fn key_power(d: f32) -> f32 {
+    let falloff = |d: f32| 1.0 / (1.0 + (d / KEY_FALLOFF_M).powi(2));
+    KEY_POWER_MID * falloff(d.max(0.0)) / falloff(KEY_MID_M)
+}
+
+/// A flyer's two warp lights at `at` (tunnel frame) in era `era`, `through`
+/// into it (design 55): the key from the core, warm, in the core's colour
+/// and falling off with its distance from it; the fill from the wall
+/// outside it and a little toward the eye, in the tunnel's cool edge
+/// colour. Each colour is scaled to
+/// its brightest channel, so the power alone sets how bright it is.
+pub fn warp_lights(at: Vec3, era: usize, through: f64) -> [WarpLight; 2] {
+    let c = palette(era, through);
+    let unit = |c: [f32; 3]| {
+        let v = Vec3::from(c);
+        v / v.max_element().max(1e-3)
+    };
+    let to_core = CORE - at;
+    let key = WarpLight {
+        at: at + to_core.normalize_or(Vec3::NEG_Z) * WARP_LIGHT_FROM_M,
+        colour: unit(c[2]) * key_power(to_core.length()),
+        reach: WARP_LIGHT_REACH_M,
+    };
+    let out = Vec3::new(at.x, at.y, 0.0).normalize_or(Vec3::Y);
+    let fill = WarpLight {
+        at: at + (out + Vec3::Z * FILL_TOWARD_EYE).normalize() * WARP_LIGHT_FROM_M,
+        colour: unit(c[0]) * FILL_POWER,
+        reach: WARP_LIGHT_REACH_M,
+    };
+    [key, fill]
 }
 
 /// One of the vortex's machines: its era, its place in the era, how many
@@ -157,27 +223,15 @@ struct Model {
     turn: Quat,
 }
 
-/// The fill a textured part carries in the tunnel.
-fn filled(mut look: StandardMaterial) -> StandardMaterial {
-    if look.emissive_texture.is_none() {
-        look.emissive_texture = look.base_color_texture.clone();
-        look.emissive = LinearRgba::rgb(FILL, FILL, FILL);
-    }
-    look
-}
-
-/// The terrain atlas (`tilesets/atlas.png`), nearest, lit, with its fill:
-/// what the islands' cells wear.
+/// The terrain atlas (`tilesets/atlas.png`), nearest, lit: what the
+/// islands' cells wear.
 fn atlas_look(assets: &AssetServer) -> StandardMaterial {
     use bevy::image::{ImageLoaderSettings, ImageSampler};
     let atlas = assets.load_with_settings(
         "tilesets/atlas.png",
         |settings: &mut ImageLoaderSettings| settings.sampler = ImageSampler::nearest(),
     );
-    // a dimmer fill than the models': the ground's pale stone otherwise reads white
     StandardMaterial {
-        emissive_texture: Some(atlas.clone()),
-        emissive: LinearRgba::rgb(0.12, 0.12, 0.12),
         base_color_texture: Some(atlas),
         perceptual_roughness: 0.95,
         reflectance: 0.1,
@@ -185,16 +239,16 @@ fn atlas_look(assets: &AssetServer) -> StandardMaterial {
     }
 }
 
-/// A textured part in a settlement texture, lit, with its fill.
+/// A textured part in a settlement texture, lit.
 fn textured(assets: &AssetServer, texture: &str) -> StandardMaterial {
-    filled(StandardMaterial {
+    StandardMaterial {
         base_color_texture: Some(pbd_app::towns::texture(assets, texture)),
         perceptual_roughness: 0.85,
         reflectance: 0.2,
         double_sided: true,
         cull_mode: None,
         ..default()
-    })
+    }
 }
 
 /// The baked parts of `glb` whose part starts with any of `prefixes`, each
@@ -221,13 +275,13 @@ fn baked(
             if axle != Vec3::ZERO {
                 mesh = mesh.translated_by(axle);
             }
-            (mesh, filled(material(assets, &row, 0.0, None)))
+            (mesh, material(assets, &row, 0.0, None))
         })
         .collect()
 }
 
 /// The held tools (M17's hexels, their shade baked into their colours as
-/// the hand draws them): unlit, so they read whole in the tunnel.
+/// the hand draws them), lit as everything in the tunnel is (design 55).
 fn held_tool(name: &str) -> Option<(Mesh, StandardMaterial)> {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::PrimitiveTopology;
@@ -251,7 +305,8 @@ fn held_tool(name: &str) -> Option<(Mesh, StandardMaterial)> {
     Some((
         mesh,
         StandardMaterial {
-            unlit: true,
+            perceptual_roughness: 0.9,
+            reflectance: 0.1,
             double_sided: true,
             cull_mode: None,
             ..default()
@@ -466,8 +521,9 @@ fn bounds(mesh: &Mesh) -> Option<(Vec3, Vec3)> {
     (lo.x <= hi.x).then_some((lo, hi))
 }
 
-/// Fill the vortex under its root once it is spawned: the tunnel's layers,
-/// the eras' models (hidden until each flies) and the warp's lights.
+/// Fill the vortex under its root once it is spawned: the tunnel's layers
+/// and the eras' models (hidden until each flies), each lit as the terrain
+/// is by its warp lights (design 55).
 #[allow(clippy::too_many_arguments)]
 pub fn build_vortex(
     mut commands: Commands,
@@ -549,6 +605,8 @@ pub fn build_vortex(
                         n: counts[era],
                         size,
                     },
+                    pbd_app::field_light::LitByField,
+                    pbd_app::field_light::LitLikeTerrain,
                     Transform::default(),
                     Visibility::Hidden,
                     ChildOf(root),
@@ -569,30 +627,13 @@ pub fn build_vortex(
                 commands.spawn((
                     Mesh3d(meshes.add(mesh)),
                     MeshMaterial3d(materials.add(look)),
+                    FlyerPart(flyer),
+                    pbd_app::field_light::LightRows::default(),
                     Transform::default(),
                     bevy::light::NotShadowCaster,
                     ChildOf(fit),
                 ));
             }
-        }
-        // the warp's light: cool at the eye, warm down at the core
-        for core in [false, true] {
-            commands.spawn((
-                WarpLight { core },
-                PointLight {
-                    color: Color::WHITE,
-                    intensity: if core { 40_000_000.0 } else { 6_000_000.0 },
-                    range: if core { 90.0 } else { 60.0 },
-                    shadows_enabled: false,
-                    ..default()
-                },
-                Transform::from_xyz(
-                    0.0,
-                    if core { 0.0 } else { 3.0 },
-                    if core { -38.0 } else { 6.0 },
-                ),
-                ChildOf(root),
-            ));
         }
     }
 }
@@ -622,15 +663,16 @@ fn params(t: f64, layer: usize, era: usize) -> VortexParams {
     }
 }
 
-/// The vortex a frame: the tunnel's uniform, the machines flying past and
-/// the warp's lights in the tunnel's colours (design 33).
+/// The vortex a frame: the tunnel's uniform, the machines flying past
+/// (design 33) and each one's warp lights, the core's and the streaks', in
+/// the tunnel's colours (design 55).
 #[allow(clippy::type_complexity)]
 pub fn stage_vortex(
     intro: Res<IntroCutscene>,
     layers: Query<(&VortexLayer, &MeshMaterial3d<VortexMaterial>)>,
     mut tunnels: ResMut<Assets<VortexMaterial>>,
-    mut flyers: Query<(&Flyer, &mut Transform, &mut Visibility), Without<WarpLight>>,
-    mut lights: Query<(&WarpLight, &mut PointLight)>,
+    mut flyers: Query<(Entity, &Flyer, &mut Transform, &mut Visibility)>,
+    mut parts: Query<(&FlyerPart, &mut pbd_app::field_light::LightRows)>,
 ) {
     let Some(shots::After::Vortex {
         era, through, t, ..
@@ -643,15 +685,12 @@ pub fn stage_vortex(
             m.params = params(t, layer.0, era);
         }
     }
-    let c = palette(era, through);
-    for (light, mut l) in &mut lights {
-        let k = if light.core { c[2] } else { [0.85, 0.92, 1.0] };
-        l.color = Color::linear_rgb(k[0], k[1], k[2]);
-    }
     // while the cutscene warms, every machine is shown once in front of the
     // eye, so its pipeline is compiled before play (design 33)
     let warming = intro.state == IntroState::Warming;
-    for (flyer, mut transform, mut shown) in &mut flyers {
+    let camp = intro.camp();
+    let mut lit = std::collections::HashMap::new();
+    for (entity, flyer, mut transform, mut shown) in &mut flyers {
         let at = if warming {
             Some((
                 DVec3::new(
@@ -676,6 +715,26 @@ pub fn stage_vortex(
         };
         if *shown != want {
             *shown = want;
+        }
+        // its warp lights, in the planet's frame from the camp in f64
+        if let (Some(camp), true) = (camp, at.is_some()) {
+            let rows = warp_lights(transform.translation, era, through).map(|w| {
+                let p = camp.at(shots::VORTEX + w.at.as_dvec3()).as_vec3();
+                pbd_app::field_light::LightRow {
+                    at: p.extend(w.reach),
+                    colour: w.colour.extend(0.0),
+                    // every height: the band is a storey's, and this is no room
+                    span: Vec4::new(-1.0e4, 1.0e4, 0.0, 0.0),
+                }
+            });
+            lit.insert(entity, rows);
+        }
+    }
+    for (part, mut rows) in &mut parts {
+        if let Some(want) = lit.get(&part.0)
+            && rows.0 != want[..]
+        {
+            rows.0 = want.to_vec();
         }
     }
 }
@@ -702,6 +761,47 @@ mod tests {
             assert_eq!(m.normals.len(), m.positions.len(), "{}", m.name);
             assert_eq!(m.uvs.len(), m.positions.len(), "{}", m.name);
         }
+    }
+
+    /// Design 55: each flyer's key comes from the core, in its colour, brighter the
+    /// nearer the core, and its fill from the wall outside it, cool; both
+    /// finite and positive wherever a flyer flies, every era.
+    #[test]
+    fn a_flyer_is_lit_by_the_core_and_the_streaks() {
+        let mut t = 0.0;
+        while t < shots::VORTEX_S {
+            let era = ((t / shots::ERA_S).floor() as usize).min(shots::ERAS - 1);
+            let through = (t / shots::ERA_S).fract();
+            for (e, size) in ERA_SIZE_M.iter().enumerate() {
+                for k in 0..5 {
+                    let Some((p, _)) = shots::flyer(e, k, 5, *size as f64, t) else {
+                        continue;
+                    };
+                    let at = p.as_vec3();
+                    let [key, fill] = warp_lights(at, era, through);
+                    for w in [key, fill] {
+                        assert!(w.at.is_finite() && w.colour.is_finite(), "{t} {e} {k}");
+                        assert!(w.colour.min_element() >= 0.0 && w.colour.max_element() > 0.0);
+                        assert!((w.at - at).length() < w.reach);
+                    }
+                    // the key toward the core, the fill out from the axis
+                    assert!((key.at - at).dot(CORE - at) > 0.0, "{t} {e} {k}");
+                    let out = Vec3::new(at.x, at.y, 0.0);
+                    assert!((fill.at - at).dot(out) > 0.0, "{t} {e} {k}");
+                    // the key the core's pale gold to white, the fill the
+                    // streaks' deep blue to violet: bluer than the key
+                    let share = |c: Vec3| c.z / (c.x + c.y + c.z);
+                    assert!(key.colour.min_element() > 0.4 * key.colour.max_element());
+                    assert!(fill.colour.z > fill.colour.x.max(fill.colour.y));
+                    assert!(share(fill.colour) > share(key.colour) + 0.2);
+                }
+            }
+            t += 0.25;
+        }
+        // the core's light falls off along the tunnel, and is as set mid-way
+        assert!(key_power(10.0) > key_power(KEY_MID_M));
+        assert!(key_power(KEY_MID_M) > key_power(60.0));
+        assert!((key_power(KEY_MID_M) - KEY_POWER_MID).abs() < 1e-5);
     }
 
     /// The tunnel's uniform is finite through the whole shot, every layer.

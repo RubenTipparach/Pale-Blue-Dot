@@ -54,6 +54,21 @@ fn a_bad_row_is_refused() {
         })
         .contains("twice")
     );
+    // design 15.7: the facing and the shaft rows.
+    assert!(bad(&|s| s.windmill.facing_steps = 7).contains("facing_steps"));
+    assert!(bad(&|s| s.windmill.facing_steps = 2).contains("facing_steps"));
+    assert!(bad(&|s| s.windmill.facing_exponent = 0.0).contains("facing_exponent"));
+    assert!(bad(&|s| s.windmill.turn_s = 0.0).contains("turn_s"));
+    assert!(bad(&|s| s.shaft.loss_per_cell = 1.0).contains("loss_per_cell"));
+    assert!(bad(&|s| s.shaft.loss_per_gearbox = -0.1).contains("loss_per_gearbox"));
+    assert!(bad(&|s| s.shaft.cap_kw = 0.0).contains("cap_kw"));
+    assert!(bad(&|s| s.shaft.span_cells = 0).contains("span_cells"));
+    assert!(bad(&|s| s.appliances.retain(|a| a.code != DOCK_PUMP)).contains("dock-pump"));
+    // Zero is a valid loss.
+    let mut free = PowerSettings::default();
+    free.shaft.loss_per_cell = 0.0;
+    free.shaft.loss_per_gearbox = 0.0;
+    free.validate().unwrap();
     // A row in RON that names a field the file does not have.
     let text = POWER_RON.replace("rated_kw: 6.0,", "rated_kw: 6.0, rated_mw: 1.0,");
     assert!(ron::from_str::<PowerSettings>(&text).is_err());
@@ -129,12 +144,12 @@ fn the_sluice_is_the_mills_one_record() {
     let mut records = crate::records::Records::new();
     let id = crate::station::record_id(7, 120);
     assert!(sluice_open(&records, id));
-    let shut = set_sluice(Material::WaterMill, 7, 120, false).unwrap();
+    let shut = set_sluice(Material::WaterMill, 7, 120, false, MillRecord::default()).unwrap();
     assert_eq!(shut.id, id);
     records.put(shut);
     assert!(!sluice_open(&records, id));
     assert_eq!(
-        set_sluice(Material::Stone, 7, 120, false),
+        set_sluice(Material::Stone, 7, 120, false, MillRecord::default()),
         Err(Refused::NoMill)
     );
 }
@@ -691,4 +706,122 @@ fn a_rolling_mill_rolls_only_on_power() {
     assert_eq!(state.collect(&mut slots, &book, after), 1);
     assert_eq!(slots.count(Item::Good(Good::STEEL_PLATE)), 1);
     assert!(!state.busy());
+}
+
+// ---- The facing (design 15.1, 15.2) ----------------------------------------
+
+/// design 15.2: head on 1, 60 degrees off 0.5, side on and from behind 0.
+#[test]
+fn the_facing_share_is_the_cosine_off_the_wind() {
+    let s = PowerSettings::default().windmill;
+    let face = glam::Vec3::X;
+    // The wind blows toward -x: it comes from +x, the way the sails face.
+    let from = |deg: f32| {
+        let a = deg.to_radians();
+        -glam::Vec3::new(a.cos(), 0.0, a.sin()) * 9.0
+    };
+    assert!((facing_share(&s, face, from(0.0)) - 1.0).abs() < 1e-5);
+    assert!((facing_share(&s, face, from(60.0)) - 0.5).abs() < 1e-5);
+    assert!((facing_share(&s, face, from(30.0)) - 0.866).abs() < 1e-3);
+    assert!(facing_share(&s, face, from(90.0)) < 1e-5, "side on");
+    assert_eq!(facing_share(&s, face, from(180.0)), 0.0, "from behind");
+    assert_eq!(facing_share(&s, face, glam::Vec3::ZERO), 0.0, "calm");
+    // The exponent sharpens it.
+    let sharp = WindmillSettings {
+        facing_exponent: 2.0,
+        ..s.clone()
+    };
+    assert!((facing_share(&sharp, face, from(60.0)) - 0.25).abs() < 1e-5);
+}
+
+/// design 15.1, 15.2: the windmill's share is wind times facing; one with
+/// no facing in its record keeps 1; one turning its cap gives nothing.
+#[test]
+fn a_windmills_share_is_wind_times_facing() {
+    let s = PowerSettings::default().windmill;
+    let up = glam::Vec3::Y;
+    let side0 = glam::Vec3::X;
+    let dir = |f: u8| facing_direction(&s, up, side0, f);
+    // Twelve ways, a twelfth of a turn apart; the worst is 15 degrees off.
+    assert!((dir(0) - glam::Vec3::X).length() < 1e-5);
+    assert!((dir(3).dot(glam::Vec3::X)).abs() < 1e-5);
+    assert!((dir(1).dot(dir(0)) - (30f32).to_radians().cos()).abs() < 1e-5);
+    let wind = -glam::Vec3::X * 10.0; // from +x, 10 m/s: wind share 1
+    let old = MillRecord::default();
+    assert_eq!(windmill_share(&s, &old, 10.0, wind, dir, 0.0), 1.0);
+    // An old windmill keeps 1 whatever the wind's direction.
+    assert_eq!(
+        windmill_share(&s, &old, 10.0, glam::Vec3::Z * 10.0, dir, 0.0),
+        1.0
+    );
+    let faced = |f: u8| MillRecord {
+        facing: Some(f),
+        turned_s: Some(0.0),
+        ..MillRecord::default()
+    };
+    let at = |f: u8, v: f32| windmill_share(&s, &faced(f), v, wind, dir, 100.0);
+    assert!((at(0, 10.0) - 1.0).abs() < 1e-5, "head on");
+    assert!((at(2, 10.0) - 0.5).abs() < 1e-5, "60 degrees off");
+    assert!((at(1, 10.0) - 0.866).abs() < 1e-3, "30 degrees off");
+    assert!(at(3, 10.0) < 1e-5, "side on");
+    assert_eq!(at(6, 10.0), 0.0, "from behind");
+    // Wind 6 m/s (share 0.6), 60 degrees off (0.5): 0.3.
+    assert!((at(2, 6.0) - 0.3).abs() < 1e-5);
+    // Turning: nothing for turn_s after the turn.
+    assert_eq!(windmill_share(&s, &faced(0), 10.0, wind, dir, 1.0), 0.0);
+    assert!((windmill_share(&s, &faced(0), 10.0, wind, dir, 2.0) - 1.0).abs() < 1e-5);
+    // The ghost snaps to the nearest twelfth of the view.
+    assert_eq!(facing_toward(&s, up, side0, dir(5) + up * 0.4), 5);
+    assert_eq!(facing_toward(&s, up, side0, glam::Vec3::X), 0);
+    assert_eq!(facing_stepped(&s, 0, -1), 11);
+    assert_eq!(facing_stepped(&s, 11, 1), 0);
+}
+
+/// design 15.1, 15.8: a turn and a clutch are lines in the mill's record
+/// that keep its other settings; a record from before reads as before.
+#[test]
+fn a_turn_and_a_clutch_keep_the_mills_other_settings() {
+    let s = PowerSettings::default().windmill;
+    let old: MillRecord = ron::from_str("(sluice_open:false)").unwrap();
+    assert_eq!(
+        old,
+        MillRecord {
+            sluice_open: false,
+            ..MillRecord::default()
+        }
+    );
+    assert_eq!(old.clutch, None, "an old mill is on the line");
+    let line = set_clutch(Material::WaterMill, 7, 120, Clutch::Shaft, old).unwrap();
+    let got: MillRecord = line.read().unwrap();
+    assert_eq!((got.sluice_open, got.clutch), (false, Some(Clutch::Shaft)));
+    // The sluice opened keeps the clutch.
+    let line = set_sluice(Material::WaterMill, 7, 120, true, got).unwrap();
+    let got: MillRecord = line.read().unwrap();
+    assert_eq!((got.sluice_open, got.clutch), (true, Some(Clutch::Shaft)));
+    assert_eq!(
+        set_clutch(Material::Windmill, 7, 120, Clutch::Shaft, old),
+        Err(Refused::NoMill)
+    );
+    // A windmill turned: its facing and when; refused while it turns, off
+    // a windmill, and past its steps.
+    let none = MillRecord::default();
+    let line = set_facing(&s, Material::Windmill, 7, 120, 4, 50.0, none).unwrap();
+    let got: MillRecord = line.read().unwrap();
+    assert_eq!((got.facing, got.turned_s), (Some(4), Some(50.0)));
+    assert_eq!(
+        set_facing(&s, Material::Windmill, 7, 120, 5, 51.0, got),
+        Err(Refused::Turning)
+    );
+    assert!(set_facing(&s, Material::Windmill, 7, 120, 5, 52.0, got).is_ok());
+    assert_eq!(
+        set_facing(&s, Material::WaterMill, 7, 120, 5, 60.0, none),
+        Err(Refused::NoMill)
+    );
+    assert_eq!(
+        set_facing(&s, Material::Windmill, 7, 120, 12, 60.0, none),
+        Err(Refused::NoMill)
+    );
+    // A record with only the sluice is written as it always was.
+    let plain = set_sluice(Material::WaterMill, 7, 120, false, none).unwrap();
+    assert_eq!(plain.body, "(sluice_open:false)");
 }

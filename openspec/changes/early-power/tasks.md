@@ -79,36 +79,92 @@ network.
 - [x] 5.0 The write-up (design 15) and the spec delta; M20's SHAFTS tab
       (`docs/mockups/industry.html#shafts`, version 10) and its screenshots
       (`docs/screenshots/mockup-industry/`, headless, software rendering).
-- [ ] 5.1 `power.ron`: the windmill's `facing_steps`, `facing_exponent`,
+- [x] 5.1 `power.ron`: the windmill's `facing_steps`, `facing_exponent`,
       `turn_s`; the `shaft` block (losses, cap, span); the consumer rows
-      (`dock-pump`, `millstones`, `shaft-grinder`, `shaft-saw`); validation
-      and a test that refuses a bad row.
-- [ ] 5.2 `pbd_core::power`: the facing share (tests head on, 60 degrees,
+      (`dock-pump`, `millstones`, `shaft-grinder`, `shaft-saw`, and
+      `shaft-mixer`, design 16.6); validation and a test that refuses a bad
+      row (`power::tests::a_bad_row_is_refused`).
+- [x] 5.2 `pbd_core::power`: the facing share (tests head on, 60 degrees,
       side on, behind) and the windmill's share as wind times facing; a
-      windmill with no facing keeps 1.
-- [ ] 5.3 The windmill's minute mean of the level wind vector beside its
-      speed mean (`pbd_app::power`), from `wind::wind_at`'s direction.
-- [ ] 5.4 The shaft network: shaft (three axes and up), gearbox, trestle and
-      socket joins; the pentagon and support refusals; a union-find apart
-      from the line's, in record-id order (tests: a turn without a gearbox
-      does not join; order of adding does not change the ids).
-- [ ] 5.5 Efficiency and cap: the worked example of design 15.5 as a test
-      (7.46 kW; shares 1 and 0.35).
-- [ ] 5.6 The water mill's clutch (Line by default, absent in old records);
-      a test that Shaft takes its kW off the line.
-- [ ] 5.7 The dock pump's share fed by its shaft network (`vehicle-yards`'
-      pump input); millstones, a grinder and a saw bench on a shaft.
-- [ ] 5.8 Recipes `wooden-shaft`, `shaft-trestle`, `gearbox`; the `shafts`
-      mission in the Power branch; the locale keys of design 15.6.
-- [ ] 5.9 Placing: the ghost faces the view, snapped to twelfths, Shift and
-      the wheel turn it; the windmill panel's facing row; the server
-      requests for turning and the clutch.
-- [ ] 5.10 Baked models: shaft, gearbox (two crossing wooden gears in a
-      timber frame), trestle, the windmill's cap turning; shafts and gears
-      turn by a transform at the network's speed (for the desktop session's
-      playtest).
+      windmill with no facing keeps 1
+      (`the_facing_share_is_the_cosine_off_the_wind`,
+      `a_windmills_share_is_wind_times_facing`).
+- [x] 5.3 The windmill's minute mean of the level wind vector beside its
+      speed mean (`pbd_app::power`), from `wind::wind_at`'s direction, in
+      the cell's east and north (`a_windmills_shaft_drives_the_dock_pump`).
+- [x] 5.4 The shaft network: shaft (three axes and up), gearbox and socket
+      joins, the drop; the pentagon and support refusals; a union-find
+      apart from the line's, in record-id order
+      (`power::shaft::tests`: `a_turn_without_a_gearbox_does_not_join`,
+      `the_order_of_adding_does_not_change_the_ids`,
+      `sources_and_consumers_join_at_their_sockets`,
+      `stacked_gearboxes_and_upright_shafts_carry_it_between_layers`,
+      `the_pentagon_and_the_turn_are_refused`,
+      `a_shaft_past_its_span_needs_a_support`,
+      `a_run_joins_on_the_planets_own_cells`).
+- [x] 5.5 Efficiency and cap: the worked example of design 15.5 as a test
+      (7.46 kW; shares 1, 0.35 and 0.75; the 8 kW cap):
+      `the_worked_example_gives_its_shares`.
+- [x] 5.6 The water mill's clutch (Line by default, absent in old records);
+      Shaft takes its kW off the line
+      (`a_turn_and_a_clutch_keep_the_mills_other_settings`; the server's
+      power test sets it; the host's tick puts a clutched mill's kW on its
+      shaft network and none on its line).
+- [x] 5.7 The dock pump's share fed by its shaft network (`vehicle-yards`'
+      pump input, `DockDrives::set_share`); a grinder, a mixer and a saw
+      bench on a shaft; a windmill's stones a consumer on its own network
+      (`a_windmills_shaft_drives_the_dock_pump`,
+      `stations_beside_a_shaft_are_driven_by_it`).
+- [x] 5.8 Recipes `wooden-shaft`, `shaft-trestle`, `gearbox`; the `shafts`
+      mission in the Power branch; the locale keys of design 15.6 (those
+      the game says; `Clutch` and the turn plaques among them).
+- [ ] 5.9 Placing and turning. Built: a shaft's axis and a windmill's
+      facing from the view when set; the windmill panel's facing row; the
+      server requests for turning and the clutch (protocol 12). Not built:
+      a ghost turned with Shift and the wheel, and the panel's wind rose
+      ("As built"). How it plays: for the desktop session's playtest.
+- [ ] 5.10 Baked models: shaft, saddle, trestle, gearbox (tower, lid and
+      cap, a crown wheel and a pinion to each shaft that meets it, a bevel
+      pair proved not to pass through each other by the bake's check), the
+      water wheel's frame; shafts and gears turn by a transform at the
+      network's speed; a faced windmill turns to its facing. Built
+      (`tools/art/shaft_props.py`,
+      `the_power_models_are_baked_textured_and_smooth`,
+      `a_pinion_turns_three_times_for_the_crown_and_half_a_pitch_out`). How
+      they look: for the desktop session's playtest.
+
+## 6. Phase 4 mechanical only (design 16, owner 2026-12-04)
+- [x] 6.0 The write-up: design 16, the proposal, the spec delta,
+      `early-automation`, CLAUDE.md's roadmap, the tracker's roadmap and
+      the mockup log.
+- [x] 6.1 `assets/config/phases.ron` and `pbd_core::phase`: validated, a
+      test that refuses a bad row and holds the file to the code's default
+      (`phase::tests`).
+- [x] 6.2 A later recipe is not offered, unless the world holds what it
+      makes or a done mission made it; with `now` 4 and 5
+      (`phase_four_shelves_the_electric_missions_and_holds_their_recipes`).
+- [x] 6.3 A later mission is left out of the tree and not counted; one
+      done stays done and is never paid twice (the same test).
+- [x] 6.4 The Power and Automation branches of design 16.5 in
+      `infrastructure_missions.ron`, their words in the locale file; their
+      events (`drive facing | shaft | pump | saw | shaft-grinder |
+      shaft-mixer`, `flow water-wheel`).
+- [x] 6.5 The water wheel: block, recipe, site rule, a source on a shaft
+      network; its baked frame and axle.
+- [x] 6.6 The mixer and the belt drive on a shaft; the belt drive's recipe
+      without copper wire.
+- [x] 6.7 An app test: an old save with a dynamo line, poles, a lamp and a
+      stove opens unchanged and they still run
+      (`an_old_save_with_a_dynamo_line_opens_unchanged_and_still_runs`).
+- [x] 6.8 `town-growth`'s power want held behind the gate
+      (`the_power_want_waits_for_electricitys_phase`).
+- [ ] 6.9 How the shafts, gearboxes, trestles, the water wheel and a faced
+      windmill look and play; the bot plays the mechanical Power branch
+      (for the desktop session's playtest).
 
 ## Later (not this change)
+- Phase 5: electricity (the gate's `now: 5`), with coal power beside it
+  (owner, 2026-12-04).
 - A tail vane that turns a windmill to the wind by itself (design 15.1).
 - Iron shafts with a bigger cap, with M20's tier II (design 15.5).
 - Electric windmills, with batteries (the owner's G14 note).

@@ -76,8 +76,59 @@ struct ShipRow {
     part: String,
     texture: String,
     glow: Option<String>,
-    #[allow(dead_code)]
     length_m: f32,
+}
+
+/// How much room every ship keeps from the saucer's hull and from the
+/// camera, m (design 52 round 2, the owner: "clipping through space ship").
+pub const CLEAR_M: f32 = 30.0;
+
+/// What the traffic keeps clear of besides the camera: each a place in the
+/// render world and its hull's radius, m. The intro cutscene sets the
+/// saucer's every frame before [`sync`]; empty in play.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct KeepClear(pub Vec<(Vec3, f32)>);
+
+/// A ship's place `p` (planet frame, m), flying along `heading`, made way
+/// for everything in `keep` (planet frame, each with its radius: its hull's,
+/// the ship's half length and [`CLEAR_M`] together): it is moved aside,
+/// square to its heading, away from the side the keep is on, so it passes
+/// at least the radius off. Along its heading a ship `a` from a keep is
+/// kept `rho = r (1 - (a / 2r)^2)` aside (with `a` that is never under `r`
+/// from the keep, and it eases in over twice the radius: no sudden step as
+/// it enters); one `x` aside is set at
+/// `rho + x^2 / (4 rho)` when nearer than `2 rho`: never under `rho`, the
+/// same at `2 rho` and no faster there. The side it goes to stays the side
+/// it was on as it passes, so it eases out and back, never swings round;
+/// one dead on the line goes up (the planet's up, off its heading).
+pub fn make_way(p: Vec3, heading: Vec3, keep: &[(Vec3, f32)]) -> Vec3 {
+    let h = heading.normalize_or(Vec3::X);
+    let mut p = p;
+    for &(c, r) in keep {
+        if r <= 0.0 {
+            continue;
+        }
+        let d = p - c;
+        let a = d.dot(h);
+        if a.abs() >= 2.0 * r {
+            continue;
+        }
+        let u = a / (2.0 * r);
+        let rho = r * (1.0 - u * u);
+        let side = d - h * a;
+        let x = side.length();
+        if x >= 2.0 * rho {
+            continue;
+        }
+        let away = if x > 1e-3 {
+            side / x
+        } else {
+            let up = p.normalize_or(Vec3::Y);
+            (up - h * up.dot(h)).normalize_or(h.any_orthonormal_vector())
+        };
+        p = c + h * a + away * (rho + x * x / (4.0 * rho));
+    }
+    p
 }
 
 /// One ship on a lane: its model, speed, where in its run it is at time 0
@@ -337,6 +388,8 @@ pub struct Traffic {
     root: Option<Entity>,
     meshes: Vec<Handle<Mesh>>,
     materials: Vec<Handle<StandardMaterial>>,
+    /// Each model's half length, m.
+    half_m: Vec<f32>,
     /// The sprite's quad, its night light and its day glint.
     beacon: Option<(
         Handle<Mesh>,
@@ -405,6 +458,7 @@ fn load(world: &mut World) {
         let mut traffic = world.resource_mut::<Traffic>();
         traffic.meshes.push(mesh);
         traffic.materials.push(material);
+        traffic.half_m.push(row.length_m * 0.5);
     }
     // the running light: a warm point, unlit and added to what is behind it
     let quad = world
@@ -701,6 +755,20 @@ pub fn sync(world: &mut World) {
     if avenue.is_some() {
         keep.extend((0..3).map(|k| (AVENUE_FACE, k, 0)));
     }
+    // What the ships make way for (design 52 round 2): the camera and the
+    // saucer, planet frame, each with its hull's radius.
+    let centre = world
+        .get_resource::<PlanetRenderFrame>()
+        .map_or(Vec3::ZERO, |f| f.center.as_vec3());
+    let mut clear_of = vec![(eye, 0.0_f32)];
+    if let Some(k) = world.get_resource::<KeepClear>() {
+        clear_of.extend(k.0.iter().map(|&(at, r)| (at - centre, r)));
+    }
+    // MEASUREMENT (design 52 round 2): `PBD_TRAFFIC_CLEAR=1` logs each
+    // frame the least room between a ship's hull and the camera or the
+    // saucer's, before and after the ships make way
+    let trace = std::env::var_os("PBD_TRAFFIC_CLEAR").is_some();
+    let (mut least_before, mut least_after) = (f32::MAX, f32::MAX);
     // MEASUREMENT (design 29): every ship a mesh however far, the traffic
     // as it was before its sprites, for the cost against them
     let all_meshes = std::env::var_os("PBD_TRAFFIC_ALL_MESHES").is_some();
@@ -732,6 +800,25 @@ pub fn sync(world: &mut World) {
             let (p, mut forward) = flown.lane.at(s);
             if run.reverse {
                 forward = -forward;
+            }
+            let half = traffic.half_m.get(run.model).copied().unwrap_or(30.0);
+            let keep: Vec<(Vec3, f32)> = clear_of
+                .iter()
+                .map(|&(c, hull)| (c, hull + half + CLEAR_M))
+                .collect();
+            let room = |q: Vec3| {
+                clear_of
+                    .iter()
+                    .map(|&(c, hull)| q.distance(c) - hull - half)
+                    .fold(f32::MAX, f32::min)
+            };
+            let shown_now = fade < 1.0;
+            if trace && shown_now {
+                least_before = least_before.min(room(p));
+            }
+            let p = make_way(p, forward, &keep);
+            if trace && shown_now {
+                least_after = least_after.min(room(p));
             }
             let turn = ship_turn(p, forward);
             let up = turn * Vec3::Y;
@@ -801,6 +888,9 @@ pub fn sync(world: &mut World) {
             }
         }
     }
+    if trace && least_before < f32::MAX {
+        info!("TRAFFIC_CLEAR least room {least_before:.1} m as laid, {least_after:.1} m made way");
+    }
     for key in gone {
         if let Some(flown) = traffic.flown.remove(&key) {
             for e in flown.ships.into_iter().chain(flown.beacons) {
@@ -817,6 +907,106 @@ pub fn sync(world: &mut World) {
 mod tests {
     use super::*;
     use bevy::math::DVec3;
+
+    /// Design 52 round 2 (the owner: "clipping through space ship"): over a
+    /// descent like the cutscene's (the saucer coming down from 2 km to its
+    /// 78 m over the avenue and flying along it, the camera behind and over
+    /// it), the avenue's ships at their heights and the grid's crossing it
+    /// keep their hulls at least [`CLEAR_M`] from the saucer's hull and from
+    /// the camera at every frame once they make way; as laid, some pass
+    /// straight through. And a ship far off is where its lane puts it.
+    #[test]
+    fn no_ship_passes_through_the_saucer_or_the_camera() {
+        let radius = 9_600.0_f32;
+        let up = Vec3::Y;
+        let along = Vec3::X;
+        let ground = 20.0;
+        let hull = 4.52;
+        let half = 30.0; // the liner, the longest
+        let (mut least_laid, mut least_made) = (f32::MAX, f32::MAX);
+        for frame in 0..60 * 30 {
+            let t = frame as f32 / 60.0;
+            // down for 10 s, then along the avenue at 18 m/s
+            let height = if t < 10.0 {
+                78.0 + (2_000.0 - 78.0) * (1.0 - t / 10.0).powi(2)
+            } else {
+                78.0
+            };
+            let run = 18.0 * (t - 10.0).max(0.0);
+            let saucer = up * (radius + ground + height) + along * run;
+            let camera = saucer - along * 40.0 + up * 25.0;
+            let keep_of = |c: Vec3, r: f32| (c, r + half + CLEAR_M);
+            let keep = [keep_of(saucer, hull), keep_of(camera, 0.0)];
+            // the avenue's three lanes (across, height, speed) both ways,
+            // and a grid lane crossing it at 150 m
+            let mut ships = Vec::new();
+            for (k, (across, h, speed)) in [
+                (-18.0_f32, 40.0_f32, 30.0_f32),
+                (16.0, 150.0, 42.0),
+                (-4.0, 180.0, 55.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                for i in 0..5 {
+                    let dir = if (k + i) % 2 == 0 { 1.0 } else { -1.0 };
+                    let x = ((i as f32 * 97.0 + dir * speed * t) % 800.0) - 400.0;
+                    ships.push((
+                        up * (radius + ground + h) + along * x + Vec3::Z * across,
+                        along * dir,
+                    ));
+                }
+            }
+            for i in 0..4 {
+                let z = ((i as f32 * 211.0 + 45.0 * t) % 900.0) - 450.0;
+                ships.push((
+                    up * (radius + ground + 150.0) + Vec3::Z * z + along * 5.0,
+                    Vec3::Z,
+                ));
+            }
+            for (p, heading) in ships {
+                let room =
+                    |q: Vec3| (q.distance(saucer) - hull - half).min(q.distance(camera) - half);
+                least_laid = least_laid.min(room(p));
+                let made = make_way(p, heading, &keep);
+                least_made = least_made.min(room(made));
+                // only near the two does a ship move
+                if p.distance(saucer).min(p.distance(camera)) > 2.0 * (hull + half + CLEAR_M) + 1.0
+                {
+                    assert_eq!(made, p);
+                }
+            }
+        }
+        assert!(
+            least_laid < 0.0,
+            "as laid, a ship passes through: {least_laid}"
+        );
+        assert!(
+            least_made >= CLEAR_M - 0.01,
+            "made way, the least room {least_made} m"
+        );
+    }
+
+    /// Making way is continuous: a ship crossing a keep's edge moves by
+    /// nothing there, and passing it, even dead on, never jumps.
+    #[test]
+    fn making_way_never_jumps() {
+        let c = Vec3::new(0.0, 9_700.0, 0.0);
+        let r = 64.0;
+        for (y, z) in [(3.0, 1.0), (0.0, 0.0), (-40.0, 20.0)] {
+            let mut last: Option<Vec3> = None;
+            for i in 0..=4_000 {
+                let p = c + Vec3::new(-200.0 + i as f32 * 0.1, y, z);
+                let q = make_way(p, Vec3::X, &[(c, r)]);
+                assert!(q.distance(c) >= r - 1e-3);
+                if let Some(l) = last {
+                    // a 0.1 m step moves it at most a few times that
+                    assert!(q.distance(l) < 0.5, "a jump at {i}: {}", q.distance(l));
+                }
+                last = Some(q);
+            }
+        }
+    }
 
     /// At a world's arrival the cutscene's camera jumps 20,000 km in a
     /// frame; until propagation its `GlobalTransform` is last frame's. The

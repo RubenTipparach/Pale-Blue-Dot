@@ -9,6 +9,25 @@ tab (`#mills`), and M20's EARLY GRID tab
 same day (G12 to G14, G24) are folded in (design 13.11 and 14); the game code
 starts after this write-up.
 
+**Phase 4 is mechanical only (owner, 2026-12-04):** "Merge current pr, then
+implement the new power system. Move electromagnetic energy to phase 5. And
+the wires and pylons with it. Phase 5 will also deal with coal energy as
+well. Phase 4 only mechanical energy". Design 16 has what moved and how
+each phase 4 machine is driven. In short:
+
+- **Phase 4's power** is the windmill, the water wheel, wooden shafts,
+  gearboxes and trestles (design 15, built), driving millstones, grinders,
+  mixers, saw benches, belts and the dock's pump.
+- **Moved to phase 5, with coal power**: the water mill's dynamo, copper
+  wire, power poles and their wire, the electric lamp, stove and boiler,
+  motors and bellows, and in `early-automation` the line's belt drive, the
+  electric fence, the daylight switch and the lever.
+- **Nothing is deleted.** The electric half is built and stays behind
+  `assets/config/phases.ron`; what a save already has of it keeps working.
+
+The sections below that describe electricity in phase 4 are the record of
+what was built; read them with design 16.
+
 ## Why
 
 The owner, 2026-11-26, verbatim:
@@ -92,7 +111,15 @@ change is that rung, and it leads into M20 without contradicting it.
   rules and numbers are recommendation taken (ask only with screenshots);
   M20's SHAFTS tab (`docs/mockups/industry.html#shafts`) shows them.
 
+- **The gate** (design 16.4): `assets/config/phases.ron` names the phase
+  the build plays and the recipes, missions and town wants that wait for a
+  later one. Phase 5 sets one number.
+
 ## What does not change
+
+- Anything electric a save already holds: mill dynamos, poles, lamps,
+  stoves, boilers, belts and fences run as built, read as built, and can be
+  picked up and set again (design 16.4).
 
 - Nothing in the game until the owner asks. No save changes: the branch's
   ids are kept in the infrastructure tree's record
@@ -102,6 +129,10 @@ change is that rung, and it leads into M20 without contradicting it.
   wire later replaces.
 
 ## Impact
+
+- `assets/config/phases.ron` (new) and `pbd_core::phase`;
+  `pbd_core::power::shaft` (the shaft network); seven new blocks (the
+  shaft's four, the gearbox, the trestle, the water wheel); protocol 12.
 
 - `assets/config/power.ron` (new), `recipes.ron` (new rows), the Power
   branch's rows in `infrastructure_missions.ron` (new), `locale_en.yaml` (names and help lines).

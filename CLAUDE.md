@@ -849,10 +849,17 @@ which wait for a request.
   "phase 4 is two parts that can be worked on in parallel: infrastructure
   and survival"):
   - **Infrastructure**: town building (`town-growth`, M15), town walls
-    and wells in the building planner, and early power (windmills that
-    grind food, water mills for hydro power to run appliances, power
-    lines, no batteries yet; `early-power`, `early-automation`, M20 and
-    M33). Civil works are dropped (owner, 2026-11-29: "I would get rid of
+    and wells in the building planner, and early power, mechanical only
+    (owner, 2026-12-04: "Phase 4 only mechanical energy"):
+    - windmills that grind food and face the wind;
+    - water wheels;
+    - wooden shafts and gearboxes that carry their turning to pumps,
+      saws, grinders and belts;
+    - no electricity (`early-power`, `early-automation`, M20 and M33).
+
+    Before that day phase 4 also had water mills making hydro power for
+    appliances on power lines; what a save already has of it keeps
+    working. Civil works are dropped (owner, 2026-11-29: "I would get rid of
     civil works, just the ability to build those town walls would be
     nice, you can roll that into the ouse building/architecture system",
     and "make the wells part of the building planner too";
@@ -861,9 +868,11 @@ which wait for a request.
     come in phase 4's automation ("Aquaducts too"); crops need water
     (`crop-water`); towns grow by missions to build houses for their
     people, never on their own ("my idea was to take on missions to build
-    out hoses for people"); power lets people cook, run hot water and run
-    conveyor belts; electric windmills come later with batteries ("wind
-    isn't as reliable as water it will need battery to store power");
+    out hoses for people"); electric windmills come later with batteries
+    ("wind isn't as reliable as water it will need battery to store
+    power"); cooking, hot water and belts on electric power ("Power
+    allows people to be able to cook food, run hot water, power conveyor
+    belts") moved to phase 5 with electricity (2026-12-04);
   - **Survival**: below (`survival-mode`, `wildfire`, M39).
   Survival comes in phase 4 too (owner, 2026-11-22: "bump surivival to
   phase 4 s well"; first planned as 3c, 2026-11-18: "3c will add survival
@@ -901,7 +910,13 @@ which wait for a request.
   phase 4's automation (owner, 2026-11-29). With it, coal and oil power,
   vehicles, appliances and basic computing (owner, 2026-11-29: "Mass
   transportation will introduce coal and oil power and we'll have all our
-  vehicle, appliances, basic computing etc").
+  vehicle, appliances, basic computing etc"). And electricity (owner,
+  2026-12-04: "Move electromagnetic energy to phase 5. And the wires and
+  pylons with it. Phase 5 will also deal with coal energy as well"):
+  - dynamos on water mills;
+  - wires, poles and pylons;
+  - electric lamps, stoves, boilers, motors and fences;
+  - coal power beside them.
 - **Then the age of flight and industry** ("after mass transit we'll get
   into age of flight and mass mining, oil, industrialization, advanced power
   generation"): aircraft (M24), mass mining, oil, industry and the power

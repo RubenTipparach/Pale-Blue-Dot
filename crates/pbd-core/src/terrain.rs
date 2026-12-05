@@ -22,11 +22,12 @@ use crate::hex::{Hex, Voxel};
 /// (`mountain-ground`) grasses and snows the mountains' flats, scours their
 /// crests and stands their trees to a tree line (13 was never shipped);
 /// version 16 (`ocean-environments` B30) grows the reefs to about a tenth of
-/// the sea. A new world is made
+/// the sea; version 17 (`rivers-reach-the-sea`) takes every river to the
+/// open sea. A new world is made
 /// with this version;
 /// a saved one keeps the version it was made with
 /// ([`crate::planet_gen::TerrainConfig::for_version`]).
-pub const GENERATOR_VERSION: u32 = 16;
+pub const GENERATOR_VERSION: u32 = 17;
 
 /// The topology a world's cells are cut from: the Goldberg levels and the
 /// finest cell keys (`pbd_core::cell_key`). A save records it beside the
@@ -229,6 +230,27 @@ pub enum Material {
     Loom = 95,
     /// The tar kiln: logs or coal into tar.
     TarKiln = 96,
+    // `early-power` design 15 and 16: shaft power's blocks, 97 on. Each is
+    // drawn as a baked model standing in its cell. A block carries no
+    // setting, so a wooden shaft's axis is its block: along one of its
+    // cell's three axes (a pair of opposite sides of `roads::ring`), or
+    // upright. One good makes all four.
+    /// A wooden shaft along sides 0 and 3 of its cell.
+    WoodenShaft0 = 97,
+    /// A wooden shaft along sides 1 and 4.
+    WoodenShaft1 = 98,
+    /// A wooden shaft along sides 2 and 5.
+    WoodenShaft2 = 99,
+    /// An upright wooden shaft, joining the layer above and below.
+    WoodenShaftUp = 100,
+    /// A gearbox: a crown wheel in a timber tower, a pinion to each shaft
+    /// that meets it. Joins every side of its cell.
+    Gearbox = 101,
+    /// A trestle: a timber post with a bearing cap that a shaft rests on.
+    ShaftTrestle = 102,
+    /// A water wheel: the mill's wheel on a timber frame, with no house and
+    /// no dynamo. A source for a shaft network only.
+    WaterWheel = 103,
     /// Flowing water (`water-flow`): Luanti's flowing liquid on the hex grid,
     /// at a level from 7 (beside its source) down to 0, a thin film. A
     /// `Fall` is the same with Luanti's "flowing down" set: the cell below is
@@ -370,7 +392,35 @@ impl Material {
                 | Material::GlassKiln
                 | Material::Loom
                 | Material::TarKiln
+                | Material::WoodenShaft0
+                | Material::WoodenShaft1
+                | Material::WoodenShaft2
+                | Material::WoodenShaftUp
+                | Material::Gearbox
+                | Material::ShaftTrestle
+                | Material::WaterWheel
         )
+    }
+
+    /// The wooden shaft set along `axis` (0 to 2), or upright for 3.
+    pub fn wooden_shaft(axis: u8) -> Material {
+        match axis {
+            0 => Material::WoodenShaft0,
+            1 => Material::WoodenShaft1,
+            2 => Material::WoodenShaft2,
+            _ => Material::WoodenShaftUp,
+        }
+    }
+
+    /// A wooden shaft's axis: 0 to 2 for a level one, 3 for an upright one.
+    pub fn shaft_axis(self) -> Option<u8> {
+        match self {
+            Material::WoodenShaft0 => Some(0),
+            Material::WoodenShaft1 => Some(1),
+            Material::WoodenShaft2 => Some(2),
+            Material::WoodenShaftUp => Some(3),
+            _ => None,
+        }
     }
 
     /// Flowing water at `level` (0 to 7), falling or not.
@@ -423,7 +473,7 @@ impl Material {
     /// Every material, in code order. Codes need not be contiguous: two
     /// branches each take their own numbers, and a gap is a code another
     /// build holds.
-    pub const ALL: [Material; 64] = [
+    pub const ALL: [Material; 71] = [
         Material::Air,
         Material::Stone,
         Material::Soil,
@@ -488,6 +538,13 @@ impl Material {
         Material::GlassKiln,
         Material::Loom,
         Material::TarKiln,
+        Material::WoodenShaft0,
+        Material::WoodenShaft1,
+        Material::WoodenShaft2,
+        Material::WoodenShaftUp,
+        Material::Gearbox,
+        Material::ShaftTrestle,
+        Material::WaterWheel,
     ];
 
     /// Every light, in material order. The column pass's lamp kind is the
@@ -654,6 +711,13 @@ pub fn material_code(material: Material) -> u8 {
         Material::GlassKiln => 94,
         Material::Loom => 95,
         Material::TarKiln => 96,
+        Material::WoodenShaft0 => 97,
+        Material::WoodenShaft1 => 98,
+        Material::WoodenShaft2 => 99,
+        Material::WoodenShaftUp => 100,
+        Material::Gearbox => 101,
+        Material::ShaftTrestle => 102,
+        Material::WaterWheel => 103,
         // Flowing water (`water-flow` E4): 64 + level, 72 + level falling,
         // the material's own code, far from the blocks' run.
         flowing @ crate::flowing_water!() => flowing as u16 as u8,
@@ -726,6 +790,13 @@ pub fn material_of(code: u8) -> Option<Material> {
         94 => Material::GlassKiln,
         95 => Material::Loom,
         96 => Material::TarKiln,
+        97 => Material::WoodenShaft0,
+        98 => Material::WoodenShaft1,
+        99 => Material::WoodenShaft2,
+        100 => Material::WoodenShaftUp,
+        101 => Material::Gearbox,
+        102 => Material::ShaftTrestle,
+        103 => Material::WaterWheel,
         64..=79 => Material::flowing((code - 64) % 8, code >= 72),
         _ => return None,
     })

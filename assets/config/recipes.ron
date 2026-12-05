@@ -784,6 +784,35 @@
             inputs: [("water-bucket", 1)],
             outputs: [("hot-water", 1)],
         ),
+        // `early-power` design 15.3 and 16.2: shaft power.
+        (
+            code: "wooden-shaft",
+            station: "workbench",
+            secs: 3.0,
+            inputs: [("log", 1), ("planks", 1)],
+            outputs: [("block:wooden shaft", 2)],
+        ),
+        (
+            code: "shaft-trestle",
+            station: "workbench",
+            secs: 2.0,
+            inputs: [("log", 1), ("planks", 1)],
+            outputs: [("block:trestle", 2)],
+        ),
+        (
+            code: "gearbox",
+            station: "workbench",
+            secs: 6.0,
+            inputs: [("planks", 4), ("wooden-gear", 2), ("axle", 1)],
+            outputs: [("block:gearbox", 1)],
+        ),
+        (
+            code: "water-wheel",
+            station: "workbench",
+            secs: 10.0,
+            inputs: [("planks", 16), ("log", 4), ("wooden-gear", 2), ("axle", 1), ("block:stone", 4)],
+            outputs: [("block:water wheel", 1)],
+        ),
         // ---- early-automation design 12: the hopper and the bin, chutes, the
         // saw bench, the noria and its flume, the feed hopper, the fish trap,
         // the switch, the lever and the fence, belts, and the aqueduct's boat,
@@ -884,7 +913,7 @@
             code: "belt-drive",
             station: "workbench",
             secs: 6.0,
-            inputs: [("iron-ingot", 2), ("copper-wire", 2), ("axle", 1)],
+            inputs: [("iron-ingot", 2), ("wooden-gear", 2), ("axle", 1)],
             outputs: [("block:belt drive", 1)],
         ),
         (

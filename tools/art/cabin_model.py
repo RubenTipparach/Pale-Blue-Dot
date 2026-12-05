@@ -12,8 +12,10 @@ seen from inside:
 - cabin_dome: the ribbed dome over it, a flattened quarter ellipse;
 - cabin_floor: the floor's plates, from the beam well's lip to the wall;
 - cabin_well: the beam well in the floor's middle, lit;
-- cabin_console: the curved desk across the cabin from the well, at -z;
-- cabin_glyphs: the desk's sloped top, its glyphs lit;
+- cabin_console: the console across the cabin from the well, at -z: one
+  solid, bevelled station with its screens, keys, gauges and vents in its
+  own relief and textures, its ends closed (design 57,
+  tools/art/cabin_console.py);
 - cabin_halo: the lit ring round the dome's crown;
 - cabin_dish (part `dish`): the knowledge dish (design 11), one lathed form,
   its arm, bowl and emitter in one profile, M41's at 0.6 scale, its top at
@@ -39,6 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from saucer_model import Lathe  # noqa: E402
 from wall_props import glb  # noqa: E402
+import cabin_console  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets" / "models" / "props" / "cabin.glb"
@@ -64,11 +67,6 @@ DISH = [(r * 0.6, y * 0.6) for r, y in [
     (0, 7.4), (0.11, 7.4), (0.11, 1.0), (0.16, 0.9), (0.09, 0.8), (0.09, 0.3), (0.3, 0.18), (0.62, 0.02),
     (0.8, -0.16), (0.76, -0.2), (0.5, -0.08), (0.22, 0.02), (0.08, 0.0), (0.06, -0.2), (0.03, -0.5), (0, -0.56)]]
 
-DESK = [(3.4, 0.0), (4.1, 0.0), (4.2, 0.9), (3.5, 1.05), (3.4, 0.0)]
-GLYPHS = [(4.21, 0.915), (3.505, 1.065)]
-ARC = (-0.5 * math.pi - 0.35 * math.pi, 0.7 * math.pi)
-
-
 def parts():
     return [
         Lathe("cabin_wall", "cabin_wall", None, "hull", [(RAD, HT), (RAD, 0.0)], 72, 6, HT, v_from_end=True),
@@ -76,8 +74,7 @@ def parts():
         Lathe("cabin_floor", "cabin_floor", None, "hull", [(RAD, 0.0), (0.9, 0.0)], 72, 20, 1.6),
         Lathe("cabin_well", "alien_panel", "alien_panel", "hull",
               [(0.9, 0.0), (0.85, -0.05), (0.85, -0.6), (0.0, -0.6)], 32, 4, 2.0),
-        Lathe("cabin_console", "alien_panel", None, "hull", DESK, 40, 6, 2.0, arc=ARC),
-        Lathe("cabin_glyphs", "alien_glyph", "alien_glyph", "hull", GLYPHS, 40, 10, 0.75, arc=ARC),
+        cabin_console.body(),
         Lathe("cabin_halo", "alien_panel", "alien_panel", "hull", ring_profile(3.72, HT + 1.6), 64, 16, 0.4),
         Lathe("cabin_dish", "alien_panel", None, "dish", DISH, 40, 4, 1.0),
         Lathe("cabin_dish_ring", "alien_panel", "alien_panel", "dish_ring", ring_profile(0.5, 0.0, 0.012), 40, 4, 0.1),

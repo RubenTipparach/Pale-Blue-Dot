@@ -38,6 +38,7 @@ mod intro_models;
 mod intro_planet;
 mod intro_shots;
 mod intro_talk;
+mod intro_trace;
 mod intro_vortex;
 mod intro_worlds;
 mod join_ui;
@@ -2112,6 +2113,14 @@ pub fn run(args: &[String]) {
     .add_systems(Update, pbd_app::ecumenopolis::sync)
     // Its traffic (`intro-cutscene` 29), placed after the camera is, so its
     // sprites are sized for this frame's camera (design 43).
+    .init_resource::<pbd_app::traffic::KeepClear>()
+    .add_systems(
+        PostUpdate,
+        intro::keep_clear
+            .after(intro::settle)
+            .after(pbd_app::render_origin::rebase)
+            .before(pbd_app::traffic::sync),
+    )
     .add_systems(
         PostUpdate,
         pbd_app::traffic::sync
@@ -2752,9 +2761,6 @@ pub fn run(args: &[String]) {
             intro_camp::place
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
-            scene::center_stars
-                .after(intro::settle)
-                .before(bevy::transform::TransformSystems::Propagate),
             // the stars in the cutscene's turn, after it places the camera
             // (`intro-cutscene` design 39)
             intro::turn_stars
@@ -2763,11 +2769,23 @@ pub fn run(args: &[String]) {
             intro::lights
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
-            intro::shade_saucer.after(intro::settle),
+            // the key light eased after every writer, then the saucer's
+            // light from it, its cross-fade in place before the field reads
+            // it (`intro-cutscene` design 53)
+            intro::ease_key_light
+                .after(intro_worlds::place)
+                .before(bevy::transform::TransformSystems::Propagate),
+            intro::shade_saucer
+                .after(intro::settle)
+                .after(intro::ease_key_light)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // MEASUREMENT (`intro-cutscene` design 53): `PBD_INTRO_TRACE=1`
+            intro_trace::trace.after(bevy::transform::TransformSystems::Propagate),
+            // MEASUREMENT (`intro-cutscene` design 55): the vortex's light
+            intro_trace::trace_vortex.after(bevy::transform::TransformSystems::Propagate),
             intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)
-                .after(scene::center_stars)
                 .before(bevy::transform::TransformSystems::Propagate),
             // The far worlds in their own colours, and their fixed-time
             // cross-fade with the engine's planet (design 31).

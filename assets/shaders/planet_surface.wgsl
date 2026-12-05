@@ -57,7 +57,8 @@ struct Params {
     // `intro-cutscene` 23y: the world's tree mix per biome (x the species
     // count and the species, 4 bits each over the count's 4; yzw the first
     // three cumulative shares, f32 bits), and x its cactus density, y its
-    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits),
+    // w the meadows' strength (f32 bits, `intro-cutscene` design 54).
     tree_mix: array<vec4<u32>,8>,
     flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
@@ -1106,7 +1107,7 @@ fn tree_species(id: u32, word: u32) -> u32 {
     // `mountain-ground` design 12: krummholz at a version 15 tree line
     // (`pbd_core::flora::KRUMMHOLZ_BIT`), the world's krummholz species
     // where it has one (`intro-cutscene` 23y).
-    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
+    if krummholz_word(word) && params.flora_world.y != 0xffu {
         return params.flora_world.y;
     }
     // The world's mix (`pbd_core::flora_kit::Roster::packed_mix`): the first
@@ -1126,8 +1127,19 @@ fn tree_species(id: u32, word: u32) -> u32 {
 // nought on every world before version 15.
 const TREE_LINE_SHIFT: u32 = 17u;
 const KRUMMHOLZ_BIT: u32 = 21u;
+// Off the mountains the same four bits are a forest edge's band
+// (`intro-cutscene` design 58, `pbd_core::flora::word_density`): nought the
+// table's density, else one of `EDGE_LEVELS`; the krummholz bit is read on
+// a Mountains cell only (`pbd_core::flora::krummholz`).
+const EDGE_LEVELS = array<u32,16>(0u, 0u, 2u, 5u, 9u, 14u, 20u, 27u, 35u, 45u, 57u, 72u, 90u, 112u, 140u, 175u);
 fn tree_line_density(density: u32, word: u32) -> u32 {
-    return density*(15u - min((word >> TREE_LINE_SHIFT) & 0xfu, 15u))/15u;
+    let field = min((word >> TREE_LINE_SHIFT) & 0xfu, 15u);
+    if ((word >> 8u) & 0xffu) == 6u { return density*(15u - field)/15u; }
+    if field == 0u { return density; }
+    return EDGE_LEVELS[field];
+}
+fn krummholz_word(word: u32) -> bool {
+    return ((word >> 8u) & 0xffu) == 6u && ((word >> KRUMMHOLZ_BIT) & 1u) == 1u;
 }
 
 // A tree's frame on the body: its base, up, its own x and z axes turned by
@@ -1147,9 +1159,16 @@ fn tree_frame(id: u32, word: u32, base: vec3<f32>, axis: vec3<f32>, tangent: vec
     // stands 5 to 8 m, and krummholz all lean one way.
     var size = 0.85 + roll(id, SALT_SIZE)*0.35;
     if tree_biome(word) == 6u { size = 0.55 + roll(id, SALT_SIZE)*0.3; }
-    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
+    if krummholz_word(word) && params.flora_world.y != 0xffu {
         turn = (roll(id, SALT_TURN) - 0.5)*0.6;
         size = 0.85 + roll(id, SALT_SIZE)*0.35;
+    }
+    // `intro-cutscene` design 58 (`pbd_core::flora::sapling`): a tree that
+    // stands only because of a forest edge's band is young.
+    let own = (params.plant_means[min(tree_biome(word), 7u)].w >> 16u) & 0xffu;
+    if ((word >> 8u) & 0xffu) != 6u && ((word >> TREE_LINE_SHIFT) & 0xfu) != 0u
+        && (hash(id) & 0xffu) >= own {
+        size *= EDGE_SAPLING;
     }
     t.x = tangent*cos(turn) + bitangent*sin(turn);
     t.z = cross(t.x, axis);
@@ -2351,9 +2370,10 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
     // and carrying it in a word it already has costs no interpolator.
     out.material = (material & 0xffu) | (cell.metadata.y & 0xff00u) | out_flags
         | (cell.metadata.y & PLACED_SHEET_MASK);
-    // `mountain-ground`: a ground face carries its record's relief bits.
+    // `mountain-ground`: a ground face carries its record's relief bits,
+    // and off the mountains its forest edge's band (design 58).
     if kind == 0u || kind == 1u || kind == 4u {
-        out.material |= cell.metadata.y & MOUNTAIN_RELIEF_MASK;
+        out.material |= cell.metadata.y & (MOUNTAIN_RELIEF_MASK | EDGE_BAND_MASK);
     }
     // `wildfire` design 8 and 13: a burnt cell's top carries its record's
     // ash bit (`wildfire::ASH_BIT`), set while its grass has not come back.
@@ -2405,6 +2425,31 @@ fn tile_mean(tile: vec2<f32>, slot: u32) -> vec3<f32> {
         }
     }
     return sum/9.0;
+}
+
+// `intro-cutscene` design 58 (`pbd_core::forest_edge::ground_weight`): a
+// cell in a forest edge's band takes up to `EDGE_GROUND` of its other
+// side's ground colour, twice as far as its trees' density has come toward
+// the other side's, as a ratio of the two biomes' ground tiles' means so
+// its own texels stay. The record's band bits ride on the ground's
+// material word (`EDGE_BAND_MASK`).
+const EDGE_GROUND: f32 = 0.5;
+const EDGE_SAPLING: f32 = 0.6;
+const EDGE_OTHER_SHIFT: u32 = 21u;
+const EDGE_BAND_MASK: u32 = 0x3e0000u;
+fn edge_ground(albedo: vec3<f32>, material: u32) -> vec3<f32> {
+    let biome = min((material >> 8u) & 0xffu, 7u);
+    let field = (material >> TREE_LINE_SHIFT) & 0xfu;
+    if biome == 6u || field == 0u { return albedo; }
+    let other = (material >> EDGE_OTHER_SHIFT) & 7u;
+    let own_d = f32((params.plant_means[biome].w >> 16u) & 0xffu);
+    let other_d = f32((params.plant_means[other].w >> 16u) & 0xffu);
+    if abs(other_d - own_d) < 0.5 { return albedo; }
+    let f = clamp((f32(EDGE_LEVELS[field]) - own_d)/(other_d - own_d), 0.0, 1.0);
+    let w = EDGE_GROUND*min(2.0*f, 1.0);
+    let mine = tile_mean(vec2(0., 0.), tileset_slot(biome));
+    let theirs = tile_mean(vec2(0., 0.), tileset_slot(other));
+    return albedo*mix(vec3(1.0), theirs/max(mine, vec3(0.02)), w);
 }
 
 // Which sheet a biome draws from, as the app packed it.
@@ -3282,6 +3327,7 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
                 albedo = tree_autumn(albedo, tree, 0.0, max(season.x, season.y));
             }
             albedo = tree_tint(albedo, sh, input.seed);
+            albedo = meadow_crown(albedo, input);
         }
         return albedo*impostor_shade;
     }
@@ -3293,6 +3339,7 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
         albedo = mix(vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u)), albedo, kit_f(sh + 7u));
         if input.split.z < -0.5 { albedo *= VINE_TINT; }
         albedo = tree_tint(albedo, sh, input.seed);
+        albedo = meadow_crown(albedo, input);
         // The last leaves hanging on into winter keep their autumn colour.
         let season = season_at(normalized(input.position));
         if deciduous { albedo = tree_autumn(albedo, tree, input.split.y, max(season.x, season.y)); }
@@ -3960,6 +4007,126 @@ fn city_noise(p: vec3<f32>, salt: u32) -> f32 {
                 mix(city_cell(i + vec3(0, 1, 1), salt), city_cell(i + vec3(1, 1, 1), salt), w.x), w.y);
     return mix(a, b, w.z);
 }
+// A tree's crown on a garden world (design 54): the meadow's shade where it
+// stands and its own green, the same in every tier (the same seed and place).
+fn meadow_crown(albedo: vec3<f32>, input: VertexOut) -> vec3<f32> {
+    if meadow_strength() <= 0.0 { return albedo; }
+    let shade = mix(vec3(1.0), meadow_shade(input.position, (input.material >> 8u) & 0xffu), MEADOW_CROWN);
+    return meadow_plant(albedo*shade, input.seed);
+}
+// A garden world's greens from its own ground (`intro-cutscene` design 54):
+// `pbd_core::meadows`, ported line for line (a test holds the two together),
+// so the ground, its plants, the trees in every tier and the far sphere's bake
+// agree at every place. On while `flora_world.w` (its strength, f32 bits) is
+// over nought: Solaria v4 only. `p` is planet-frame metres on the world's
+// sphere, `height` metres over its radius.
+const MEADOW_BROAD_M: f32 = 300.0;
+const MEADOW_FINE_M: f32 = 90.0;
+const MEADOW_JITTER_M: f32 = 30.0;
+const MEADOW_JITTER: f32 = 0.12;
+const MEADOW_FLOWER_M: f32 = 90.0;
+const MEADOW_FLOWER_BAND = vec2<f32>(0.55, 0.75);
+const MEADOW_FLOWER_MOST: f32 = 0.85;
+const MEADOW_FLOWER_WET = vec2<f32>(0.5, 0.62);
+const MEADOW_SALTS = array<u32, 5>(0x3e1u, 0x3e2u, 0x3e3u, 0x3e4u, 0x3e5u);
+// fields, jungle, swamp
+const MEADOW_BIOME_WET = vec3<f32>(0.12, 0.45, 0.3);
+const MEADOW_DRY_M: f32 = 70.0;
+const MEADOW_DRY_K: f32 = 0.3;
+const MEADOW_LOW_M: f32 = 8.0;
+const MEADOW_LOW_K: f32 = 0.12;
+const MEADOW_DRY = vec3<f32>(2.1, 0.92, 1.4);
+const MEADOW_WOODS = vec3<f32>(0.42, 0.62, 1.1);
+const MEADOW_DRY_EASE = vec2<f32>(0.15, 0.5);
+const MEADOW_WOODS_EASE = vec2<f32>(0.5, 0.85);
+const MEADOW_CROWN: f32 = 0.6;
+const MEADOW_PLANT_VALUE: f32 = 0.18;
+const MEADOW_PLANT_HUE: f32 = 0.14;
+fn meadow_strength() -> f32 { return bitcast<f32>(params.flora_world.w); }
+// A green biome's own wetness (Fields 2, Jungle 4, Swamp 5), or below
+// nought for one that is not green.
+fn meadow_biome_wet(biome: u32) -> f32 {
+    if biome == 2u { return MEADOW_BIOME_WET.x; }
+    if biome == 4u { return MEADOW_BIOME_WET.y; }
+    if biome == 5u { return MEADOW_BIOME_WET.z; }
+    return -1.0;
+}
+fn meadow_wetness(p: vec3<f32>, height: f32, b: f32) -> f32 {
+    let n = 0.55*city_noise(p/MEADOW_BROAD_M, MEADOW_SALTS[0]) + 0.45*city_noise(p/MEADOW_FINE_M, MEADOW_SALTS[1]);
+    let dry = clamp(height/MEADOW_DRY_M, 0.0, 1.0)*MEADOW_DRY_K;
+    let low = (1.0 - clamp(height/MEADOW_LOW_M, 0.0, 1.0))*MEADOW_LOW_K;
+    return clamp(n + b - dry + low, 0.0, 1.0);
+}
+// The multiplier on a green at a planet-frame position, eased by the
+// world's strength: ones off the green biomes and on every other world.
+fn meadow_shade(position: vec3<f32>, biome: u32) -> vec3<f32> {
+    let k = meadow_strength();
+    let b = meadow_biome_wet(biome);
+    if k <= 0.0 || b < 0.0 { return vec3(1.0); }
+    let p = normalized(position)*params.settings.x;
+    let height = length(position) - params.settings.x;
+    let wet = meadow_wetness(p, height, b);
+    var stop = mix(MEADOW_DRY, vec3(1.0), smoothstep(MEADOW_DRY_EASE.x, MEADOW_DRY_EASE.y, wet));
+    if wet >= MEADOW_DRY_EASE.y {
+        stop = mix(vec3(1.0), MEADOW_WOODS, smoothstep(MEADOW_WOODS_EASE.x, MEADOW_WOODS_EASE.y, wet));
+    }
+    let v = 1.0 - MEADOW_JITTER + 2.0*MEADOW_JITTER*city_noise(p/MEADOW_JITTER_M, MEADOW_SALTS[2]);
+    return mix(vec3(1.0), stop*v, min(k, 1.0));
+}
+// Whether a cell (its seed) draws the flowered meadow: a drier green
+// meadow, thinning as it grows wetter, where the patch noise is high.
+fn meadow_flowered(position: vec3<f32>, biome: u32, seed: u32) -> bool {
+    let b = meadow_biome_wet(biome);
+    if meadow_strength() <= 0.0 || b < 0.0 { return false; }
+    let p = normalized(position)*params.settings.x;
+    let height = length(position) - params.settings.x;
+    let wet = meadow_wetness(p, height, b);
+    let share = smoothstep(MEADOW_FLOWER_BAND.x, MEADOW_FLOWER_BAND.y, city_noise(p/MEADOW_FLOWER_M, MEADOW_SALTS[3]))
+        *MEADOW_FLOWER_MOST*(1.0 - smoothstep(MEADOW_FLOWER_WET.x, MEADOW_FLOWER_WET.y, wet));
+    return random(seed ^ MEADOW_SALTS[4]) < share;
+}
+// A plant's own green (a tree's crown, a tuft, a leaf): its value and a hue
+// nudge from its seed, `tree_tint`'s terms; the near model and the far
+// billboard share the seed, so a tree is one shade in every tier.
+fn meadow_plant(albedo: vec3<f32>, seed: u32) -> vec3<f32> {
+    if meadow_strength() <= 0.0 { return albedo; }
+    let value = (random(seed ^ 0x6d2b79f5u)*2.0 - 1.0)*MEADOW_PLANT_VALUE;
+    let hue = (random(seed ^ 0x2545f491u)*2.0 - 1.0)*MEADOW_PLANT_HUE;
+    return albedo*(1.0 + value)*vec3(1.0 + hue*1.2, 1.0, 1.0 - hue*1.6);
+}
+// A district's light (`intro-cutscene` design 52):
+// `pbd_core::ecumenopolis::district_light`, ported line for line (a test
+// holds the two together), so the painted field, the buildings' vertex
+// colours and the far sphere's night map agree on every district. `p` is
+// planet-frame metres on the world's sphere.
+const DISTRICT_LIGHT_M: f32 = 900.0;
+const DISTRICT_PALETTE = array<vec3<f32>, 5>(
+    vec3<f32>(1.00, 1.00, 1.00), vec3<f32>(1.20, 0.80, 0.55), vec3<f32>(0.85, 1.05, 1.40),
+    vec3<f32>(0.50, 1.10, 1.90), vec3<f32>(1.30, 0.65, 1.25));
+const DISTRICT_SHARES = array<u32, 5>(307u, 512u, 737u, 901u, 1024u);
+fn district_share(p: vec3<f32>) -> f32 {
+    let district = 0.6*city_noise(p/900.0, 0x51u) + 0.4*city_noise(p/170.0, 0x77u);
+    let share = smoothstep(0.44, 0.70, district);
+    return share;
+}
+fn district_level(share: f32) -> f32 {
+    return 0.6 + 0.8*share;
+}
+fn district_palette(p: vec3<f32>) -> vec3<f32> {
+    let warp = vec3(city_noise(p/600.0, 0x91u), city_noise(p/600.0, 0x92u),
+        city_noise(p/600.0, 0x93u)) - vec3(0.5);
+    let q = vec3<i32>(floor((p + warp*700.0)/DISTRICT_LIGHT_M));
+    let h = hash((bitcast<u32>(q.x)*0x9e3779b9u) ^ (bitcast<u32>(q.y)*0x85ebca6bu)
+        ^ (bitcast<u32>(q.z)*0xc2b2ae35u) ^ 0xd1u) & 1023u;
+    var i = 0u;
+    for (var k = 0u; k < 4u; k++) {
+        if h >= DISTRICT_SHARES[k] { i = k + 1u; }
+    }
+    return DISTRICT_PALETTE[i];
+}
+// The painted field's mean where a pixel holds many points, at a district
+// level of one: what the buildings' windows average to from afar.
+const CITY_FAR_MEAN: f32 = 0.3;
 fn city_night_field(position: vec3<f32>, foot: f32) -> vec3<f32> {
     let gain = params.night.y;
     if gain <= 0.0 { return vec3(0.0); }
@@ -3969,24 +4136,24 @@ fn city_night_field(position: vec3<f32>, foot: f32) -> vec3<f32> {
     let near = smoothstep(params.night.w, params.night.w*1.35, distance(position, params.camera.xyz));
     if night*near <= 0.0 { return vec3(0.0); }
     let spacing = max(params.night.z, 1.0);
-    // Districts: broad patches and blocks inside them, some dark.
-    let district = 0.6*city_noise(position/900.0, 0x51u) + 0.4*city_noise(position/170.0, 0x77u);
-    let share = smoothstep(0.44, 0.70, district);
+    // Its district: how brightly it burns and in which colour (design 52).
+    let on_sphere = radial*params.settings.x;
+    let level = district_level(district_share(on_sphere));
+    let tint = district_palette(on_sphere);
     let blob = max(FAR_POINT_M, foot*1.5);
     let cell = vec3<i32>(floor(position/spacing));
     let h = hash((bitcast<u32>(cell.x)*0x9e3779b9u) ^ (bitcast<u32>(cell.y)*0x85ebca6bu)
         ^ (bitcast<u32>(cell.z)*0xc2b2ae35u));
     var points = 0.0;
-    if f32(h & 1023u)/1023.0 < share*0.8 {
+    if f32(h & 1023u)/1023.0 < 0.4*level {
         let at = (vec3<f32>(cell) + vec3(f32((h >> 10u) & 63u), f32((h >> 16u) & 63u),
             f32((h >> 22u) & 63u))/63.0)*spacing;
         let d = length(position - at)/blob;
         points = (0.5 + 0.8*f32((h >> 28u) & 15u)/15.0)*exp(-2.0*d*d);
     }
-    let mean = min(share*0.8*1.5708*(blob/spacing)*(blob/spacing), 1.0)*0.3;
-    let p = mix(points*(FAR_POINT_M/blob), mean, smoothstep(0.5, 1.5, blob/spacing));
+    let lit = mix(points*(FAR_POINT_M/blob), CITY_FAR_MEAN*level, smoothstep(0.5, 1.5, blob/spacing));
     let cover = textureSampleLevel(weather_cloud, weather_sampler, radial, 0.0).x;
-    return FAR_LIGHT_TINT*(FAR_LIGHT_GAIN*gain*night*near*p*(1.0 - 0.9*smoothstep(0.2, 0.85, cover)));
+    return FAR_LIGHT_TINT*tint*(FAR_LIGHT_GAIN*gain*night*near*lit*(1.0 - 0.9*smoothstep(0.2, 0.85, cover)));
 }
 
 fn finish(lit: vec3<f32>, radial: vec3<f32>, toward_camera: vec3<f32>,
@@ -4347,6 +4514,15 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
             snow_patch = clamp((h - (sl - 14.0))/14.0, 0.0, 1.0)*0.85*shade_k;
         }
     }
+    // `intro-cutscene` design 54: a garden world's wildflower patches, a
+    // whole cell at a time (its own roll), drawn from its sheet's flowered
+    // meadow, (3,2); at range that tile's mean.
+    let meadow_ground = (input.kind==0u || input.kind==1u || input.kind==4u) && own_ground && !ore
+        && (code==2u || code==3u || code==7u || code==GRASS_SIDE_CODE);
+    if meadow_ground && face_up && code != GRASS_SIDE_CODE
+        && meadow_flowered(input.position, (input.material >> 8u) & 0xffu, input.seed) {
+        tile = vec2(3.,2.);
+    }
 #ifdef TERRAIN_OFF_TEXTURE
     var art = base;
 #else
@@ -4444,6 +4620,20 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
 #ifndef TERRAIN_OFF_SEASON
         albedo = ground_tint(albedo, normalized(input.position));
 #endif
+    }
+    // Design 54: the meadow's shade on its ground, and on its grass, tufts
+    // and leaves, each plant its own green.
+    if meadow_ground {
+        albedo *= meadow_shade(input.position, (input.material >> 8u) & 0xffu);
+    }
+    if input.kind == 3u && (cap == TUFT_CODE || cap == 2u || cap == 3u || cap == 7u || cap == 9u) {
+        albedo = meadow_plant(albedo*meadow_shade(input.position, (input.material >> 8u) & 0xffu), input.seed);
+    }
+    // Design 58: a forest edge's band moves the ground's colour toward its
+    // other side's, in its own texels.
+    if (input.kind == 0u || input.kind == 1u || input.kind == 4u) && own_ground && !ore
+        && (code == 1u || code == 2u || code == 3u || code == 7u) {
+        albedo = edge_ground(albedo, input.material);
     }
     // `wildfire` design 8: a burnt cell's top is ash, in its own texels'
     // grain, so the scar is pixel ground and not paint.

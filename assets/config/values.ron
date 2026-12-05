@@ -256,6 +256,11 @@
         ("block:electric lamp", 9, light),
         ("block:electric stove", 70, goods),
         ("block:boiler", 90, goods),
+        // `early-power` design 15.3 and 16.2: shaft power's blocks.
+        ("block:wooden shaft", 4, goods),
+        ("block:trestle", 4, goods),
+        ("block:gearbox", 40, goods),
+        ("block:water wheel", 90, goods),
         // early-automation design 12.
         ("block:hopper", 30, wood),
         ("block:bin", 26, wood),

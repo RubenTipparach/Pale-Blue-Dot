@@ -410,7 +410,6 @@ pub fn start(
     super::intro_worlds::spawn(
         &mut commands,
         &voyage,
-        &assets,
         &mut meshes,
         &mut materials,
         &mut images,
@@ -652,6 +651,28 @@ fn jump_start() -> f64 {
         .and_then(|s| s.trim().parse::<f64>().ok())
         .filter(|s| s.is_finite() && *s >= 0.0)
         .unwrap_or(0.0)
+}
+
+/// MEASUREMENT (`intro-cutscene` design 57): `PBD_CABIN_ORBIT=<degrees>[,<x>,<z>]`
+/// moves the aboard shot's camera round a point of the cabin's console
+/// (its middle unless given, cabin frame), so it can be looked at close up
+/// from the side and at its ends. Changes nothing drawn but where the
+/// camera is.
+fn cabin_orbit() -> Option<(f64, f64, f64)> {
+    static ON: std::sync::OnceLock<Option<(f64, f64, f64)>> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let spec = std::env::var("PBD_CABIN_ORBIT").ok()?;
+        let v: Vec<f64> = spec
+            .split(',')
+            .filter_map(|s| s.trim().parse::<f64>().ok())
+            .filter(|d| d.is_finite())
+            .collect();
+        match v.as_slice() {
+            [d] => Some((*d, 0.0, -3.6)),
+            [d, x, z] => Some((*d, *x, *z)),
+            _ => None,
+        }
+    })
 }
 
 /// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_SHOTS=<dir>,<s>,<s>...`
@@ -1023,7 +1044,13 @@ fn place(
     let mut saucer_render: Option<Vec3> = None;
     let (eye, look, saucer, cabin) = if t < VOYAGE_AT {
         let f = shots::frame(camp, t);
-        (f.eye, f.look, f.saucer, f.cabin)
+        match (f.cabin, cabin_orbit()) {
+            (true, Some((deg, x, z))) => {
+                let (eye, look) = shots::console_orbit(camp, deg, x, z);
+                (eye, look, f.saucer, f.cabin)
+            }
+            _ => (f.eye, f.look, f.saucer, f.cabin),
+        }
     } else if t >= question {
         match shots::after(camp, t - question) {
             shots::After::Question { eye, look, .. } => (eye, look, None, true),
@@ -1200,6 +1227,27 @@ pub fn lead(
         &mut cabins,
         &mut now,
     );
+}
+
+/// The saucer's hull's radius at scale one, m (`saucer.glb`'s widest).
+const SAUCER_HULL_M: f32 = 4.52;
+
+/// Tell the traffic where the saucer is, so every ship makes way for it
+/// (design 52 round 2, the owner: "clipping through space ship"). After
+/// `settle`, before `traffic::sync`.
+pub fn keep_clear(
+    intro: Res<IntroCutscene>,
+    saucers: Query<&Transform, With<IntroSaucer>>,
+    mut keep: ResMut<pbd_app::traffic::KeepClear>,
+) {
+    keep.0.clear();
+    if !intro.driving() {
+        return;
+    }
+    for t in &saucers {
+        keep.0
+            .push((t.translation, SAUCER_HULL_M * t.scale.max_element()));
+    }
 }
 
 /// Again after the rebase, so what is drawn is cast from f64 against this
@@ -1501,67 +1549,151 @@ const SAUCER_NEAR_M: f64 = 600.0;
 /// night's exposure. Its glow maps stay lit.
 const SAUCER_SHADED_FLOOR: f32 = 0.0;
 
-/// The saucer's light (design 23l, 23u). Low over Tenebris it is the
+/// How long the saucer's near and far copies take to cross-fade, s
+/// (design 53): linear in time through the field's screen-door mask.
+pub const SAUCER_SWAP_S: f64 = 1.5;
+
+/// The time constant the far saucer's sun share and, in the voyage, the key
+/// light's direction and colour ease with, s (design 53): a step in what
+/// they should be becomes a ramp of about four of these.
+pub const SAUCER_EASE_S: f64 = 0.4;
+
+/// A cutscene-clock step longer than this, s, or backward, is a jump (the
+/// warm-up's sweep, `PBD_INTRO_FROM`): what eases is set, not eased.
+const EASE_JUMP_S: f64 = 0.25;
+
+/// The far copy's share of the saucer's pixels, moved `dt` s toward the far
+/// copy (1) or the near (0): linear, `SAUCER_SWAP_S` either way.
+pub fn swap_share(share: f64, far: bool, dt: f64) -> f64 {
+    let step = dt.max(0.0) / SAUCER_SWAP_S;
+    if far {
+        (share + step).min(1.0)
+    } else {
+        (share - step).max(0.0)
+    }
+}
+
+/// The share of the way an eased value goes toward its target in `dt` s.
+pub fn ease_share(dt: f64) -> f64 {
+    1.0 - (-dt.max(0.0) / SAUCER_EASE_S).exp()
+}
+
+/// The cutscene-clock step since `was`, `None` where it is a jump.
+fn eased_step(was: f64, t: f64) -> Option<f64> {
+    let dt = t - was;
+    (0.0..=EASE_JUMP_S).contains(&dt).then_some(dt)
+}
+
+/// What the saucer's light carries from frame to frame (design 53).
+#[derive(Default)]
+pub struct SaucerLight {
+    /// The cutscene's time it was last set at.
+    t: f64,
+    /// The far copy's share of the pixels, 0 (near) to 1 (far).
+    far: f64,
+    /// The far copy's sun share, per channel, eased.
+    rgb: [f64; 3],
+    /// What the logs last said: the tenth of the share, the copy wanted.
+    said: (Option<i8>, Option<bool>),
+    on: bool,
+}
+
+/// The saucer's light (design 23l, 23u, 53). Low over Tenebris it is the
 /// [`super::intro_models::SaucerNear`] copy, lit as the terrain is (the
 /// terrain's sun with its shadows, the sky's fill, the light field and its
 /// lamps, the belly's among them); out in space the
 /// [`super::intro_models::SaucerFar`] copy, lit by the scene's sun and
 /// taking the share of it the planet leaves it, its lamp over the hull with
-/// it. Either way its glowing lamps, rim and portholes stay lit.
+/// it. Either way its glowing lamps, rim and portholes stay lit. One copy
+/// gives way to the other over [`SAUCER_SWAP_S`] through the field's
+/// screen-door cross-fade, and the far copy's share of the sun eases
+/// ([`SAUCER_EASE_S`]): nothing about its light changes in one frame.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn shade_saucer(
+    mut commands: Commands,
     intro: Res<IntroCutscene>,
     sun: Res<pbd_app::sky::Sun>,
     render: Res<pbd_app::planet::PlanetRenderFrame>,
     saucers: Query<&Transform, With<IntroSaucer>>,
-    parts: Query<&MeshMaterial3d<StandardMaterial>, With<super::intro_models::SaucerPart>>,
+    far_parts: Query<
+        (
+            Entity,
+            Option<&MeshMaterial3d<StandardMaterial>>,
+            Option<&MeshMaterial3d<pbd_app::field_light::FieldLitMaterial>>,
+            Option<&pbd_app::field_light::CrossFaded>,
+        ),
+        With<super::intro_models::SaucerPart>,
+    >,
     mut lamps: Query<&mut PointLight, With<super::intro_models::HullLamp>>,
     mut groups: ParamSet<(
         Query<&mut Visibility, With<super::intro_models::SaucerNear>>,
         Query<&mut Visibility, With<super::intro_models::SaucerFar>>,
     )>,
     now: Res<IntroNow>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut seen: Local<(Option<i8>, Option<bool>)>,
+    (mut materials, mut lit_materials): (
+        ResMut<Assets<StandardMaterial>>,
+        ResMut<Assets<pbd_app::field_light::FieldLitMaterial>>,
+    ),
+    mut state: Local<SaucerLight>,
     (key, cameras): (
         Query<&DirectionalLight, With<super::scene::SunLight>>,
         Query<(&Camera, Option<&bevy::camera::Exposure>), With<Camera3d>>,
     ),
 ) {
     if !intro.driving() {
+        state.on = false;
         return;
     }
     let Some(at) = saucers.iter().next() else {
         return;
     };
+    let t = intro.shown_t();
+    let step = eased_step(state.t, t).filter(|_| state.on);
+    state.t = t;
     // The saucer's planet-frame place, from its render place in f64.
     let p = at.translation.as_dvec3() - render.center;
     let over = p.length() - f64::from(pbd_app::planet::planet_radius());
     let away = now.0.is_some_and(|n| n.parked && n.visit.is_none());
     let near = !away && over < SAUCER_NEAR_M;
-    if seen.1 != Some(near) {
-        seen.1 = Some(near);
+    if state.said.1 != Some(near) {
+        state.said.1 = Some(near);
         info!(
-            "INTRO_SAUCER_LIGHT t={:.1} {} ({over:.0} m over the sea)",
-            intro.shown_t(),
+            "INTRO_SAUCER_LIGHT t={t:.1} {} ({over:.0} m over the sea)",
             if near { "as the terrain" } else { "by the sun" }
         );
     }
-    let (show_near, show_far) = if near {
-        (Visibility::Inherited, Visibility::Hidden)
-    } else {
-        (Visibility::Hidden, Visibility::Inherited)
+    // the far copy's share of the pixels, in time (design 53)
+    state.far = match step {
+        Some(dt) => swap_share(state.far, !near, dt),
+        None => f64::from(u8::from(!near)),
+    };
+    let share = state.far as f32;
+    let shown = |on: bool| {
+        if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
     };
     for mut v in &mut groups.p0() {
-        v.set_if_neq(show_near);
+        v.set_if_neq(shown(share < 1.0));
     }
     for mut v in &mut groups.p1() {
-        v.set_if_neq(show_far);
+        v.set_if_neq(shown(share > 0.0));
+    }
+    // The far copy drawn over the near one through the screen-door mask,
+    // its share of the pixels; the near one whole under it (the far one's
+    // depth bias wins where it draws). The near copy's own mask was not
+    // used: through it the near hull drew nothing at all.
+    let coming = pbd_app::field_light::CrossFaded::Coming(share);
+    for (entity, _, _, had) in &far_parts {
+        if had != Some(&coming) {
+            commands.entity(entity).insert(coming);
+        }
     }
     // The share of the star it sees: on the voyage from its own place on
     // the route (never the parked camera's), round the camp from where it
     // is drawn, planet frame.
-    let t = intro.shown_t();
     let on_voyage = intro
         .voyage
         .as_ref()
@@ -1569,7 +1701,7 @@ pub fn shade_saucer(
     // Per channel, past the world and its air (design 31): the same rule
     // the near copy's rows take (`field_light::see_the_sun`), so the two
     // agree where one gives way to the other.
-    let rgb = match on_voyage {
+    let want = match on_voyage {
         Some(voyage) => voyage.sun_on_saucer_rgb(t - VOYAGE_AT),
         None => {
             let star = sun.clock.sky_from_system().as_dquat()
@@ -1578,7 +1710,6 @@ pub fn shade_saucer(
             let air = (!pbd_app::sky::airless()).then(|| {
                 pbd_core::eclipse::Air::of_shell(radius, f64::from(pbd_app::sky::shell_share()))
             });
-            let p = at.translation.as_dvec3() - render.center;
             let d = (star - p).length();
             pbd_core::eclipse::sun_seen(
                 p,
@@ -1588,22 +1719,30 @@ pub fn shade_saucer(
                 (pbd_core::system::STAR_RADIUS_M / d.max(pbd_core::system::STAR_RADIUS_M)).asin(),
             )
         }
+    }
+    .map(|c| c.clamp(0.0, 1.0));
+    // eased, never stepped (design 53)
+    state.rgb = match step {
+        Some(dt) => {
+            let k = ease_share(dt);
+            std::array::from_fn(|c| state.rgb[c] + (want[c] - state.rgb[c]) * k)
+        }
+        None => want,
     };
-    let rgb = rgb.map(|c| c.clamp(0.0, 1.0) as f32);
+    state.on = true;
+    let rgb = state.rgb.map(|c| c as f32);
     let lit = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
     let tenth = (lit * 10.0).round() as i8;
-    if seen.0 != Some(tenth) {
-        seen.0 = Some(tenth);
-        info!(
-            "INTRO_SHADE t={:.1} sun on the saucer {lit:.2}",
-            intro.shown_t()
-        );
+    if state.said.0 != Some(tenth) {
+        state.said.0 = Some(tenth);
+        info!("INTRO_SHADE t={t:.1} sun on the saucer {lit:.2}");
     }
     // Lit as the near copy is (design 31): Bevy gives a face `albedo / pi`
     // of the key light's lux times the camera's exposure, the terrain
     // `albedo` times `SUN_NOW`; so the far copy's colour takes the ratio,
     // and the two agree where one gives way to the other (it was some four
-    // times as bright, and the saucer jumped to full sun at 600 m).
+    // times as bright, and the saucer jumped to full sun at 600 m). The lux
+    // is this frame's: the key light is eased before this runs.
     let lux = key.iter().next().map_or(15_000.0, |l| l.illuminance);
     let exposure = cameras
         .iter()
@@ -1618,20 +1757,34 @@ pub fn shade_saucer(
     let k: [f32; 3] = std::array::from_fn(|c| {
         rgb[c].max(SAUCER_SHADED_FLOOR) * pbd_core::sky_light::SUN_NOW[c] / norm[c] * to_terrain
     });
-    for material in &parts {
-        let Some(m) = materials.get(&material.0) else {
-            continue;
-        };
+    // the sun's specular goes with it: a black hull under an unshadowed
+    // sun still shines
+    let reflectance = (0.5 * lit * to_terrain).min(0.5);
+    let set = |m: &mut StandardMaterial| {
+        m.base_color = Color::linear_rgb(k[0], k[1], k[2]);
+        m.reflectance = reflectance;
+    };
+    let differs = |m: &StandardMaterial| {
         let was = m.base_color.to_linear();
-        if ((was.red - k[0]).abs() > 0.004
+        (was.red - k[0]).abs() > 0.004
             || (was.green - k[1]).abs() > 0.004
-            || (was.blue - k[2]).abs() > 0.004)
-            && let Some(m) = materials.get_mut(&material.0)
+            || (was.blue - k[2]).abs() > 0.004
+    };
+    for (_, standard, field_lit, _) in &far_parts {
+        // field-lit once the field takes it (design 53): its base is drawn
+        if let Some(handle) = field_lit {
+            if lit_materials
+                .get(&handle.0)
+                .is_some_and(|m| differs(&m.base))
+                && let Some(m) = lit_materials.get_mut(&handle.0)
+            {
+                set(&mut m.base);
+            }
+        } else if let Some(handle) = standard
+            && materials.get(&handle.0).is_some_and(differs)
+            && let Some(m) = materials.get_mut(&handle.0)
         {
-            // the sun's specular goes with it: a black hull under an
-            // unshadowed sun still shines
-            m.base_color = Color::linear_rgb(k[0], k[1], k[2]);
-            m.reflectance = (0.5 * lit * to_terrain).min(0.5);
+            set(m);
         }
     }
     for mut lamp in &mut lamps {
@@ -1641,6 +1794,107 @@ pub fn shade_saucer(
             lamp.intensity = want;
         }
     }
+}
+
+/// What the key light's ease carries from frame to frame (design 53).
+pub struct KeyEase {
+    t: f64,
+    /// The direction toward the light (render space) and its colour as last
+    /// written, to tell a new target from the eased value left standing.
+    wrote: Option<(Vec3, LinearRgba)>,
+    /// The target and the eased value, the direction in the system frame:
+    /// a visit's edge turns the render frame under it, not the light.
+    target: (Vec3, LinearRgba),
+    now: (Vec3, LinearRgba),
+}
+
+/// `from` turned toward `to` by `share` of the angle between them (an
+/// antiparallel pair turns about a fixed perpendicular).
+pub fn turn_toward(from: Vec3, to: Vec3, share: f32) -> Vec3 {
+    let (from, to) = (from.normalize_or(Vec3::Y), to.normalize_or(Vec3::Y));
+    let arc = Quat::from_rotation_arc(from, to);
+    (Quat::IDENTITY.slerp(arc, share.clamp(0.0, 1.0)) * from).normalize_or(to)
+}
+
+/// The key light's direction and colour, eased while the voyage places the
+/// camera (design 53): whatever the cutscene sets it to (the star from the
+/// parked camera, the visited world's sun, the next system's star) is the
+/// target it turns and tints toward with [`SAUCER_EASE_S`], so a visit's
+/// edge or a change of system is never a step on the saucer. It eases in
+/// the system frame, so the render frame's own turn at a visit's edge
+/// carries it as it carries everything else. Its lux is
+/// left as set: the far saucer's colour cancels it, and the cabin's seal is
+/// a cut. After every writer, before the transforms propagate; outside the
+/// voyage it is left as set.
+pub fn ease_key_light(
+    intro: Res<IntroCutscene>,
+    now: Res<IntroNow>,
+    mut key: Query<(&mut Transform, &mut DirectionalLight), With<super::scene::SunLight>>,
+    mut state: Local<Option<KeyEase>>,
+) {
+    let Some((mut transform, mut light)) = key.iter_mut().next() else {
+        return;
+    };
+    let Some(turn) = now
+        .0
+        .as_ref()
+        .filter(|_| intro.driving())
+        .map(|n| n.turn.as_quat())
+    else {
+        *state = None;
+        return;
+    };
+    let t = intro.shown_t();
+    let read = (
+        transform.translation.normalize_or(Vec3::Y),
+        light.color.to_linear(),
+    );
+    // Parked (far out, or visiting), the star from the camera, worked out
+    // here: the sky clock is set for a visited world a frame after its visit
+    // begins, so the sky's sun is a frame stale at the edge. Near home, the
+    // sky's sun as `follow_sun` set it.
+    let star = now
+        .0
+        .as_ref()
+        .filter(|n| n.parked)
+        .zip(intro.voyage())
+        .and_then(|(n, voyage)| super::intro_worlds::key_star(voyage, n))
+        .map(|(toward, _)| toward.as_vec3());
+    let in_system = (star.unwrap_or(turn.inverse() * read.0), read.1);
+    let Some(ease) = state.as_mut() else {
+        *state = Some(KeyEase {
+            t,
+            wrote: None,
+            target: in_system,
+            now: in_system,
+        });
+        return;
+    };
+    let step = eased_step(ease.t, t);
+    ease.t = t;
+    // a value other than the one eased last frame is a new target
+    if star.is_some() || ease.wrote.is_none_or(|w| w.0 != read.0) {
+        ease.target.0 = in_system.0;
+    }
+    if ease.wrote.is_none_or(|w| w.1 != read.1) {
+        ease.target.1 = in_system.1;
+    }
+    match step {
+        Some(dt) => {
+            let k = ease_share(dt) as f32;
+            ease.now.0 = turn_toward(ease.now.0, ease.target.0, k);
+            ease.now.1 = ease.now.1.mix(&ease.target.1, k);
+        }
+        // a jump of the clock: set
+        None => ease.now = ease.target,
+    }
+    *transform =
+        Transform::from_translation(turn * ease.now.0 * 10_000.0).looking_at(Vec3::ZERO, Vec3::Y);
+    light.color = Color::from(ease.now.1);
+    ease.wrote = Some((
+        transform.translation.normalize_or(Vec3::Y),
+        light.color.to_linear(),
+    ));
 }
 
 /// The star's disc as the live world sees it (design 31): a far system's
@@ -1695,6 +1949,8 @@ pub fn lights(
     // the cabin's lamps on Zib and Quo (design 30): the walls' own orange,
     // so they match the room's light
     let lamp = super::intro_models::CABIN_WARM;
+    // the console's screens, a little, on their backs (design 57)
+    let screen = super::intro_models::SCREEN_GLOW;
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
         (
             pbd_core::light::Carried {
@@ -1709,6 +1965,7 @@ pub fn lights(
         near.0.extend([
             light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
             light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
+            light(cabin + super::intro_models::SCREEN_AT, screen, 1.0, 3.5),
             light(cabin + dish.at, mint, 2.5 * dish.charge.max(dish.fire), 5.0),
         ]);
         return;
@@ -1721,8 +1978,9 @@ pub fn lights(
         let cabin = shots::CABIN;
         near.0.extend([
             light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
-            light(cabin + DVec3::new(0.0, 1.4, -3.6), lamp, 1.6, 4.0),
+            light(cabin + DVec3::new(0.0, 2.4, -2.3), lamp, 1.6, 4.0),
             light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
+            light(cabin + super::intro_models::SCREEN_AT, screen, 1.0, 3.5),
         ]);
     } else if let Some((at, _)) = f.saucer {
         let over = (at - camp.origin).dot(camp.up);
@@ -1782,7 +2040,10 @@ pub fn stage_sound(
         >,
         Query<(&mut Text, &mut TextColor), (With<talk::DialogName>, Without<talk::DialogTyped>)>,
         Query<&mut Text, (With<talk::DialogTyped>, Without<talk::DialogName>)>,
-        Query<&mut TextSpan, With<talk::DialogRest>>,
+        Query<
+            (&mut TextSpan, Has<talk::DialogFull>),
+            Or<(With<talk::DialogRest>, With<talk::DialogFull>)>,
+        >,
     ),
     (mut beams, mut beam_looks): (
         Query<
@@ -1996,5 +2257,83 @@ mod tests {
         let sky = home.as_quat();
         let jump = seen(&inside, sky, Vec3::X).angle_between(seen(&outside, sky, Vec3::X));
         assert!(jump.to_degrees() > 10.0, "the old way jumps {jump}");
+    }
+
+    /// The copies cross-fade linearly in time over `SAUCER_SWAP_S`, either
+    /// way, and never step: at 60 fps no frame moves the share by more than
+    /// a frame's worth (design 53).
+    #[test]
+    fn the_saucer_copies_cross_fade_over_the_swap_time() {
+        let dt = 1.0 / 60.0;
+        for far in [true, false] {
+            let mut share = if far { 0.0 } else { 1.0 };
+            let mut frames = 0;
+            while share != f64::from(u8::from(far)) {
+                let next = swap_share(share, far, dt);
+                assert!((next - share).abs() <= dt / SAUCER_SWAP_S + 1e-12);
+                share = next;
+                frames += 1;
+                assert!(frames < 1000);
+            }
+            let took = f64::from(frames) * dt;
+            assert!(
+                (took - SAUCER_SWAP_S).abs() <= dt,
+                "took {took} s, not {SAUCER_SWAP_S}"
+            );
+        }
+    }
+
+    /// An eased value (the far copy's sun share) given a step in its target,
+    /// the umbra's edge or a change of world, moves at most a frame's share
+    /// of the step, has come 95% of the way in four time constants, and
+    /// gets there; a jump of the cutscene's clock sets it instead.
+    #[test]
+    fn the_saucer_light_eases_and_never_steps() {
+        let dt = 1.0 / 60.0;
+        let mut x = 0.0_f64;
+        let mut t = 0.0;
+        let mut biggest = 0.0_f64;
+        while t < 4.0 * SAUCER_EASE_S {
+            let next = x + (1.0 - x) * ease_share(dt);
+            biggest = biggest.max(next - x);
+            x = next;
+            t += dt;
+        }
+        assert!(biggest < 0.05, "a frame moves {biggest} of a full step");
+        assert!(x > 0.95, "only {x} of the way after four time constants");
+        assert!(ease_share(10.0) > 0.999_999);
+        assert!(eased_step(10.0, 10.0 + dt).is_some());
+        assert_eq!(eased_step(10.0, 9.0), None);
+        assert_eq!(eased_step(10.0, 12.0), None);
+    }
+
+    /// The key light's target flipped right round (a change of system, the
+    /// next star behind the saucer) is a turn: no frame turns it more than
+    /// the ease's share of what is left, and it arrives.
+    #[test]
+    fn the_key_light_turns_round_and_never_flips() {
+        let dt = 1.0 / 60.0_f64;
+        let target = Vec3::new(0.2, -0.3, 0.93).normalize();
+        let mut dir = -target;
+        let mut biggest = 0.0_f32;
+        for _ in 0..240 {
+            let next = turn_toward(dir, target, ease_share(dt) as f32);
+            biggest = biggest.max(next.angle_between(dir).to_degrees());
+            dir = next;
+        }
+        let k = ease_share(dt) as f32;
+        assert!(
+            biggest <= 180.0 * k + 0.01,
+            "a frame turns it {biggest} degrees"
+        );
+        assert!(
+            dir.angle_between(target).to_degrees() < 0.5,
+            "it does not arrive"
+        );
+        // a small change is a small turn
+        let a = Vec3::X;
+        let b = Quat::from_rotation_y(0.1) * a;
+        let half = turn_toward(a, b, 0.5);
+        assert!((half.angle_between(a) - 0.05).abs() < 1e-4);
     }
 }
