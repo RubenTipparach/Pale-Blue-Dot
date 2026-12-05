@@ -152,3 +152,11 @@ towns mockup is on the roadmap (the owner, 2026-09-27).
 - [x] 15.2 Past `face_card_m` (20 m) a person's face pieces are hidden and one card is drawn, 1 cm proud with a depth bias; within it the pieces and no card. Verify: an app test on both sides of the line. `townsfolk::tests::far_off_the_card_shows_and_the_pieces_do_not` (the visibility decision and the mask's two halves, a pure test) and `every_part_is_posed_on_the_figure` (the card 1 cm proud in the head's frame).
 - [x] 15.3 The crossfade: a dither fade of `face_fade_s` (0.3 s) starts when a person crosses the line plus or minus half of `face_band_m` (1 m), and finishes. Verify: a test that a crossing starts one fade that ends after the fade time, and standing inside the band does not flip. `face_card::tests::a_crossing_fades_once_and_the_band_holds`; the dither is `field_light::CrossFaded` in `field_lit.wgsl`.
 - [ ] 15.4 The owner's look in the game at a street of townsfolk 5 to 60 m away (for the desktop session's playtest).
+
+## 16. Eyes with a rim (owner, 2026-12-05: "the aliens' eyes could use a border around them? ... NPC eyes could use border too in general")
+
+- [ ] 16.1 The white's disc one mesh with a `LASH` ink band from `EYE_RIM_IN` (4 mm) inside its edge to `EYE_RIM_OUT` (7 mm) outside, and the lid widened and raised to the band's outer edge (design "Eyes with a rim"). Verify: `pbd-core` tests that the near white is white inside and ink in the band and the lid reaches the band's edge.
+- [ ] 16.2 The far card draws the same rim, at least one texel wide. Verify: a test that every open expression's tile carries the rim on each eye and no white texel touches bare head.
+- [ ] 16.3 Before and after screenshots of the aliens in the cabin and townsfolk in a town, with a close crop of the eyes, on a contact sheet in `docs/screenshots/townsfolk/`.
+- [ ] 16.4 The owner's look at the screenshots.
+

@@ -2645,6 +2645,78 @@ DRAW_M (60 m).
   and whether 20 m hides it on the owner's GPU, is not measured here
   (lavapipe): task 15.4 is the desktop's.
 
+## Eyes with a rim (owner, 2026-12-05)
+
+**The ask.** "the aliens' eyes could use a border around them? ... NPC
+eyes could use border too in general. Like I said I just want
+screenshots." On the intro's cabin shots Zib's and Quo's eyes are a dark
+six-sided pupil on a pale white with nothing round it, and on the yellow
+alien skin the white's edge reads soft; a townsperson's on a pale skin
+the same.
+
+**How eyes are drawn today.** Not baked meshes and not texture cells: a
+face is a stack of flat pieces the kit builds once at load
+(`townsfolk.rs`, `setup` and `pose_parts`), each a few millimetres proud
+of the head's front. Per eye: the white (`figure::disc(WR, WHITE)`, a
+six-sided disc of 0.08 m, a corner on +x), the pupil (`PR` 0.048 m, `PUPIL`
+ink) and its catch-light, the lid (a quad in the person's skin, 2.19 `WR`
+wide, its top at 0.913 `WR`, lowered by the lid share for every
+expression, the blink and sleep), the lash line (a 10 mm `LASH` bar along
+the lid's lower edge) and, for Delighted only, the happy arc (the mouth
+atlas's `Happy` cell, an `INK` curve) in place of all of them. Far off
+(past 20 m) the same pieces are drawn flat into the person's 32 px face
+card (`face_card::bake_tile`, design "Faces far off are one baked card").
+Every colour is a swatch of the one nearest-sampled atlas. The aliens are
+townsfolk figures with `look::alien`'s look, drawn by this same code.
+
+**The plan, written before any code.**
+- **A rim that is part of the eye's shape.** The white's disc becomes one
+  mesh of two colours: the white inside and a band of `LASH` ink round it,
+  from 4 mm inside the white's edge (`EYE_RIM_IN`) to 7 mm outside it
+  (`EYE_RIM_OUT`), 11 mm in all at eye scale 1, between the lash line's
+  10 mm and the mouth's 20 mm lip line. One piece, the same six-sided
+  outline, at the white's own depth: not a ring laid on top of it (CLAUDE.md
+  "No obvious primitives"). It is the lash line's ink, so where the lid is
+  down the lash line and the rim close into one outline.
+- **The lid covers the rim.** The lid quad is widened and raised to the
+  rim's outer edge (2.19 and 0.913 times `WR + EYE_RIM_OUT`), its lower
+  edge where it is today (the lash line does not move), so a half-shut lid
+  hides the rim's top as it hides the white's, and a shut eye (blink,
+  sleep, `Sleepy`'s 0.62) is skin with the lash line over the rim's foot.
+  Every open expression shows the rim below and at the sides; Surprised's
+  and Happy's nearly open lids show it all round.
+- **Delighted keeps its arcs.** Its eyes are the `INK` happy arc and no
+  white: an ink line already, with nothing to ring.
+- **The far card matches.** `bake_tile` draws the same band before the
+  white, the white inside it, and the lid to the same outer edge. A card
+  texel is 13 to 14 mm, wider than the near rim, so on the card the band
+  reaches at least one texel out from the white (`max(EYE_RIM_OUT, texel /
+  eye scale)`): every row and column crossing the eye's edge hits it, a
+  rim one texel wide all round, never gaps.
+- **Every look, one ink.** The rim is `LASH` (0x3a2a26) on every person,
+  alien or townsfolk, so no new swatch is needed. A darker tone of each
+  skin was the other choice; on the yellow alien skin a skin tone would be
+  ochre and read as soft as today, which is the complaint.
+- **Room on the face.** `look::generate` keeps the whites 8 mm from the
+  face's middle (`gap >= WR * eye + 0.008`); 7 mm at the largest eye scale
+  (1.08) is 7.6 mm, so two rims never meet at the nose's bridge.
+- **The outline rule.** CLAUDE.md "No outlines in the world" bans a dark
+  outline round a whole plant, creature or prop. This is the owner's own
+  ask for a drawn feature of the face, as the lash line, the pupils and the
+  mouth's lip line already are; it stays on the eyes and nothing else of a
+  figure gets one.
+- **Tests.** In `pbd-core`: every open expression's card tile has the ink
+  rim on each eye, and no white texel touches bare head (every white
+  texel's neighbours are eye, rim, lid or lash); the near white mesh is
+  white inside and ink in its band, and the lid's outer edge reaches the
+  rim's. In the game: the kit's white mesh carries both swatches. The face
+  triangle count (`FACE_TRIANGLES`) grows by the band's twelve a side.
+- **Proof: screenshots only** (the owner: "I just want screenshots"). The
+  aliens close in the cabin (`PBD_INTRO_FROM=19`, shots at 24 and 27 s) and
+  townsfolk face to face in Linenleigh and Holbrook, before and after, with
+  a close crop of the eyes, on one contact sheet in
+  `docs/screenshots/townsfolk/`. No video and no retake of the cutscene.
+
 ## Risks / Trade-offs
 
 - [Moving solids in a contact index built for static pieces] → A person's
