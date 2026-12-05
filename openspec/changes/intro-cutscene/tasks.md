@@ -705,6 +705,11 @@ now." Written up in the design before code.
   sphere's bake.
 - [x] 58.5 Tests and digests; before and after stills
   (`docs/screenshots/intro-engine/`); the frame cost.
+- [x] 58.7 The far canopy (owner: "Just make sure the transition from
+  no trees to trees is seamless"): forested ground past the trees and the
+  far sphere wear their crowns' colour and cover; the trees' reach
+  dissolves by time; 0.25 s stills of each arrival before and after, the
+  forests' colour measured per frame.
 - [ ] 58.6 The owner's look at it, and whether the home planet takes it
   (version 18) and the far sphere a canopy colour.
 

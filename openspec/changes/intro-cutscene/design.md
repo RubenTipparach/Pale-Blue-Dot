@@ -6016,6 +6016,94 @@ also needs Fire and is a trunk leaf.
       means are taken only on a band's cells. No GPU pass times (the
       frame log has none on this Mac).
 
+    - **The far canopy: no trees to trees, seamless (owner, 2026-12-04,
+      on the stills above: "Just make sure the transition from no trees to
+      trees is seamless").** This was the plan's *Not in this*; the owner's
+      word approves the change to how forests look from orbit.
+      - *Seen* (the same runs, the cutscene's clock every 0.25 s from 70 to
+        78 s; `PBD_CANOPY_OFF=1` is the build without it, a measurement
+        switch): above the trees' cutoff altitude (`foliage_draw_cutoff_altitude`,
+        the fine band's reach plus 600 m) no tree is drawn at all, and the
+        far sphere's map and every terrain cell past the trees' reach wear
+        their ground. So on Sequoia the forests are tan and olive ground
+        until 74.5 s, and at 74.8 s every tree within the reach appears in
+        one frame: the share of the land the forest-colour classifier finds
+        goes 0.24 to 0.59 between two stills (0.23 to 0.37 from 73.8 to 74.5
+        s, while the forests are bare ground).
+      - *The canopy*, decided from the trees' own data:
+        - `tree_bake::crown_fill`: each baked tree's share of its top view
+          and its side views that is drawn; with the model's width and
+          height, the ground a tree covers from above and from the side
+          (kit words 13 and 14 of each variant).
+        - `tree_kit::canopy`: per biome, its species' crowns' colour as the
+          far billboards draw them (each variant's baked crown mean, met to
+          the near leaves' brightness as the shader meets it), layered
+          tallest first at the table's density, so what is seen from above
+          is the tall trees' crowns over the short ones' (Sequoia's giant
+          redwoods over its glowcaps: rust, not the glowcaps' pink); and
+          the cells a tree covers from above and from the side.
+        - `tree_kit::canopy_cover`: of the ground, `1 - exp(-n (top + side
+          tan(view)))` for `n` trees a square metre standing at random, the
+          record's density (its band's level, as the trees roll).
+        - The crowns are shaded as the billboards are (`CANOPY_SHADE` 0.3:
+          their relief's dark side and each other's shadows, which a flat
+          ground's light has not) and the gaps between them lie in their
+          shade as often as they cover (`CANOPY_GAP_SHADE` 0.7). Both are
+          measured on the approach's stills (below), held between Rust and
+          the shader by a test.
+      - *Where it is drawn*: `planet_surface.wgsl`'s `canopy_ground`, on
+        every cap whose cell stands trees by the world's rule (its tops,
+        its density, not cleared or flooded), over the part of it the trees
+        are not drawing: past their reach, above the cutoff, on a level
+        that stands none, and the part of their timed fade not yet in
+        (`1 - show_amount(far_show(..))`, the trees' own dither gate). The
+        far sphere's map (`body_albedo::canopy`) the same, from above. The
+        trees then take over from it where they are drawn.
+      - *The trees' reach dissolves by time* (`planet::TreeReach`,
+        `reach_gate`): crossing the cutoff the trees come in, or go out,
+        over the trees' fade time (0.5 s), through the dither every ring
+        already uses, instead of in one frame; the canopy under them is the
+        complement of the same gate. A fade is a moment in time, never a
+        place (CLAUDE.md, priority 1).
+      - *Measured after* (the same 0.25 s stills, the forest classifier's
+        share of the land and the forests' mean luminance, sRGB):
+        - **Sequoia**: the share stays 0.66 to 0.71 from 73.5 to 75.2 s
+          (0.23 to 0.41 before; no frame shows the forests as bare ground),
+          and across the trees' arrival at 74.5 to 74.8 s the forests' mean
+          luminance moves 62.4 to 60.3 (3 %).
+        - **Solaria**: over its descent (203 to 206 s) the land's green mean
+          luminance runs 111.5, 103.5, 102.8, 99.5, 82.1, 80.7 against
+          124.1, 113.9, 104.1, 98.1, 81.9, 80.0 before; its trees come in
+          over 204.0 to 204.8 s with no step beyond the descent's own.
+        - Earlier, at 73.2 to 73.5 s, the whole picture darkens by about a
+          fifth, sea and sand as well as the forests (the sea's green 98 to
+          81, the sand's red 213 to 132 with the canopy; 102 to 88 and 201
+          to 144 without): the
+          far sphere's light against the terrain tiers' at their hand-over.
+          It is not the trees' and is not changed here; the forests now go
+          through it as the rest of the land does.
+      - *The home planet*: its generator is not changed. The canopy is
+        drawn, not generated, so it is on every world, the home planet
+        too: from orbit its forests take their crowns' green over their
+        ground's (measured at 46, 50 and 55 s of the cutscene, before and
+        after: the forests a shade deeper and more even, the deserts,
+        fields and sea as they were). Its trees come in by the timed fade
+        too.
+      - *Frame cost* (the Mac, `fast`, the Sequoia descent from 66 to 82 s,
+        the last 700 frames, `PBD_CANOPY_OFF=1` and on interleaved twice,
+        one build; a busy machine, a check): median wall 17.4 / 17.2 ms
+        without against 17.4 / 17.3 with, p95 25.2 / 24.0 against 24.8 /
+        24.7. Nothing measurable: one exponential and a few lookups on a
+        forested cap's fragments.
+      - *Stills*: `docs/screenshots/intro-engine/forest-canopy-arrival-before-after.jpg`:
+        Sequoia 73.0 to 75.8 s and Solaria 203.0 to 205.8 s, every 0.25 s,
+        before and after.
+      - *Left*: the canopy is the crowns' mean, so from orbit a forest is
+        an even colour where the drawn trees are a texture; the far
+        billboards' season (bare deciduous crowns in winter) is not in it
+        yet (the cutscene's worlds are evergreen); the 73.5 s hand-over
+        step above.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
