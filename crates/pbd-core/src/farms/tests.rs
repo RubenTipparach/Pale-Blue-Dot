@@ -19,15 +19,16 @@ fn the_shipped_data_validates() {
         .unwrap();
     assert_eq!(
         data.generators,
-        vec![worlds::SOLARIA_V3, worlds::SOLARIA_V4]
+        vec![worlds::SOLARIA_V3, worlds::SOLARIA_V4, worlds::SOLARIA_V5]
     );
 }
 
 #[test]
-fn only_solaria_v3_and_v4_have_farms() {
+fn only_solaria_v3_to_v5_have_farms() {
     for id in worlds::ALL {
         let cfg = TerrainConfig::for_generator(id).unwrap();
-        let farmed = id == worlds::SOLARIA_V3 || id == worlds::SOLARIA_V4;
+        let farmed =
+            id == worlds::SOLARIA_V3 || id == worlds::SOLARIA_V4 || id == worlds::SOLARIA_V5;
         assert_eq!(cfg.farms.is_some(), farmed, "{id}");
     }
     for v in 4..=crate::terrain::GENERATOR_VERSION {
@@ -137,7 +138,11 @@ fn the_same_seed_lays_the_same_farm() {
 /// the same digest.
 #[test]
 fn solaria_v3_keeps_its_top_blocks() {
-    for cfg in [TerrainConfig::SOLARIA_V3, TerrainConfig::SOLARIA_V4] {
+    for cfg in [
+        TerrainConfig::SOLARIA_V3,
+        TerrainConfig::SOLARIA_V4,
+        TerrainConfig::SOLARIA_V5,
+    ] {
         assert_eq!(top_blocks_digest(&cfg), SOLARIA_V3_TOP_DIGEST);
     }
 }

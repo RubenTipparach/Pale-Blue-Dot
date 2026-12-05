@@ -171,6 +171,10 @@ pub struct TerrainConfig {
     /// design 54, [`crate::meadows`]): drawn, never in the ground. `None`
     /// everywhere but Solaria v4.
     pub meadows: Option<crate::meadows::Meadows>,
+    /// A forest's rim thins into the open (`intro-cutscene` design 58,
+    /// [`crate::forest_edge`]): drawn, never in the ground. `None`
+    /// everywhere but Sequoia v4 and Solaria v5.
+    pub forest_edge: Option<crate::forest_edge::ForestEdge>,
 }
 
 /// A city world's cities (`intro-cutscene` design 23y): the site survey
@@ -509,6 +513,7 @@ impl TerrainConfig {
         farms: None,
         ecumenopolis: None,
         meadows: None,
+        forest_edge: None,
     };
 }
 
@@ -616,8 +621,14 @@ pub mod worlds {
     /// Solaria with its greens from its own ground (design 54): v3's ground,
     /// flora and farms, cell for cell, and its meadows' shade.
     pub const SOLARIA_V4: u32 = 3_004;
+    /// Sequoia with its forests thinning into the open (design 58): v3's
+    /// ground and flora, cell for cell, and its forest edges' bands.
+    pub const SEQUOIA_V4: u32 = 1_004;
+    /// Solaria with its forests thinning into the open (design 58): v4's
+    /// ground, flora, farms and meadows, and its forest edges' bands.
+    pub const SOLARIA_V5: u32 = 3_005;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 15] = [
+    pub const ALL: [u32; 17] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -633,6 +644,8 @@ pub mod worlds {
         METROPOLINE_V4,
         METROPOLINE_V5,
         SOLARIA_V4,
+        SEQUOIA_V4,
+        SOLARIA_V5,
     ];
 }
 
@@ -806,6 +819,21 @@ impl TerrainConfig {
         ..Self::SOLARIA_V3
     };
 
+    /// Sequoia v4 (design 58, the owner: "can we blend the tree line better
+    /// for planets?"): v3's ground and flora, cell for cell, with its forest
+    /// edges' bands (`crate::forest_edge`).
+    pub const SEQUOIA_V4: Self = Self {
+        forest_edge: Some(crate::forest_edge::ForestEdge::SEQUOIA),
+        ..Self::SEQUOIA_V3
+    };
+
+    /// Solaria v5 (design 58): v4's ground, flora, farms and meadows, cell
+    /// for cell, with its forest edges' bands.
+    pub const SOLARIA_V5: Self = Self {
+        forest_edge: Some(crate::forest_edge::ForestEdge::SOLARIA),
+        ..Self::SOLARIA_V4
+    };
+
     /// Metropoline v3: v2's ground with its cities (design 23y).
     pub const METROPOLINE_V3: Self = Self {
         cities: Some(Cities::METROPOLINE),
@@ -852,6 +880,8 @@ impl TerrainConfig {
             worlds::METROPOLINE_V4 => Some(Self::METROPOLINE_V4),
             worlds::METROPOLINE_V5 => Some(Self::METROPOLINE_V5),
             worlds::SOLARIA_V4 => Some(Self::SOLARIA_V4),
+            worlds::SEQUOIA_V4 => Some(Self::SEQUOIA_V4),
+            worlds::SOLARIA_V5 => Some(Self::SOLARIA_V5),
             _ => None,
         })
     }
@@ -1826,12 +1856,22 @@ mod tests {
         );
         for id in worlds::ALL {
             let cfg = TerrainConfig::for_generator(id).unwrap();
-            assert_eq!(cfg.meadows.is_some(), id == worlds::SOLARIA_V4, "{id}");
+            assert_eq!(
+                cfg.meadows.is_some(),
+                id == worlds::SOLARIA_V4 || id == worlds::SOLARIA_V5,
+                "{id}"
+            );
+            assert_eq!(
+                cfg.forest_edge.is_some(),
+                id == worlds::SEQUOIA_V4 || id == worlds::SOLARIA_V5,
+                "{id}"
+            );
         }
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.ecumenopolis.is_none()));
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.meadows.is_none()));
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.forest_edge.is_none()));
             if let Some(cfg) = TerrainConfig::for_version(v) {
                 assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
             }
@@ -2510,6 +2550,9 @@ mod tests {
         let v16 = TerrainConfig::for_version(16).expect("version 16 is carried");
         assert_eq!(v16, TerrainConfig::TENEBRIS_V16);
         assert_eq!(v16.rivers, Some(crate::rivers::RiverSettings::V11));
+        // The Linux container's ground digest, as version 12's (the Mac's
+        // maths library gives another).
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(digest(&v16, 10_000), VERSION_12_DIGEST);
         assert_eq!(top_digest(&v16, 10_000), VERSION_16_TOP_DIGEST);
         assert_eq!(place_digest(&v16, 100_000), VERSION_16_PLACE_DIGEST);

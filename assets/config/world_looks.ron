@@ -25,6 +25,7 @@
             // giant redwoods and glowing mushrooms on tan sod (umber_grove), the fungal sporewood in
             // its jungles (star-systems design 1).
             generator: 1003,
+            also: [1004],
             sheets: ("ocean", "beach", "umber_grove", "basalt_wastes", "sporewood", "umber_grove", "mountains", "tundra"),
             air: true,
             scatter: (0.95, 0.62, 0.36, 0.72),
@@ -61,7 +62,7 @@
             // meadows and trees (verdigris_garden), a teal sea, and a pale lilac-blue
             // sky with a little more red in its scatter, under the mockup's warm sun.
             generator: 3002,
-            also: [3003, 3004],
+            also: [3003, 3004, 3005],
             sheets: ("ocean", "beach", "verdigris_garden", "desert", "verdigris_garden", "verdigris_garden", "mountains", "tundra"),
             air: true,
             scatter: (0.30, 0.44, 1.25, 0.66),

@@ -695,15 +695,15 @@ now." Written up in the design before code.
 
 - [x] 58.1 Measured: the edges on Sequoia, Solaria and the home planet
   (`examples/forest_edges.rs`), and the owner's frame (75 s).
-- [ ] 58.2 `pbd_core::forest_edge`: the coast, wet and swamp bands, the
+- [x] 58.2 `pbd_core::forest_edge`: the coast, wet and swamp bands, the
   wander noise, the level encoding; Sequoia v4 (1004) and Solaria v5
   (3005), the old ids carried.
-- [ ] 58.3 The record's band bits (`surface_code`); the foliage, far and
+- [x] 58.3 The record's band bits (`surface_code`); the foliage, far and
   CPU tree rules decode them; saplings past the edge; the krummholz read
   only on a Mountains cell.
-- [ ] 58.4 The ground's colour across the band, near, far and on the far
+- [x] 58.4 The ground's colour across the band, near, far and on the far
   sphere's bake.
-- [ ] 58.5 Tests and digests; before and after stills
+- [x] 58.5 Tests and digests; before and after stills
   (`docs/screenshots/intro-engine/`); the frame cost.
 - [ ] 58.6 The owner's look at it, and whether the home planet takes it
   (version 18) and the far sphere a canopy colour.

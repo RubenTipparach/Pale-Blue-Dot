@@ -1790,6 +1790,7 @@ pub(super) fn species_of(fine: &PlanetFine, cell: u32) -> Option<pbd_core::tree_
     let r = &fine.set.finest_records()[record_of(fine, cell)?];
     pbd_core::tree_kit::pick_word_in(
         pbd_app::planet::terrain_config().flora.roster(),
+        &pbd_app::planet::terrain_config().trees,
         r.spare[0],
         r.metadata[1],
     )

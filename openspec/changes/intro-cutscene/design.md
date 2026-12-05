@@ -5965,6 +5965,56 @@ also needs Fire and is a trunk leaf.
       212 s), before and after, on one contact sheet in
       `docs/screenshots/intro-engine/`; the frame cost of the Sequoia pass
       (`--frame-log`, old and new in one sitting).
+    - *Built* (tuned on the stills; the plan's numbers moved, these are
+      what shipped, `pbd_core::forest_edge`):
+      - **Eased in cover, not density.** The first build eased the density
+        and on Sequoia nothing changed to the eye: under crowns about ten
+        cells across a forest is closed down to some 15 trees in 256, so a
+        density halfway between the beach's 6 and the jungle's 60 is still
+        a closed canopy and the band only thinned in its last cell. The
+        band now eases the canopy's cover (`1 - exp(-density / 256 *
+        crown_cells)`, `crown_cells` 10 on Sequoia, 3 on Solaria) and turns
+        it back into a density, so the forest opens across the band.
+      - **Wider, so it reads from the air.** From 1 to 2 km a finest cell
+        is about a pixel, and a band of three cells was not there to see:
+        the coast band runs from 3 m under the beach's top to 7 m over it
+        (wander +-2.5 m), the wet band +-0.010 of moisture (wander 0.006),
+        the swamp band +-4 m (wander 2.5 m), and the wander's octaves are
+        60 m and 18 m, so the line moves across the far tiers' coarse
+        cells (17 m on Sequoia) and not only within one.
+      - Measured over 1,200 transects (`the_forest_thins_into_the_beach_over_cells`):
+        the mean density step across the beach's edge in one cell falls
+        from 30 to 10 in 256 on Sequoia and from 77 to 31 on Solaria; the
+        beach's canopy cover rises 16 % and 13 % (its outliers). 2 to 35 %
+        of the land is in a band (`the_interior_keeps_the_table`).
+      - Saplings past the edge at 0.6 of their size; the ground across the
+        band up to half the other side's colour; the far sphere the same.
+      - 1003 and 3004 write nought in the band's bits on every sample
+        (`a_world_without_the_band_writes_none`); 1004 and 3005 are their
+        ground cell for cell; their bands are pinned
+        (`the_bands_are_pinned`).
+    - *Seen after* (`docs/screenshots/intro-engine/forest-edge-before-after.jpg`,
+      the same runs as *Seen*: Sequoia 75 s whole and cropped on the
+      coast by the saucer, 76 and 78 s; Solaria 200 and 208 s): at 75 and
+      76 s the forests' rims break up into young trees and open ground
+      over several cells and the line wanders; at 78 s, near the ground,
+      the rim's trees thin and shrink toward the beach and the floor under
+      them shades toward the sand. Solaria changes little to the eye: its
+      forests run into farms (cleared, not a band) and its coast is short.
+    - *Left as it was*: the far terrain tier's coarse cells still carry
+      one word for up to 64 finest cells, so a coarse beach cell in the
+      forest is still a tan hexagon (now a partly filled one where it is
+      in a band); the far sphere and the far ground show no canopy (the
+      plan's *Not in this*).
+    - *Frame cost* (the Mac M4 Max, `fast`, 1600 by 900 points, the
+      Sequoia descent from 66 s, the last 700 frames to 82 s, old and new
+      interleaved twice; other sessions' builds and tests ran on the
+      machine, so a check, not a benchmark): median wall 17.7 / 16.9 ms
+      before against 16.9 / 17.0 after, p95 26.5 / 24.5 against 24.4 /
+      24.4. Nothing measurable: the band is decided once per record on
+      the CPU, the trees' rule reads a table, and the ground's two tile
+      means are taken only on a band's cells. No GPU pass times (the
+      frame log has none on this Mac).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
