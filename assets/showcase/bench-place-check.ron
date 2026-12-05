@@ -1,0 +1,32 @@
+// MEASUREMENT (`station-models` design 7, the owner's 2026-12-05 "I can't
+// place workbench"): run with `--hold block:workbench`. One workbench set
+// on the ground ahead with the right button, then a second aimed at the
+// grass beside it; every click's PLACE line says what it did. Then a step
+// back to look at the pair, and a walk through them (design 6).
+(
+    goal: "Goal: set down two workbenches side by side",
+    at: Some((11.5085, -25.0992)),
+    hour: 10.0,
+    shots: [
+        (
+            caption: "The first workbench",
+            max_s: 60.0,
+            acts: [Wait(6.0), Look(0.0, -38.0, 1.0), Use, Wait(1.0), Still],
+        ),
+        (
+            caption: "The second, aimed beside it",
+            max_s: 60.0,
+            acts: [Look(60.0, -38.0, 1.0), Still, Use, Wait(1.0), Still],
+        ),
+        (
+            caption: "The two side by side",
+            max_s: 60.0,
+            acts: [Look(150.0, 0.0, 1.0), Walk(0.6), Look(180.0, -25.0, 1.0), Wait(1.0), Still],
+        ),
+        (
+            caption: "Walked through: the benches do not stop the player",
+            max_s: 60.0,
+            acts: [Look(0.0, -5.0, 0.5), Walk(0.6), Still, Walk(0.8), Look(180.0, -25.0, 1.0), Still],
+        ),
+    ],
+)

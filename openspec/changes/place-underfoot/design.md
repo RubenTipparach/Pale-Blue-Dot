@@ -22,3 +22,12 @@ refused: the walker is lifted straight up, never sideways.
 `resolve_ground` adds it along the walker's up before it resolves the ground,
 keeps the lift as the previous position (no speed from it) and clears it.
 The view eases up as on an auto step.
+
+## 3. Blocks the player walks through (2026-12-05)
+
+The rule is for blocks that stop the player (`Material::stops_player`). A
+chest or a workbench is walked through (`station-models` design 6): set
+where the player stands it is neither refused nor lifts the player. The
+refusal in a neighbouring cell the capsule's rim overlaps now says "You're
+in the way" (it was silent, which is half of the owner's "I can't place
+workbench", `station-models` design 7).
