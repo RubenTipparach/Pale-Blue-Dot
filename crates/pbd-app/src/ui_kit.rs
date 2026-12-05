@@ -873,7 +873,7 @@ pub fn close_button(kit: &UiKit, set: Set, at: Node) -> impl Bundle {
 
 /// How far a panel's close stands out past the frame's top and right edges,
 /// native px: it sits on the frame's corner (`ui-cleanup` design 12).
-pub const CLOSE_OUT: f32 = 3.0;
+pub const CLOSE_OUT: f32 = 1.0;
 
 /// Where a panel's close stands: on the frame's top-right corner, over the
 /// moulding, standing [`CLOSE_OUT`] past its edges (owner, 2026-12-05: "Why

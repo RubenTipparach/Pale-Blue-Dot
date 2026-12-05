@@ -747,3 +747,7 @@ The close moves onto the frame's corner: its 16 px square stands 3 native
 px past the frame's top and right edges, over the corner of the moulding
 (`ui_kit::CLOSE_OUT`), on every panel that has one. Design 1.1's place on
 the inset is replaced; the piece, its states and what it does are not.
+
+The owner, on the capture with the X 3 px out: "it sticks out a bit much,
+can you nudge it in a bit more". `CLOSE_OUT` is 1 native px (2 screen px at
+UI scale 2).
