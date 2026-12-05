@@ -914,7 +914,11 @@ impl CellFrame {
             degree,
             centre,
             corners,
-            sides: tier.sides_of(slot),
+            // Across a closed edge (a dock wall, a shut gate) there is no
+            // neighbour for the water: the wall holds it, so no side is
+            // drawn standing in the dry basin beside it (`vehicle-yards`
+            // design 11, "The dock's walls hold its water").
+            sides: tier.water_sides_of(slot),
             sheet_listed: crate::planet::column::sheet_listed(cell),
         }
     }
@@ -986,7 +990,7 @@ pub fn drawn_top_m(tier: &ColumnTier, slot: usize, layer: usize) -> Option<f32> 
         return None;
     }
     let degree = tier.degree_of(slot);
-    let sides = tier.sides_of(slot);
+    let sides = tier.water_sides_of(slot);
     let side_of = |s: usize| -> Option<Side> {
         let n = sides[s]?;
         Some(Side {
@@ -2254,6 +2258,30 @@ mod tests {
         let mut stacked = *foot;
         stacked.layer += 3;
         assert_ne!(stacked.key(), foot.key());
+    }
+
+    /// Water held behind a dock wall (a closed edge, `vehicle-yards` design
+    /// 11) draws no side into the dry cell across the wall: the owner's
+    /// "water rendering in empty bay", teal sheets standing in a drained
+    /// basin beside the sea held behind its walls (2026-12-05).
+    #[test]
+    fn water_behind_a_closed_edge_draws_no_side_across_it() {
+        let mut tier = ring(&[(0, AT, Material::Water)]);
+        let sides = |t: &ColumnTier| {
+            let cells = ring_cells();
+            let f = CellFrame::of(t, 0, &cells[0]);
+            f.sides[..f.degree].iter().flatten().count()
+        };
+        let open = mesh(&tier, None).vertices.len();
+        assert_eq!(sides(&tier), 6);
+        tier.water.closed = std::sync::Arc::new(
+            [pbd_core::building::dock::edge(100, 101)]
+                .into_iter()
+                .collect(),
+        );
+        assert_eq!(sides(&tier), 5);
+        let walled = mesh(&tier, None).vertices.len();
+        assert!(walled < open, "{walled} against {open}");
     }
 
     /// S2: a cell that turns wet starts as a thin sheet on the side its
