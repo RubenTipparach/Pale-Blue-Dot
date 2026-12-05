@@ -312,6 +312,89 @@ impl Track {
         Some(next)
     }
 
+    /// Which ends of this track and of `other` are across a side of each
+    /// other, each `true` for a last cell (design 28). Open tracks only.
+    pub fn meets(&self, other: &Track) -> Vec<(bool, bool)> {
+        let mut out = Vec::new();
+        if self.closed || other.closed || self.cells.is_empty() || other.cells.is_empty() {
+            return out;
+        }
+        let end = |t: &Track, last: bool| {
+            if last {
+                t.cells[t.cells.len() - 1]
+            } else {
+                t.cells[0]
+            }
+        };
+        for mine in [true, false] {
+            for theirs in [false, true] {
+                if roads::neighbours(end(self, mine)).contains(&end(other, theirs))
+                    && !out.contains(&(mine, theirs))
+                {
+                    out.push((mine, theirs));
+                }
+            }
+        }
+        out
+    }
+
+    /// This track and `other` as one, where their ends meet (design 28):
+    /// this one's id, its cells' indices unmoved, the other's cells added
+    /// at the meeting end and turned round if they ran the other way.
+    /// Refused as a lay is when the one chain breaks a rule, and
+    /// `NotBeside` when no ends meet.
+    pub fn joined(&self, other: &Track, s: &RailSettings) -> Result<Track, Refused> {
+        let mut refused = Refused::NotBeside;
+        for (mine, theirs) in self.meets(other) {
+            // The other's cells in the order they continue this track.
+            let turned = mine == theirs;
+            let order = |v: &[u32]| -> Vec<u32> {
+                if turned {
+                    v.iter().rev().copied().collect()
+                } else {
+                    v.to_vec()
+                }
+            };
+            let tops: Vec<f32> = if turned {
+                other.tops.iter().rev().copied().collect()
+            } else {
+                other.tops.clone()
+            };
+            let mut next = self.clone();
+            if mine {
+                next.cells.extend(order(&other.cells));
+                next.tops.extend(tops);
+            } else {
+                next.cells = [order(&other.cells), self.cells.clone()].concat();
+                next.tops = [tops, self.tops.clone()].concat();
+                next.base -= other.cells.len() as i64;
+            }
+            match next.check(s) {
+                Ok(()) => return Ok(next),
+                Err(why) => refused = why,
+            }
+        }
+        Err(refused)
+    }
+
+    /// How high the bed's banks stand at cell `k`, m: the rail there over
+    /// the lowest ground its foot is on, the cell's own or a cell's across
+    /// a side that holds no track (design 36). `top_of` gives a cell's
+    /// ground over the sea, m.
+    pub fn bank_at(&self, s: &RailSettings, k: usize, top_of: &dyn Fn(u32) -> Option<f32>) -> f64 {
+        let rail = self.rail_heights(s);
+        rail[k] - f64::from(self.foot_ground(k, top_of))
+    }
+
+    /// The lowest ground the bed's foot is on at cell `k`, over the sea, m.
+    pub fn foot_ground(&self, k: usize, top_of: &dyn Fn(u32) -> Option<f32>) -> f32 {
+        roads::neighbours(self.cells[k])
+            .into_iter()
+            .filter(|c| !self.cells.contains(c))
+            .filter_map(top_of)
+            .fold(self.tops[k], f32::min)
+    }
+
     /// The rail's height over the sea at each cell, m (design 17): the
     /// lowest line nowhere under the ground and nowhere steeper than a
     /// layer over `grade_cells` cells.
@@ -385,15 +468,87 @@ impl Track {
 
 /// Every track in the world; a record this build cannot read is left in
 /// the save as it was.
+///
+/// A join writes the joined track and then marks the other gone (design
+/// 28). Should the game stop between the two, the other's cells are in two
+/// tracks: a track whose cells all lie in a longer one (the lower id on a
+/// tie) is not in the world, so no rail is drawn twice.
 pub fn tracks(records: &Records) -> Vec<Track> {
-    records
+    let mut all: Vec<Track> = records
         .of_kind(TRACK_KIND)
         .filter(|r| r.schema == TRACK_SCHEMA)
         .filter_map(|r| {
             let body: TrackBody = r.read()?;
             (!body.gone).then(|| Track::from_body(r.id, &body))?
         })
-        .collect()
+        .collect();
+    all.sort_by(|a, b| b.cells.len().cmp(&a.cells.len()).then(a.id.cmp(&b.id)));
+    let mut kept: Vec<Track> = Vec::new();
+    for t in all {
+        let inside = kept
+            .iter()
+            .any(|k| t.cells.iter().all(|c| k.cells.contains(c)));
+        if !inside {
+            kept.push(t);
+        }
+    }
+    kept.sort_by_key(|t| t.id);
+    kept
+}
+
+/// The place and facing on `new` of the place `u`, facing `facing`, on
+/// `old`, where `new` holds the cells of `old` there (design 28): `None`
+/// where it does not.
+pub fn rehomed(old: &Track, new: &Track, u: f64, facing: f64) -> Option<(f64, f64)> {
+    let n = old.cells.len();
+    if n == 0 || !u.is_finite() {
+        return None;
+    }
+    let rel = (u - old.base as f64).clamp(0.0, (n - 1) as f64);
+    let i = (rel.floor() as usize).min(n - 1);
+    let frac = rel - i as f64;
+    let a = new.index_of(old.cells[i])?;
+    // Whether `new` runs the way `old` does there, by the cell next along.
+    let dir = if n == 1 {
+        1.0
+    } else {
+        let (j, step) = if i + 1 < n { (i + 1, 1) } else { (i - 1, -1) };
+        let d = new.index_of(old.cells[j])? - a;
+        let wrap = -step * (new.cells.len() as i64 - 1);
+        if d == step || (new.closed && d == wrap) {
+            1.0
+        } else if d == -step || (new.closed && d == -wrap) {
+            -1.0
+        } else {
+            return None;
+        }
+    };
+    Some((a as f64 + dir * frac, facing * dir))
+}
+
+/// Where a train whose record names `track` stands among the `live`
+/// tracks: on that track if it is one of them, else on the live track that
+/// holds the cell under it, by the cells of the record it names (gone, or
+/// wholly inside a longer track). The track's id, the place and the facing.
+pub fn home_of(
+    records: &Records,
+    live: &[Track],
+    track: u64,
+    u: f64,
+    facing: f64,
+) -> Option<(u64, f64, f64)> {
+    if live.iter().any(|t| t.id == track) {
+        return Some((track, u, facing));
+    }
+    let record = records.get(TRACK_KIND, track)?;
+    if record.schema != TRACK_SCHEMA {
+        return None;
+    }
+    let old = Track::from_body(track, &record.read::<TrackBody>()?)?;
+    live.iter().find_map(|new| {
+        let (u, facing) = rehomed(&old, new, u, facing)?;
+        Some((new.id, u, facing))
+    })
 }
 
 /// The next track's id: one past every id the records have held.

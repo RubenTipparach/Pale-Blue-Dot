@@ -84,29 +84,29 @@ Design 26 to 34.
 
 - [x] 3.13 The write-up: design 26 to 34, the spec deltas, these tasks.
       Verify: `openspec validate --all`.
-- [ ] 3.14 Design 26: the cars read "Freight car", "Passenger car" and
+- [x] 3.14 Design 26: the cars read "Freight car", "Passenger car" and
       "Tank engine". Verify: the locale test, and a test that the three
       kinds are all there are.
-- [ ] 3.15 Design 27: the coal cart. Verify: core and app tests of a
+- [x] 3.15 Design 27: the coal cart. Verify: core and app tests of a
       stroke from the freight car behind and the one ahead, each refusal,
       and a saved engine keeping its fire.
-- [ ] 3.16 Design 28: two tracks join. Verify: core tests of a join in
+- [x] 3.16 Design 28: two tracks join. Verify: core tests of a join in
       line, turned round, refused, and of a join cut short read back; an
       app test that a train on the joined track is where it was after a
       reload.
-- [ ] 3.17 Design 29 and 30: smoke and the lamp, the lamp baked on the
+- [x] 3.17 Design 29 and 30: smoke and the lamp, the lamp baked on the
       engine. Verify: `rail_models.py --check`, tests of the puff's
       timing and of the lamp lit only at night with fire.
-- [ ] 3.18 Design 31: the four cues, cut from CC0 recordings, with their
+- [x] 3.18 Design 31: the four cues, cut from CC0 recordings, with their
       rows and sources. Verify: the cue book test, `inspect_sfx.py check`.
-- [ ] 3.10 Design 32: the Rail branch (this was the task left open on
+- [x] 3.10 Design 32: the Rail branch (this was the task left open on
       2026-12-04). Verify: the tree's count test and a test that each
       mission is done by its events.
-- [ ] 3.19 Design 33: rail records and a moving train sent to a joined
+- [x] 3.19 Design 33: rail records and a moving train sent to a joined
       player, protocol 13. Verify: protocol round trips, server tests of
       what is published and to whom, app tests of a joined game following
       a train and refusing to write.
-- [ ] 3.20 Design 34: old saves. Verify: an app test that a save from
+- [x] 3.20 Design 34: old saves. Verify: an app test that a save from
       before this round reads the same records after the rail systems
       have run.
 - [ ] 3.21 How the rest looks, sounds and plays: a join laid, the coal
@@ -118,6 +118,15 @@ Design 26 to 34.
       that lays a straight track and sets the three cars on it coupled.
       Verify: an app test that it leaves one track of that length and one
       train of the three cars, on the save.
+- [x] 3.23 Design 36: the bed's banks reach the lowest ground beside the
+      track and close its open ends; a lay is refused over a drop past the
+      bank limit beside the cell. Verify: core tests of the span's lowest
+      points at the middle and both ends, its winding, and `bank_at`.
+      How it looks on real ground is for the desktop session's playtest.
+- [x] 3.24 Design 37: no track through a tree or a cactus, and no tufts
+      on a laid cell. Verify: app tests of the refusal keeping its good
+      and of the bare cells. The refusal on a real cactus is for the
+      desktop session's playtest.
 
 ## 4. Verification (waits for phase 5)
 

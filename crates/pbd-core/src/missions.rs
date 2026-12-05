@@ -641,13 +641,19 @@ impl Catalog {
             Kind::Reach => matches!(name, "marked" | "reef" | "town"),
             Kind::Board => name == "boat",
             // Metres aboard a boat, or driven by a cart on road cells.
-            Kind::Travel => matches!(name, "boat" | "cart-road"),
+            // Or by a train with the player aboard (`land-transport`
+            // design 32).
+            Kind::Travel => matches!(name, "boat" | "cart-road" | "train"),
             Kind::Open => matches!(name, "map" | "pack"),
             Kind::Eat => item(),
             // A block, or a cart set down (`land-transport` design 10).
             Kind::Place => {
                 (name.starts_with("block:") && item())
                     || crate::vehicle::cart::CartKind::of_code(name).is_some()
+                    // Track laid and a car set on it (`land-transport`
+                    // design 32).
+                    || name == "rail-track"
+                    || crate::rail::train::CarKind::of_code(name).is_some()
                     // The bedroll laid ("A night's sleep").
                     || name == "bedroll"
             }
@@ -708,7 +714,7 @@ impl Catalog {
             Kind::Stake => name == "stake",
             Kind::Mark => name == "cell",
             Kind::Pave => matches!(name, "gravel" | "joined" | "towns" | "street"),
-            Kind::Haul => name == "cart",
+            Kind::Haul => matches!(name, "cart" | "train"),
             Kind::Hitch => name == "horse",
             // Fresh water only: a sip of salt water is never raised.
             Kind::Drink => matches!(name, "fresh" | "rain" | "bucket" | "still" | "cactus"),
@@ -750,6 +756,9 @@ impl Catalog {
                     | "steam"
                     | "rolling-mill"
                     | "shaft-furnace"
+                    // `land-transport` design 27: a shovel of fuel from the
+                    // coal cart into a tank engine's firebox.
+                    | "tank-engine"
             ),
             Kind::Flow => matches!(name, "water-mill" | "water-wheel"),
             Kind::Power => name == "kwh",

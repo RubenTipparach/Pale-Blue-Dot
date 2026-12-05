@@ -20,6 +20,10 @@ use pbd_core::terrain::Material;
 /// test can hold them to `cues.ron`. The family-made names are listed by
 /// [`family_cues`].
 pub const NAMED: &[&str] = &[
+    "train_chuff",
+    "train_whistle",
+    "train_wheels",
+    "shovel_coal",
     "step_wet",
     "water_enter_small",
     "water_enter_big",

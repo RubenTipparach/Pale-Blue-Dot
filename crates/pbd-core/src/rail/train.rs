@@ -202,6 +202,66 @@ impl NoRoom {
     }
 }
 
+/// Why a shovel stroke put nothing in the firebox (design 27).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoStroke {
+    /// No freight car is coupled next to the engine.
+    NoCart,
+    /// None next to it holds a fuel.
+    NoFuel,
+    /// The firebox takes no more.
+    Full,
+}
+
+impl NoStroke {
+    pub fn text(self) -> Localized {
+        match self {
+            NoStroke::NoCart => tr("rail.needs_coal_cart"),
+            NoStroke::NoFuel => tr("rail.coal_cart_empty"),
+            NoStroke::Full => tr("rail.firebox_full"),
+        }
+    }
+}
+
+/// One shovel stroke (design 27): a piece of the first fuel in the first
+/// of `carts` that holds one goes into `tender`. The carts are the
+/// engine's coal carts' holds, nearest first. Which cart gave it and what
+/// it was come back; refused, nothing changes.
+pub fn shovel(
+    tender: &mut Tender,
+    carts: &mut [crate::vehicle::hold::Hold],
+    steam: &crate::steam::SteamSettings,
+    now_s: f64,
+) -> Result<(usize, crate::goods::Good), NoStroke> {
+    use crate::inventory::Item;
+    if carts.is_empty() {
+        return Err(NoStroke::NoCart);
+    }
+    let found = carts.iter().enumerate().find_map(|(k, hold)| {
+        hold.slots.iter().enumerate().find_map(|(slot, stack)| {
+            let stack = (*stack)?;
+            let Item::Good(good) = stack.item else {
+                return None;
+            };
+            (stack.count > 0 && steam.fuel(good).is_some()).then_some((k, slot, good))
+        })
+    });
+    let Some((k, slot, good)) = found else {
+        return Err(NoStroke::NoFuel);
+    };
+    if !tender.stoke(steam, good, 1, now_s) {
+        return Err(NoStroke::Full);
+    }
+    let stack = carts[k].slots[slot]
+        .as_mut()
+        .expect("the slot holds the fuel");
+    stack.count -= 1;
+    if stack.count == 0 {
+        carts[k].slots[slot] = None;
+    }
+    Ok((k, good))
+}
+
 impl Train {
     /// A train of one car with its front at `front_s` on `line`.
     pub fn of_car(id: u64, track: u64, car: Car, line: &Line, front_s: f64, facing: f64) -> Train {
@@ -296,6 +356,16 @@ impl Train {
     /// Its first engine, by place in the train.
     pub fn engine(&self) -> Option<usize> {
         self.cars.iter().position(|c| c.kind == CarKind::TankEngine)
+    }
+
+    /// The freight cars an engine at place `engine` in the train may be
+    /// fed from (design 27): the one coupled behind it, then the one ahead.
+    pub fn coal_carts(&self, engine: usize) -> Vec<usize> {
+        [engine.checked_add(1), engine.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .filter(|&i| self.cars.get(i).is_some_and(|c| c.kind == CarKind::Wagon))
+            .collect()
     }
 
     /// The most it runs at here, m/s, toward `ahead` (1 its front, -1 its
@@ -660,6 +730,16 @@ pub fn trains(records: &Records) -> Vec<Train> {
             })
         })
         .collect();
+    // A train whose track was joined into another stands on that one
+    // (design 28).
+    let live = super::track::tracks(records);
+    for t in &mut all {
+        if let Some((track, u, facing)) =
+            super::track::home_of(records, &live, t.track, t.u, t.facing)
+        {
+            (t.track, t.u, t.facing) = (track, u, facing);
+        }
+    }
     all.sort_by(|a, b| b.cars.len().cmp(&a.cars.len()).then(a.id.cmp(&b.id)));
     let mut seen = std::collections::BTreeSet::new();
     all.retain(|t| {

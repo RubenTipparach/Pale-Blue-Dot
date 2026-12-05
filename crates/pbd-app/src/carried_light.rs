@@ -260,6 +260,7 @@ pub fn gather(
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<crate::planet::PlanetRenderFrame>>,
     crafts: Option<Res<crate::vehicles::lamps::CraftLamps>>,
+    engines: Option<Res<crate::rail::fx::RailLamps>>,
     near: Option<Res<NearLights>>,
     torch_out: Option<Res<crate::wildfire::TorchOut>>,
     mut lights: ResMut<CarriedLights>,
@@ -308,8 +309,15 @@ pub fn gather(
         }
         // Then the craft lanterns burning, nearest the eye first
         // (`river-craft` design 9.8), as many as the list holds.
-        if let Some(crafts) = crafts.as_deref() {
-            let mut near: Vec<Carried> = crafts.0.clone();
+        // And the engines' lamps with them (`land-transport` design 30).
+        if crafts.is_some() || engines.is_some() {
+            let mut near: Vec<Carried> = crafts.as_deref().map(|c| c.0.clone()).unwrap_or_default();
+            near.extend(
+                engines
+                    .as_deref()
+                    .into_iter()
+                    .flat_map(|e| e.0.iter().copied()),
+            );
             near.sort_by(|a, b| {
                 a.at.distance_squared(eye_at)
                     .total_cmp(&b.at.distance_squared(eye_at))

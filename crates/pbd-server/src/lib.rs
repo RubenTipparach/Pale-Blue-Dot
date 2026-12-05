@@ -398,6 +398,9 @@ pub struct Server {
     /// Each power network's share as last published (`early-power` design
     /// 13.9). Derived, never saved.
     power: pbd_core::power::Shares,
+    /// The host's rail records as last published, by kind and id
+    /// (`land-transport` design 33). Derived, never saved.
+    rail: std::collections::BTreeMap<(String, u64), Record>,
     /// Every failed check, in order: the player and what was seen.
     pub flagged: Vec<(u32, Flagged)>,
     /// The worms round the last column asked for, gathered once for a
@@ -431,6 +434,7 @@ impl Server {
             digest_after: None,
             cheats: Cheats::default(),
             power: pbd_core::power::Shares::new(),
+            rail: std::collections::BTreeMap::new(),
             flagged: Vec::new(),
             worm_region: std::sync::Mutex::new(None),
         }
@@ -670,6 +674,7 @@ impl Server {
         );
         self.send_slots(number);
         self.send_power(number);
+        self.send_rail(number);
         // Everyone already in, as they chose to look (`player-character`).
         let looks: Vec<(u32, pbd_core::townsfolk::look::Look)> = self
             .players
@@ -1829,6 +1834,51 @@ impl Server {
         let all: Vec<(u64, u8)> = self.power.iter().map(|(k, v)| (*k, *v)).collect();
         for (network, share) in all {
             self.send(To::Player(player), ToClient::Power { network, share });
+        }
+    }
+
+    /// Publish the host's railway (`land-transport` design 33): each track
+    /// and train record that is new or changed since the last call goes to
+    /// every player as the host holds it. The host lays, sets down, couples
+    /// and drives; a joined player is shown it. Returns how many were sent.
+    pub fn publish_rail(&mut self, store: &impl Store) -> usize {
+        use pbd_core::rail::{track::TRACK_KIND, train::TRAIN_KIND};
+        let mut sent = 0;
+        for kind in [TRACK_KIND, TRAIN_KIND] {
+            for record in store.records_of(kind) {
+                let key = (record.kind.clone(), record.id);
+                if self.rail.get(&key) != Some(&record) {
+                    self.rail.insert(key, record.clone());
+                    self.broadcast(ToClient::Record { record });
+                    sent += 1;
+                }
+            }
+        }
+        sent
+    }
+
+    /// The railway as published, sent to one player: a joining player's
+    /// first view of it. Tracks go before trains.
+    pub fn send_rail(&mut self, player: u32) {
+        use pbd_core::rail::track::TRACK_KIND;
+        let mut all: Vec<Record> = self.rail.values().cloned().collect();
+        all.sort_by_key(|r| r.kind != TRACK_KIND);
+        for record in all {
+            self.send(To::Player(player), ToClient::Record { record });
+        }
+    }
+
+    /// Where a train is and how fast (`land-transport` design 33), to every
+    /// player: the host sends it while the train moves and once when it
+    /// stops. Nothing is stored; the train's record is written at rest.
+    pub fn publish_train(&mut self, train: u64, track: u64, u: f64, speed: f32) {
+        if u.is_finite() && speed.is_finite() {
+            self.broadcast(ToClient::Train {
+                train,
+                track,
+                u,
+                speed,
+            });
         }
     }
 

@@ -30,10 +30,9 @@ const SHOWN_M: f32 = 96.0;
 const FADE_S: f32 = 0.6;
 /// The flywheel's turning at a full shaft, rad/s.
 const WHEEL_RAD_S: f32 = 4.2;
-/// How long a puff takes from the chimney's mouth to gone, s.
-const PUFF_S: f32 = 3.2;
-/// How high a puff climbs in that time, m.
-const PUFF_RISE_M: f32 = 2.4;
+/// How long a puff takes from the chimney's mouth to gone, s: the one
+/// rule the engine's smoke rises by too (`pbd_app::rail::fx`).
+const PUFF_S: f32 = pbd_app::rail::fx::PUFF_S;
 
 /// One baked mesh's row in `steam_props.ron`.
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -157,10 +156,7 @@ fn standing(up: Vec3, cell: u32) -> Quat {
 /// swells as it climbs and thins to nothing at the top, so it never
 /// appears or vanishes whole.
 pub fn puff_pose(t: f32) -> (f32, f32) {
-    let t = t.clamp(0.0, 1.0);
-    let swell = 0.25 + 0.75 * t;
-    let thin = ((1.0 - t) / 0.3).min(1.0) * (t / 0.1).min(1.0);
-    (PUFF_RISE_M * t, swell * thin)
+    pbd_app::rail::fx::puff_pose(t)
 }
 
 /// Keep the drawn blocks in step with the blocks near the eye; fade what

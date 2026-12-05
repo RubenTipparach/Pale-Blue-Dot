@@ -651,6 +651,12 @@ pub fn receive(player: u32, message: ToClient, save: &mut WorldSave, applied: &m
         ToClient::Record { record } => save.take_remote_record(record),
         ToClient::Clock { clock_s } => save.take_remote_clock(clock_s),
         ToClient::Power { network, share } => save.take_remote_power(network, share),
+        ToClient::Train {
+            train,
+            track,
+            u,
+            speed,
+        } => save.take_remote_train(train, track, u, speed),
         ToClient::Rejected { reason } => warn!("the host closed the game: {reason:?}"),
         other => debug!("player {player}: from the host, not used yet: {other:?}"),
     }

@@ -968,6 +968,52 @@ the engine. It gives the pack the goods and calls the player's own `lay`
 and `set_down`, so the still shows what laying by hand leaves, and it logs
 what it placed. Normal play never runs it.
 
+### 36. The bed reaches the ground beside it (2026-12-05)
+
+The first still of a laid track (`docs/screenshots/land-transport/
+rail-train-cloud.png`) showed the bed and the buffer stop hanging over the
+ground where it dropped at the track's start. The banks were stood on the
+track's own cells' ground only, and the bed was open at its ends.
+
+- **The banks stand on the lowest ground under their feet**: the cell's
+  own, or a lower cell's across a side that holds no track
+  (`Track::foot_ground`), so a bank goes down to the ground beside it,
+  along the whole track and at its end cells.
+- **An open track's bed ends in a bank**, with its two corners, so nothing
+  is seen under it from the end. The buffer stop stands on it as before.
+- **A lay is refused past the bank limit beside the cell too.** The cell
+  being laid is held to `max_bank_m` (3 m) over that same lowest ground
+  (`Track::bank_at`), said as "Too steep here", and keeps its good. Only
+  the cell being laid is held to it: a track already laid over a deeper
+  drop stays, and its bank is drawn down to the ground however far that
+  is. `Track::check`, which a saved track is read through, is unchanged.
+- The banks are measured when the span is built. Ground dug away beside a
+  laid track afterwards is not followed until the span is next rebuilt.
+
+### 37. No track through a plant (2026-12-05)
+
+The same still showed a cactus standing up through the rails.
+
+- **A lay is refused where a tree not felled or a cactus stands**, said as
+  "A plant is in the way", and keeps its good. **Recommendation taken (ask
+  only with screenshots):** refusing is what a building site does
+  (`building-planner` design 5, `pbd_core::flora::stands_plant_in`), and
+  what digging does under a standing tree ("Cut down the tree first"). The
+  player's road paving was the model asked for, but it neither clears nor
+  refuses: its planner is handed a tree test that is always false, and a
+  paved cell only loses its tufts. The world's own roads clear their
+  trees, at the world's building, which a cell laid in play cannot do
+  without changing what the world generated. A tree is felled first with
+  the axe; a cactus is scenery that is never felled, so track goes round
+  it.
+- **A laid cell loses its tufts**, as a paved cell does: the track's cells
+  join the bare cells the terrain is told of (`roads::paving::install`),
+  on the frame the record is written.
+- Not covered: a wild plant that can be picked (the farm's, in the
+  desktop's code) does not refuse a lay; it is drawn through the bed until
+  it is picked. Track laid before this round over a tree or a cactus
+  stays, with the plant showing through; nothing is taken up for it.
+
 ## Risks / Trade-offs
 
 - **One-cell roads jam.** Two carts meeting on a one-cell road cannot pass.

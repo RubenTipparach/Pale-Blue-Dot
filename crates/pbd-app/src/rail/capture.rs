@@ -121,7 +121,7 @@ pub(super) fn place(
             .0
             .give(Item::Good(Good::RAIL_TRACK), 1);
         match lay(world, on) {
-            Ok(id) => {
+            Ok((id, _)) => {
                 track = Some(id);
                 laid += 1;
             }

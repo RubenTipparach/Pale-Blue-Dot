@@ -8,7 +8,7 @@
 use std::path::Path;
 
 /// The files whose simulation runs in local space.
-const FILES: [&str; 27] = [
+const FILES: [&str; 29] = [
     "crates/pbd-app/src/walking.rs",
     "crates/pbd-app/src/flight_view.rs",
     "crates/pbd-app/src/fish.rs",
@@ -54,6 +54,10 @@ const FILES: [&str; 27] = [
     "crates/pbd-core/src/rail/train.rs",
     "crates/pbd-core/src/rail/span.rs",
     "crates/pbd-app/src/rail.rs",
+    // `land-transport` 29 to 33: a train's smoke, lamp and sound, and a
+    // joined game's trains, placed in the body's frame in f64.
+    "crates/pbd-app/src/rail/fx.rs",
+    "crates/pbd-app/src/rail/net.rs",
 ];
 
 /// What taking up or a radius from a local position looks like.

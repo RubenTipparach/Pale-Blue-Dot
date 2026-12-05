@@ -507,6 +507,71 @@
                 (kind: craft, what: "recipe:steel-charge", count: 1),
             ],
         ),
+        // `land-transport` design 32 (owner, 2026-12-05: "Build the rest of
+        // train stuff", "3 types of train cars: freight, passenger,
+        // locomotive", "Locomotives require a coal cart to shovel fuel into
+        // the loco"): the Railway branch.
+        (
+            id: "track",
+            branch: "rail",
+            icon: "goods/rail-track",
+            needs: ["steel"],
+            coins: 20,
+            objectives: [
+                (kind: place, what: "rail-track", count: 12),
+            ],
+        ),
+        (
+            id: "freight",
+            branch: "rail",
+            icon: "goods/wagon",
+            needs: ["track"],
+            coins: 20,
+            objectives: [
+                (kind: place, what: "wagon", count: 1),
+            ],
+        ),
+        (
+            id: "engine",
+            branch: "rail",
+            icon: "goods/tank-engine",
+            needs: ["freight"],
+            coins: 40,
+            objectives: [
+                (kind: place, what: "tank-engine", count: 1),
+            ],
+        ),
+        (
+            id: "coal-cart",
+            branch: "rail",
+            icon: "goods/coal",
+            needs: ["engine"],
+            coins: 30,
+            objectives: [
+                (kind: drive, what: "tank-engine", count: 4),
+            ],
+        ),
+        (
+            id: "run",
+            branch: "rail",
+            icon: "goods/tank-engine",
+            needs: ["coal-cart"],
+            coins: 30,
+            objectives: [
+                (kind: travel, what: "train", count: 200),
+            ],
+        ),
+        (
+            id: "passengers",
+            branch: "rail",
+            icon: "goods/coach",
+            needs: ["run"],
+            coins: 40,
+            objectives: [
+                (kind: place, what: "coach", count: 1),
+                (kind: haul, what: "train", count: 200),
+            ],
+        ),
         (
             id: "hopper",
             branch: "automation",

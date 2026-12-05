@@ -1,4 +1,8 @@
 {
+ "sounds/train_chuff.mp3": "docs/mockups/sounds/train_chuff.mp3",
+ "sounds/train_whistle.mp3": "docs/mockups/sounds/train_whistle.mp3",
+ "sounds/train_wheels.mp3": "docs/mockups/sounds/train_wheels.mp3",
+ "sounds/shovel_coal.mp3": "docs/mockups/sounds/shovel_coal.mp3",
  "sounds/tool_break.mp3": "docs/mockups/sounds/tool_break.mp3",
  "sounds/eat_soft_1.mp3": "docs/mockups/sounds/eat_soft_1.mp3",
  "sounds/eat_soft_2.mp3": "docs/mockups/sounds/eat_soft_2.mp3",
