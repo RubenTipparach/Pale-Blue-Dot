@@ -132,3 +132,15 @@ judged against what they would cost.
 - [x] 18.2 The builder's Lay down sets the design out (`ships::set_out`); F strikes the lowest layer (`desktop::ship_site`), the marker and the tick on it; the last layer makes the ship (`ships::strike_layer`); the dock refuses to flood round a site. Verify: `a_design_is_set_out_and_struck_layer_by_layer_into_a_ship`.
 - [x] 18.2b A site's built layers are a deck on the walker's path, ghosts not, handed to the ship's deck in one step (owner: "built ship layers is missing collision, please let me stand"). Verify: `a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost`, `a_sites_built_layers_are_a_deck_handed_to_the_ship`.
 - [ ] 18.3 Hammering a ship together in the dock, played. For the desktop session's playtest.
+
+## 21. The crane carries the builder
+
+- [x] 21.1 The hook's height (`Place::hook_m`, `Lever::lift`, `gantry_hook_m_s`, `gantry_hook_top_m`), held in its travel; the reach rule from the hook (`gantry::hook_reaches`); the dock record's `gantry_hook_cm`, old records reading unchanged. Verify: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends`, `the_gantry_stays_on_its_rails`, the dock record test.
+- [ ] 21.2 Crane mode: "Work the crane" on the gantry's panel; the walker held still; the crane camera over the dock (follows the hook, mouse within yaw 60 and pitch 25 to 75 degrees); Tab back to the walker's eye. Verify: an app test that entering and leaving puts the walker and the camera back.
+- [ ] 21.3 The `crane` controls group (`Live::Crane`): W/S along, A/D across, Shift up, Ctrl down, F build, Tab leave, through the remap; on-foot keys not live. Verify: the controls tests (clashes, live pairs).
+- [ ] 21.4 F strikes the lowest unbuilt layer within reach of the hook (design 18's stroke otherwise); the key-cap prompts in the HUD's lower left, every word from the locale. Verify: an app test striking a mast layer from the crane; the locale test.
+- [ ] 21.5 The rope and hook drawn at `hook_m`, the cradle under it. For the desktop session's playtest.
+- [ ] 21.6 Follow-on, after the ladder lands: a built mast is a `Surface::Ladder` on the deck path.
+- [ ] 21.7 Later: the bot planner's "work crane" move.
+- [ ] 21.8 Building a sloop's mast and sails from the crane, played. For the desktop session's playtest.
+- [x] 20.5 A scaffold's boards are one-way platforms (`Surface::Platform`): jumped up through, landed and stood on, walked off. Verify: `a_walker_jumps_up_through_a_platform_lands_on_it_and_walks_off_it`, `the_route_models_ladder_climbs_are_the_walkers_grip`, `scaffolding_rings_the_storey`.

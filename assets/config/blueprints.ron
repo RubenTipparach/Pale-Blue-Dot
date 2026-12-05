@@ -90,7 +90,8 @@
             coping_layers: 1, walk_layers: 3, pump_cells_per_s: 4.0,
             hand_strokes_per_layer: 1, lever_down_s: 0.35, lever_rise_s: 0.25,
             fill_cells_per_s: 5.0, lamp_every_cells: 4,
-            gantry_along_m_s: 1.5, gantry_across_m_s: 1.0, aerial_height_m: 30.0,
+            gantry_along_m_s: 1.5, gantry_across_m_s: 1.0,
+            gantry_hook_m_s: 1.5, gantry_hook_top_m: 20.0, aerial_height_m: 30.0,
             aerial_reach_m: 50.0, aerial_pitch_deg: 55.0),
         // The hangar and the airship hangar (design 13), the sizes M6's
         // Yards tab draws: a bay of offset cells (columns c0..c1, rows

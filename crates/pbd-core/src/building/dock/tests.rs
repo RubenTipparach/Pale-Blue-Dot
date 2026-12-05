@@ -586,11 +586,15 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     let dock = Dock {
         works: Works::Drain,
         gantry_cm: Some([120, -40]),
+        gantry_hook_cm: Some(1450),
     };
     let text = ron::to_string(&dock).unwrap();
     assert_eq!(ron::from_str::<Dock>(&text).unwrap(), dock);
     let parked: Dock = ron::from_str("(works: Shut)").unwrap();
     assert_eq!(parked, Dock::default());
+    // A record from before the hook moved reads with the hook unset.
+    let old: Dock = ron::from_str("(works: Shut, gantry_cm: Some((120, -40)))").unwrap();
+    assert_eq!(old.gantry_hook_cm, None);
 }
 
 #[test]

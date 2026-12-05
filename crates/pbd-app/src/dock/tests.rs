@@ -344,11 +344,12 @@ fn the_gantry_runs_square_and_the_lamps_stand_off_the_rail() {
     let a = yard.foot(far[0], top).unwrap().1;
     let b = yard.foot(*far.last().unwrap(), top).unwrap().1;
     let along = (b - a).normalize();
-    let travel = Travel::of(&yard.laid.layout);
+    let travel = Travel::of(&yard.laid.layout, yard.preset);
     for k in 0..=8 {
         let place = Place {
             along_m: travel.along_m * k as f32 / 8.0,
             across_m: 0.0,
+            hook_m: 0.0,
         };
         let (f, n) = yard.gantry_feet(place).unwrap();
         let skew = (f - n).normalize().dot(along).abs().asin().to_degrees();

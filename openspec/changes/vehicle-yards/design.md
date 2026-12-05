@@ -2363,3 +2363,120 @@ piece the code names is in `slices.json` now also requires it in `STONE`
 or `OAK`, and `every_pump_picture_is_in_the_kit` checks each pump picture's
 name, list and size. Recommendation taken (ask only with screenshots): the
 art and its three handle frames.
+
+## 21. The crane carries the builder (owner, 2026-12-05)
+
+The owner, on a sloop site whose mast, yard and sail layers stand far over
+the hull: "I can't hammer the mast so there needs to be a way to either:
+let player climb masts/sails or use the crane to do it", then "when using
+the crane, camera should be hovering over the shipyard so I can use
+wasd/shift ctrl", and the keys: F builds with the crane, Tab leaves it.
+
+**What was there.** A ship site is struck one layer at a time from the
+keel up (design 18), with F from the eye within the site's reach (5 m).
+The hull's layers are stood on, but a mast's layers rise ten to twenty
+metres over the basin's floor, above anything the player can stand on, so
+the first mast layer could never be struck and the ship never finished.
+The gantry crane (design 11) only ran along its rails and its trolley
+across, from its panel's four held buttons; its hook hung at one height.
+
+**What changes.**
+
+- **The hook moves up and down.** `gantry::Place` gains `hook_m`, the
+  hook's platform above the basin's floor, held between the floor and the
+  preset's `gantry_hook_top_m` (20 m) and moved at `gantry_hook_m_s`
+  (1.5 m/s) by the lever's new `lift` (`gantry::drive`). The gantry still
+  runs only along its rails and its trolley only across the basin's outer
+  rows: `Travel::hold` stops all three at their ends.
+- **Crane mode.** "Work the crane" on the gantry's panel (F at the
+  gantry's lever opens it, as before) switches to a crane view. The
+  walker stays where it stood, still and held; it is not carried, so no
+  floor moves under it and there is nothing for the walker's collision or
+  the route model to meet. (The brief's first shape, a platform the
+  walker rides, gave way to the owner's camera: a platform that is a
+  walker floor stays a possible later step, on the shared deck path, if
+  the owner wants to ride it.)
+- **The crane camera.** Hovering above and behind the dock: from the
+  gantry's landward end, 14 m over the coping and 12 m back from the
+  hook along the rails, looking at the hook. It follows the hook as it
+  moves. The mouse turns it within limits: yaw 60 degrees either side of
+  down the dock, pitch 25 to 75 degrees down, raw displacement with no
+  easing. This is its own camera mode: the first-person rule of raw mouse
+  look with no smoothing still holds for the walker's view, and is
+  unaffected. Recommendation taken (ask only with screenshots).
+- **The keys, through the game's bindings.** A new controls group,
+  `crane`, live only in crane mode (`Live::Crane`), so the remap and the
+  controls page treat it as every other group: W/S along the rails, A/D
+  the trolley across, Shift raises the hook, Ctrl lowers it, F builds,
+  Tab leaves. Its readers read the default keys, which the remap sets from
+  any rebind. While crane mode is live the on-foot group is not, so W does
+  not also walk.
+- **F builds at the hook.** F strikes the site's lowest unbuilt layer
+  when it is within the site's reach (5 m) of the hook's platform,
+  measured from the hook instead of the eye (`gantry::hook_reaches`: the
+  height from the platform to the layer's span and the plan distance from
+  the hook to the layer's middle). Everything else about the stroke is
+  design 18's: the order, the tool from the pack, the strokes on the
+  site's beat, the materials from the supply crate and the pack, the
+  durable write. Out of reach it says the site's usual "Too far".
+- **Tab leaves.** The camera goes back to the walker's eye where it was
+  left, looking where it looked. (Not Esc, which keeps opening the pause
+  menu, and not F, which builds.)
+- **Button prompts.** While crane mode is live, a small group of key caps
+  in the HUD's lower left, clear of the compass and the hotbar: the UI
+  kit's `key` piece with the bound key's name (`{key:...}`) and a short
+  label from the locale: Move, Raise, Lower, Build, Leave
+  (`crane.move`, `crane.raise`, `crane.lower`, `crane.build`,
+  `crane.leave`).
+- **The hook is drawn.** The rope's scale follows `hook_m`, the hook
+  hangs at its foot, with the small plank cradle under it lit by the
+  field as every yard prop.
+- **Survival.** The walker is not carried, so nothing falls. Building
+  from the crane costs the stroke's stamina as building by hand does.
+- **Durable.** The hook's height saves in the dock's record beside the
+  gantry's place (`Dock::gantry_hook_cm`, `#[serde(default)]`, written
+  when the crane is left as the gantry's place is). A record from before
+  has none and hangs the hook at the top, where it was drawn, so a save
+  opens unchanged.
+
+**The bot.** The planner gets a "work crane" move later: where a ship
+site's next layer is out of reach of every stand the route model knows,
+it plans walking to the gantry's lever, crane mode, driving the hook over
+the layer's middle to within reach, F to the layer's strokes, and Tab.
+Not in this change; until it lands, a bot building a ship stops at the
+first layer out of reach with a `SHOWCASE_STALL` naming it.
+
+**Follow-on: climbing a built mast.** Once built, a mast could be climbed
+as the staging's upright ladder is (`Surface::Ladder`, design 20). The
+ladder surface is still being landed by its own agent (uncommitted when
+this was written), so the mast's ladder is a short follow-on task (21.6),
+not this change: a built mast layer's cells cut a `Surface::Ladder` up the
+mast's aft face in `deck::solids`, so the walker and the route model
+read it through the one deck path.
+
+**Built in this step.** The core: the hook's travel and drive, the reach
+rule, the preset's two numbers and the record's field. The crane mode,
+its camera, bindings group, prompts and the hook's drawing are the next
+tasks; the game was being played and its systems wait for a build.
+
+Tests: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends` (riding
+the crane raises the hook to a mast layer's reach, from the floor it does
+not), `the_gantry_stays_on_its_rails` (every lever, every place inside
+its travel), `the_gantry_runs_its_rails_and_stops_at_the_ends`, and the
+dock record's old-save read.
+
+**One-way platforms (owner, 2026-12-05).** "Like old school nintendo
+games, you can jump up and your head would go through a platform but your
+feet would land on it." A scaffold's boards (the yard's staging and a
+house's scaffold alike) are no longer solids but `Surface::Platform`: a
+convex outline and a top. `BuildingSolids::stand_in` takes its top as a
+floor within the walker's reach, as any floor, and never as a ceiling,
+and it is in no solid, so a body under it walks and jumps freely and its
+head passes up through it; feet that come down onto it stand on it, and
+walking off its side falls. The route model reads it through the same
+`stand` (`WalkQuery::piece_solid`): the platform's block is stood on and
+the block under it is open. The walks are 3 m apart and a jump rises
+about 2.9 m, so a bay's walks are still reached by its stairs and the
+upright ladder; a jump reaches a platform where one stands within it. No
+drop-through on a down key (recommendation taken, ask only with
+screenshots: the ladder is the way down).

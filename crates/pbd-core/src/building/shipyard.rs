@@ -205,6 +205,13 @@ pub struct YardPreset {
     pub gantry_along_m_s: f32,
     #[serde(default)]
     pub gantry_across_m_s: f32,
+    /// The hook's speed up and down, metres a second, and the highest the
+    /// hook's platform rises above the basin's floor, metres (design 21:
+    /// the crane carries the builder up to a mast's layers).
+    #[serde(default)]
+    pub gantry_hook_m_s: f32,
+    #[serde(default)]
+    pub gantry_hook_top_m: f32,
     /// The aerial view it is set out from (design 8): how high over the
     /// player, how far along the ground from them at most, and how steeply
     /// it looks down.
@@ -254,6 +261,8 @@ impl YardPreset {
             ("lever_rise_s", self.lever_rise_s),
             ("gantry_along_m_s", self.gantry_along_m_s),
             ("gantry_across_m_s", self.gantry_across_m_s),
+            ("gantry_hook_m_s", self.gantry_hook_m_s),
+            ("gantry_hook_top_m", self.gantry_hook_top_m),
             ("aerial_height_m", self.aerial_height_m),
             ("aerial_reach_m", self.aerial_reach_m),
         ];

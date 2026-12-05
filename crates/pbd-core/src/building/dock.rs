@@ -60,6 +60,10 @@ pub struct Dock {
     /// the dock (`building::gantry`); none is parked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gantry_cm: Option<[i32; 2]>,
+    /// The hook's height above the basin's floor, centimetres (design 21);
+    /// none hangs it at the top, where a record from before kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gantry_hook_cm: Option<i32>,
 }
 
 /// The basin's water: its cells from the floor up to the sea's level, and

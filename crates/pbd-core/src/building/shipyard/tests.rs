@@ -578,7 +578,8 @@ fn the_last_rail_stops_at_the_copings_edge() {
 #[test]
 fn the_gantry_runs_square_where_both_rows_have_rail() {
     use crate::building::gantry::{Place, Travel, on_plan};
-    let l = layout(&preset());
+    let p = preset();
+    let l = layout(&p);
     let rows = l.rails();
     assert_eq!(rows.len(), 2);
     let x = |c: (i32, i32)| crate::building::plan::middle(c).0;
@@ -591,13 +592,14 @@ fn the_gantry_runs_square_where_both_rows_have_rail() {
     for r in &rows {
         assert!(x(r[0]) <= lo + 1e-4 && x(*r.last().unwrap()) >= hi - 1e-4);
     }
-    let t = Travel::of(&l);
+    let t = Travel::of(&l, &p);
     let r = crate::building::shipyard::cell_radius_m();
     assert!((t.along_m - (hi - lo) * r).abs() < 1e-3);
     for k in 0..=10 {
         let place = Place {
             along_m: t.along_m * k as f32 / 10.0,
             across_m: 0.0,
+            hook_m: 0.0,
         };
         let (along, _) = on_plan(&l, place);
         assert!(along >= lo - 1e-4 && along <= hi + 1e-4);

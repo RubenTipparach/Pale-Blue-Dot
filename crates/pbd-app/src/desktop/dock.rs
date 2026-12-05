@@ -330,10 +330,12 @@ pub fn open(
         return;
     }
     let place = Yard::of(&sites, &data.presets, site).map(|yard| {
-        let travel = Travel::of(&yard.laid.layout);
+        let travel = Travel::of(&yard.laid.layout, yard.preset);
         dock_of(&save, site)
             .gantry_cm
-            .map_or(Place::parked(travel), |cm| Place::from_cm(cm, travel))
+            .map_or(Place::parked(travel), |cm| {
+                Place::from_cm(cm, dock_of(&save, site).gantry_hook_cm, travel)
+            })
     });
     *panel = DockPanel {
         site: Some(site),
@@ -497,7 +499,7 @@ pub fn drive_gantry(
     let Some(yard) = Yard::of(&sites, &data.presets, site) else {
         return;
     };
-    let travel = Travel::of(&yard.laid.layout);
+    let travel = Travel::of(&yard.laid.layout, yard.preset);
     let now = gantry::drive(place, lever, time.delta_secs(), yard.preset, travel);
     if now != place {
         panel.place = Some(now);
@@ -543,6 +545,7 @@ pub fn paint(
         {
             let mut body = dock_of(&save, site);
             body.gantry_cm = Some(place.to_cm());
+            body.gantry_hook_cm = Some(place.hook_cm());
             if store_dock(&mut save, site, &body) {
                 info!("DOCK gantry of site {site} left at {:?}", place.to_cm());
             }
@@ -684,7 +687,7 @@ use pbd_app::dock::cell_foot as foot;
 /// (`Yard::gantry_feet`), so it runs square across.
 fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Quat, f32)> {
     let (f, n) = yard.gantry_feet(place)?;
-    let travel = Travel::of(&yard.laid.layout);
+    let travel = Travel::of(&yard.laid.layout, yard.preset);
     let mid = (f + n) * 0.5;
     let up = mid.normalize();
     let beam = f - n;
@@ -741,11 +744,13 @@ pub fn show(
             continue;
         }
         if yard.built(&builds.pieces, Part::Gantry).is_some() {
-            let travel = Travel::of(&yard.laid.layout);
+            let travel = Travel::of(&yard.laid.layout, yard.preset);
             let place = *places.0.entry(id).or_insert_with(|| {
                 dock_of(&save, id)
                     .gantry_cm
-                    .map_or(Place::parked(travel), |cm| Place::from_cm(cm, travel))
+                    .map_or(Place::parked(travel), |cm| {
+                        Place::from_cm(cm, dock_of(&save, id).gantry_hook_cm, travel)
+                    })
             });
             if let Some((mid, rotation, across)) = gantry_pose(&yard, place) {
                 wanted.insert((id, None), (mid, rotation, across));
