@@ -38,6 +38,10 @@
             sizes: [(cells: Rect(3, 2), storeys: 2), (cells: Rect(4, 2), storeys: 2), (cells: Rect(4, 3), storeys: 3)]),
         (id: "church", kit: "stone", roof: Gable, doors: 1, windows: 4, slots: [Bench, Bench, Bench, Table],
             sizes: [(cells: Rect(5, 2), storeys: 2), (cells: Rect(6, 2), storeys: 2), (cells: Rect(7, 3), storeys: 2)]),
+        // The station house (`land-transport` design 20): a long timber hall
+        // beside a platform. It does nothing to a train.
+        (id: "station", kit: "timber", roof: Gable, doors: 2, windows: 4, slots: [Bench, Bench, Table],
+            sizes: [(cells: Rect(3, 1), storeys: 1), (cells: Rect(4, 1), storeys: 1), (cells: Rect(5, 2), storeys: 1)]),
     ],
     // Town walls (design 17), traced with survey stakes on the hex grid.
     // `walk` is layers over each cell's ground (a palisade's logs' top),

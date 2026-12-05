@@ -198,6 +198,7 @@ blueprint:
     palisade: Palisade
     shop: Shop
     stable: Stable
+    station: Station
     stone-wall: Stone wall
     stone-wall-towers: Stone wall with towers
     tower: Tower
@@ -627,8 +628,8 @@ craft:
   loom: LOOM
   tar_kiln: TAR KILN
   hangar_bench: HANGAR BENCH
-  assemble: Assemble
   steam_boiler: STEAM BOILER
+  assemble: Assemble
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
@@ -1219,7 +1220,6 @@ infra_mission:
     objective:
       "0": "Drive a machine"
     title: "Put it to work"
-  sluice:
   steel:
     help: "Bake coke, then smelt steel at a blast furnace."
     objective:
@@ -1250,6 +1250,7 @@ infra_mission:
       "0": "Drive the furnace"
       "1": "Smelt a full charge"
     title: "A full charge"
+  sluice:
     help: "Shut the sluice at night."
     objective:
       "0": "Shut the sluice"
@@ -1361,6 +1362,9 @@ interact:
     talk: "Talk to {thing}"
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
+    uncouple: "Uncouple {thing}"
+    stoke: "Stoke {thing}"
+    fill_tender: "Fill {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
     shut_sluice: "Shut the {thing} sluice"
@@ -1807,6 +1811,16 @@ item:
     name: hand cart
   horse-cart:
     name: horse cart
+  rail-track:
+    name: rail track
+  rail-wheel:
+    name: rail wheel
+  wagon:
+    name: wagon
+  coach:
+    name: coach
+  tank-engine:
+    name: tank engine
   incubator:
     name: incubator
   inner-tube:
@@ -2555,6 +2569,7 @@ mission_tree:
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
     stone: STONE PATH
+    steam: STEAM
     stoneworks: STONEWORKS
     tools: CARPENTRY TOOLS
     town: TOWN
@@ -2569,7 +2584,6 @@ mission_tree:
   needs: NEEDS
   not_yet: NOT YET
   now: NOW
-    steam: STEAM
   objectives: OBJECTIVES
   open: OPEN
   opens_next: OPENS NEXT
@@ -3011,6 +3025,7 @@ power:
   needs_support: Needs a support
   shaft_share: Turning {percent}%
   shaft_still: Still
+  no_steam: No steam
   facing: Facing {percent}%
   side_on: Side on
   pump: Pump {percent}%
@@ -3025,7 +3040,6 @@ recipe:
   coke:
     name: COKE
   blast-furnace:
-  no_steam: No steam
     name: BLAST FURNACE
   steel-ingot:
     name: STEEL X2
@@ -3223,6 +3237,18 @@ recipe:
     name: GEARBOX
   water-wheel:
     name: WATER WHEEL
+  steam-boiler:
+    name: STEAM BOILER
+  steam-engine:
+    name: STEAM ENGINE
+  fire-wood:
+    name: WOOD FIRE
+  fire-charcoal:
+    name: CHARCOAL FIRE
+  fire-coal:
+    name: COAL FIRE
+  fire-coke:
+    name: COKE FIRE
   power-pole:
     name: POWER POLE
   electric-lamp:
@@ -3237,18 +3263,6 @@ recipe:
     name: BOILER
   hot-water:
     name: HOT WATER
-  steam-boiler:
-    name: STEAM BOILER
-  steam-engine:
-    name: STEAM ENGINE
-  fire-wood:
-    name: WOOD FIRE
-  fire-charcoal:
-    name: CHARCOAL FIRE
-  fire-coal:
-    name: COAL FIRE
-  fire-coke:
-    name: COKE FIRE
   loaf:
     name: LOAF
   baked-potato:
@@ -3395,6 +3409,16 @@ recipe:
     name: HAND CART
   horse-cart:
     name: HORSE CART
+  rail-track:
+    name: RAIL TRACK
+  rail-wheel:
+    name: RAIL WHEEL
+  wagon:
+    name: WAGON
+  coach:
+    name: COACH
+  tank-engine:
+    name: TANK ENGINE
   incubator:
     name: INCUBATOR
   inner-tube:
@@ -3445,6 +3469,44 @@ recipe:
     name: CHEST
   workbench:
     name: WORKBENCH
+rail:
+  car:
+    tank_engine: tank engine
+    coach: coach
+    wagon: wagon
+  refused:
+    not_beside: Not at the end of a track
+    taken: Track is laid here
+    pentagon: Track cannot be laid here
+    sharp: Too sharp a turn
+    bend_too_soon: Too soon after a bend
+    bank_too_high: Too steep here
+    too_long: This track is full
+    short: The track is too short
+    car_there: No room on the track
+    train_there: A train is on it
+    moving: The train is in use
+    wet: Needs dry ground
+  no_ground: Too far
+  no_track: No track in hand
+  no_track_here: Needs track
+  laid: Track laid
+  taken_up: Track taken up
+  set_down: "Set down the {car}"
+  car_taken_up: "Took up the {car}"
+  empty_first: Empty the wagon first
+  uncouple_first: Uncouple it first
+  coupled: Coupled
+  uncoupled: Uncoupled
+  stoked: Stoked
+  filled: Filled
+  firebox_full: The firebox is full
+  tank_full: The tank is full
+  no_fuel: No fuel in hand
+  no_water: No water in hand
+  no_steam: No steam
+  tender: "Fire {fire} min  Water {water} min"
+  unsaved: Not saved
 roads:
   bill:
     line: "Stakes {stakes}  Gravel {gravel}  {left} of {cells} left  Turns {turns}"
@@ -3697,6 +3759,8 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  steam-boiler:
+    name: steam boiler
   coke-oven:
     name: coke oven
   blast-furnace:
@@ -3759,8 +3823,6 @@ survival:
     temp_f: "{temp} F"
     pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
-  steam-boiler:
-    name: steam boiler
     you_died: You died
   mode:
     explorer: Explorer

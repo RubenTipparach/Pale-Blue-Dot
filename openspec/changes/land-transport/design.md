@@ -551,7 +551,7 @@ come out of a rule on the cells:
 - **No signals.** One train is driven at a time by a player on its
   footplate, and trains on one track stop short of each other.
 
-**Laying it.** `rail-track` is a good (stack 99). The place button with it
+**Laying it.** `rail-track` is a good (stack 64). The place button with it
 in hand, aimed at dry ground: a cell across a side of a track's end
 extends that track; a cell next to no track starts a new one. A cell that
 holds track already, a wet cell, a pentagon, a turn too sharp, a bend too
@@ -619,13 +619,14 @@ filled cells are not built.
   the `wagon` (4.0 m), decision 1's sizes. Set down within reach of a
   standing train's end, a car couples to it; elsewhere it stands as a
   train of one.
-- **Records** (decision 8): a `rail-car <id>` holds its kind; a
-  `train <id>` holds its track, its place `u` (its middle), which way it
-  faces along the track, its cars' ids in order from the front, and its
-  tender. Car and train ids come from the fleet's counter, so a wagon's
-  hold is the boats' and carts' own `hold <id>` record. Setting a car down
-  writes its record, the train and the slots without the good in one
-  line; taking it up writes them back in one line.
+- **Records** (decision 8): a `train <id>` holds its track, its place `u`
+  (its front), which way it faces along the track, and its cars in order
+  from the front, each with its id, its kind, whether it is turned round
+  and, for an engine, its tender. A car has no record of its own (decision
+  25). Car and train ids come from the fleet's counter, so a wagon's hold
+  is the boats' and carts' own `hold <id>` record. Setting a car down
+  writes the train and the slots without the good in one line; taking it
+  up writes them back in one line.
 - **Holds**: a wagon 24 slots, opened in the pack beside it as a cart's
   is. A coach and an engine have none.
 - **Boarding.** F at the engine's cab takes the footplate (the prompt is
@@ -663,7 +664,8 @@ fire and water kept as seconds from a checkpoint with `tender.fuel_s` and
 `Tender`, stored in its train's record; this change adds no fuel, no heat
 and no number of its own.
 
-- **Stoke**: F at the engine with a fuel in hand puts one in the firebox
+- **Stoke**: F at the engine with a fuel in hand puts as much of the
+  stack as the firebox takes in it
   ("Stoke Tank engine"). **Fill**: F with a `water-bucket` in hand pours
   it in and gives the `bucket` back. Each is one stored line, the train
   and the slots together.
@@ -706,8 +708,8 @@ by a trader (as the carts are). Values in `values.ron` by their inputs.
 
 ### 23. Saves and multiplayer
 
-- **Three record kinds are added** (`rail-track`, `rail-car`, `train`,
-  each schema 1) and nothing else. No block, no material code, no
+- **Two record kinds are added** (`rail-track` and `train`, each
+  schema 1; decision 25) and nothing else. No block, no material code, no
   generation change, no generator version, no change to any record a save
   holds. A save from before them holds none and opens unchanged, and a
   record a later schema wrote is left in the save as it was.
@@ -729,6 +731,44 @@ the two would edit one file's append-only ids at once. The events it
 needs are raised now (`Place` with `rail-track` and each car's code,
 `Travel` with `train`, `haul` with `train`), so the branch is config
 only when it is added.
+
+### 25. As built (2026-12-04)
+
+Where the code departs from decisions 16 to 24. Each is recommendation
+taken (ask only with screenshots).
+
+- **Cars live inside the `train` record.** Decision 19 first gave each car
+  a `rail-car` record. A car is never anywhere but in one train, so one
+  record is one truth: coupling writes the joined train and then marks the
+  other gone, uncoupling writes the rear and then the front, both in one
+  stored line. Read back, a car named by two trains (a line cut short) is
+  kept with the longer and dropped from the other, so no car is lost or
+  doubled. The record kinds are `rail-track` and `train`.
+- **`u` is the train's front**, not its middle: a car coupled on behind
+  does not move it.
+- **The arcs are tighter than decision 4's.** Measured on the laid line, a
+  bend with two cells of straight either side rounds at about 7.7 m, not
+  the 9.8 m of a regular hexagon: the planet's cells are a little under
+  the mockup's flat grid at the test site, and the arc is fitted inside
+  the straights it has. The rule (60 degrees, four cells apart) is as
+  written; the core test pins the measured radius.
+- **Track is taken up with `rail-track` in hand**, the dig button held one
+  second on an end cell. With anything else in hand the dig button digs
+  the ground as it always has. While the look is on a car, or track is in
+  hand and the look is on a track's end, the railway claims the button
+  (`RailClaim`) and the ground under it is not dug.
+- **Closing a loop takes no good and opening one gives none**: the join is
+  between two cells that both hold track already.
+- **Two tracks whose ends meet are not joined.** A track grows only from
+  its own ends; a second track laid up to it stays a second track.
+- **A whole track is one span**, built again when the track changes.
+- **A rider stands in the car** (on the footplate, the coach's floor, the
+  wagon's bed), carried with it. The cars are solid bodies drawn from
+  outside, so the view from inside a coach is through its back faces.
+- **The coach is painted in M38's `lt_oxide` and `lt_canvas`.**
+- **No smoke, sound or lit lamp yet.** No Rail mission branch (decision
+  24). A train is not shown moving to a joined player (decision 23).
+- **`rail-track` stacks to 64**, as the other building goods do.
 
 ## Risks / Trade-offs
 

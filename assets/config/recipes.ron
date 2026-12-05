@@ -1477,5 +1477,43 @@
             inputs: [("coke", 4), ("water-bucket", 1)],
             outputs: [("bucket", 1)],
         ),
+        // ---- land-transport design 22: track by the four cells, a pair of
+        // rail wheels, and the three cars, carried as goods and set down on
+        // a track.
+        (
+            code: "rail-track",
+            station: "workbench",
+            secs: 6.0,
+            inputs: [("iron-ingot", 2), ("planks", 2), ("gravel", 2)],
+            outputs: [("rail-track", 4)],
+        ),
+        (
+            code: "rail-wheel",
+            station: "workbench",
+            secs: 6.0,
+            inputs: [("steel-ingot", 2)],
+            outputs: [("rail-wheel", 2)],
+        ),
+        (
+            code: "wagon",
+            station: "workbench",
+            secs: 10.0,
+            inputs: [("rail-wheel", 4), ("planks", 12), ("iron-ingot", 4)],
+            outputs: [("wagon", 1)],
+        ),
+        (
+            code: "coach",
+            station: "workbench",
+            secs: 12.0,
+            inputs: [("rail-wheel", 4), ("planks", 16), ("iron-ingot", 4), ("glass", 2)],
+            outputs: [("coach", 1)],
+        ),
+        (
+            code: "tank-engine",
+            station: "workbench",
+            secs: 20.0,
+            inputs: [("rail-wheel", 6), ("steel-plate", 8), ("iron-ingot", 8), ("block:steam boiler", 1), ("planks", 4)],
+            outputs: [("tank-engine", 1)],
+        ),
     ],
 )

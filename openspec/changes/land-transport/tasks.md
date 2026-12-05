@@ -35,40 +35,42 @@ Phase 5, but for the hand cart and the horse cart, which are phase 3 (owner,
 Design 15 to 24. Supersedes the four tasks this section held (track
 pieces, cut and fill, platforms, the three cars).
 
-- [x] 3.1 The write-up: design 15 to 24, the spec delta, these tasks.
+- [x] 3.1 The write-up: design 15 to 25, the spec delta, these tasks.
       Verify: `openspec validate --all`.
-- [ ] 3.2 `pbd_core::rail::track`: the chain-of-cells rule (straight or
+- [x] 3.2 `pbd_core::rail::track`: the chain-of-cells rule (straight or
       60 degrees, no pentagon, bends four cells apart), the rounded centre
       line, the derived grade and bank, the record. Verify: core tests
       that a hexagon of six bends closes, a sharp turn, a pentagon and a
       close bend are refused, a terrace is climbed at one in eight, a bank
-      over 3 m is refused, the arc's radius is near 9.8 m, and the record
-      reads back.
-- [ ] 3.3 `pbd_core::rail::train`: cars and trains as records, the
+      over 3 m is refused, the arc's radius is as measured (about 7.7 m,
+      design 25), and the record reads back. Proven: `rail::tests` in
+      `pbd-core` (10).
+- [x] 3.3 `pbd_core::rail::train`: cars and trains as records, the
       kinematic step (regulator, load, grade, no steam), the buffer stop,
       coupling on meeting, uncoupling, the tender by `steam::Tender`.
       Verify: core tests of each.
-- [ ] 3.4 The goods, recipes, values, names and icons (`rail-track`,
+- [x] 3.4 The goods, recipes, values, names and icons (`rail-track`,
       `rail-wheel`, `wagon`, `coach`, `tank-engine`). Verify: the recipe
       book, goods, values, trade and locale tests.
-- [ ] 3.5 `tools/art/rail_models.py` bakes the engine, coach, wagon, the
+- [x] 3.5 `tools/art/rail_models.py` bakes the engine, coach, wagon, the
       two wheels and the buffer stop into `rail_props.glb`. Verify: its
       `--check`, and a model test that every part reads, is textured and
       has whole normals.
-- [ ] 3.6 The app: laying and taking up track, its span drawn lit as the
+- [x] 3.6 The app: laying and taking up track, its span drawn lit as the
       terrain is, platforms' edges. Verify: app tests that a laid track
       is in the save and back on reopening, and that a refused lay keeps
       the good.
-- [ ] 3.7 The app: setting cars down, boarding, driving, stoking and
+- [x] 3.7 The app: setting cars down, boarding, driving, stoking and
       filling, the wagon's hold, coupling and uncoupling, taking a car
       up. Verify: app tests that a train left with a loaded wagon is where
       it was on reopening, that stepping down keeps the record, that a
       stoke takes the fuel and a fill gives the bucket back.
-- [ ] 3.8 The `station` preset in the building planner. Verify: the
+- [x] 3.8 The `station` preset in the building planner. Verify: the
       preset tests.
-- [ ] 3.9 An old save opens unchanged. Verify: an app test that a save
+- [x] 3.9 An old save opens unchanged. Verify: an app test that a save
       with no rail record reads the same records after the rail systems
-      have run.
+      have run. 3.5 to 3.9 proven: `rail::tests` in `pbd-app` (7).
+      How the span, the cars and the platform edges look is 3.12's.
 - [ ] 3.10 A Rail branch of the infrastructure missions (design 24),
       after the Steam branch lands.
 - [ ] 3.11 Switches and sidings off one track; signals. Not designed

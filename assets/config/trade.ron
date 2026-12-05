@@ -19,6 +19,8 @@
         "fish:reef_turtle", "block:mussel bed", "parcel",
         // The carts are made, not bought (land-transport design 10).
         "hand-cart", "horse-cart",
+        // The railway's cars are made too (land-transport design 22).
+        "wagon", "coach", "tank-engine",
     ],
     // Codes no trader buys.
     unbought: ["parcel"],

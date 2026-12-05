@@ -146,7 +146,7 @@ Stepping down SHALL change who is aboard, never whether the train exists.
 
 A road vehicle SHALL be a stored record with its ID, kind, pose in the body's
 frame (`WorldPos`, f64), cargo, damage, owner and the ID of the animal in its
-shafts. A train SHALL be an ordered list of its cars' IDs and its place on its
+shafts. A train SHALL be an ordered list of its cars and its place on its
 track. Track pieces SHALL be stored records. All of them SHALL be written on
 the durable path, and a save without them SHALL open unchanged.
 
