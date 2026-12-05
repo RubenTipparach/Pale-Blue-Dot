@@ -6104,6 +6104,85 @@ also needs Fire and is a trunk leaf.
         yet (the cutscene's worlds are evergreen); the 73.5 s hand-over
         step above.
 
+59. **In the game: the opening of a new world, hold Space to skip, Esc
+    pauses (owner, 2026-12-04: "Integrate with the game. Hold space to
+    skip, esc brings up menu. If people press a button show hold space to
+    skip").** Written before the code.
+    - *Today* (`desktop/intro.rs`, item 23g): the cutscene starts on the
+      first sleep in a bedroll of a world (`survival_places::run_sleep`),
+      which marks the world's `intro_played` as it starts; `--intro` plays
+      it at once. `Screen::Cutscene` holds every input through `MenuOpen`,
+      and `intro::skip` (`PreUpdate`) ends it on Escape, so a player who
+      reaches for the menu loses the cutscene. Nothing tells a player it
+      can be skipped.
+    - *When it plays* (recommendation taken, ask only with screenshots):
+      it is the game's opening. A **new world** (one opened with no saved
+      pose and the intro not played: `WorldSave::pose` is `None`) plays it
+      the moment the loading screen lifts, the camp laid where the player
+      stands as `--intro` does today, once per world. The arming system
+      runs in the same `Update` chain as `intro::start`, ordered after
+      `loading::warm`, so the frame the loading screen's root is despawned
+      is the frame the cutscene's black hold is spawned: no frame of the
+      world between them. It arms only while the player is in the world
+      (`Screen::Playing`, not the title's front door, no load pending), so
+      a fresh world behind the title waits for Continue. An **existing
+      world** that has not played it keeps the first-sleep trigger; saves
+      are unchanged (`intro_played` is the same small file). Scripted
+      launches never get the opening: `--capture`, `--showcase`, `--join`,
+      the flight and walk scripts (`--route`, `--tour`, `--stroll`,
+      `--walk-distance`, `--coast-walk`, `--stand`), `--frame-log`,
+      `--intro` (which plays it itself), `--intro-done` and
+      `--cutscene-done` keep the world as they find it.
+    - *Played means finished*: the world is marked played when the
+      cutscene ends or is skipped, not when it starts (the sleep path
+      today marks it at the start). A cutscene left part way (quit to the
+      title, a load, the app closed) leaves the world un-played, so it plays
+      again next time. While a new world's opening is owed, the pose is not
+      written (the autosave and a load's leaving snapshot stand down, as the
+      autosave already does while the cutscene drives), so the world is
+      still new when it is opened again.
+    - *The opening's end*: as the sleep's, at the camp's first light (the
+      morning shot moves the clock; a skip moves it to first light too),
+      the world as after the cutscene. It is not a sleep: no sleep is
+      counted for the missions and the path picker shows when the missions
+      offer it, as in any new world. The sleep path's end is unchanged
+      (the night counted, the hint and the picker).
+    - *Hold Space to skip*: Space held for 1.0 s skips (`INTRO_SKIPPED`,
+      the same end as today's skip); a release before then starts the hold
+      again from nothing. Escape no longer skips.
+    - *The hint*: hidden at first. Any key (but Escape), mouse button or
+      gamepad button pressed while the cutscene has the screen shows it,
+      Space too; it stays 2.5 s after the last press and fades over 0.5 s.
+      Bottom right, clear of the dialog bar: a stone frame of the UI kit
+      (`Set::Stone` "frame", no outline), the words "Hold Space to skip" in
+      the dialog bar's VT323 at its size and colours, and under them the
+      kit's stone bar with its progress fill, which grows with the hold and
+      empties on release. Its words are `intro.skip_hint` in the locale
+      file.
+    - *Esc pauses*: Escape while the cutscene plays opens the game's pause
+      menu over it (`Screen::back(Cutscene)` is `Pause`). While a menu is
+      up the cutscene is paused: its clock stands, so the camera, the
+      saucer, the worlds, the dialog's typing and the one-shot effects
+      hold; the talk warble is not asked for; the world's bus is paused as
+      every pause does (`sounds::screens`), and the music bus now pauses
+      with it (`audio::play_music` pauses the stream and resumes it where
+      it was). The pause menu's layers are raised over the cutscene's own
+      (its black, its flash, its bar), and the in-play HUD stays hidden.
+      Resume, Escape and Back from the pause menu return to
+      `Screen::Cutscene`, not `Playing`. Settings and the worlds page step
+      back to the pause menu as usual. Main menu (the title), a load from
+      the worlds page, or Quit leave it: the cutscene ends as a skip does
+      but **abandoned**: the roots, the render origin, the walker and the
+      planet put back, the clock as it was before the cutscene moved it,
+      no morning, no sleep counted, the world not marked played (a load
+      waits the frame this takes). Every other input stays held under
+      `Screen::Cutscene`.
+    - *Tests*: an App test drives the input system: Space held for the
+      hold time skips, a tap does not, a key shows the hint; Escape opens
+      the pause menu, the clock stands while it is up, Resume returns to
+      the cutscene at the same time; a new world arms the opening and a
+      world that has played it (or has a pose) does not.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

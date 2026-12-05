@@ -713,3 +713,19 @@ now." Written up in the design before code.
 - [ ] 58.6 The owner's look at it, and whether the home planet takes it
   (version 18) and the far sphere a canopy colour.
 
+## 59. In the game: the opening, hold Space to skip, Esc pauses (design 59)
+
+- [ ] 59.1 A new world plays it after the loading screen (the arming
+  system, ordered after the warm-up); the existing first-sleep trigger
+  kept; played marked at the end; the pose held while it is owed.
+- [ ] 59.2 Hold Space to skip; Escape no longer skips.
+- [ ] 59.3 The hint: shown on any key, mouse or pad button, fading after
+  3 s, its fill with the hold; `intro.skip_hint`.
+- [ ] 59.4 Esc opens the pause menu over the paused cutscene (clock,
+  typing, warble, music); Resume returns to it; the title, a load or Quit
+  abandon it.
+- [ ] 59.5 App tests (the hold, the tap, the pause and resume, the
+  arming); fmt, clippy, `openspec validate --all`.
+- [ ] 59.6 In the game: a new world from the title plays it after loading;
+  the hint, the fill mid-hold, the pause over it, after resume (stills).
+- [ ] 59.7 The owner's look at it.
