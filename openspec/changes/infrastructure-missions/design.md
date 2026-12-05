@@ -446,7 +446,7 @@ change; a recipe set as a standing order (`Server::order`) is a station's
 own and was already allowed only for what the station makes.
 
 **The audit.** Every recipe in `recipes.ron` that no mission named
-(2026-12-05, 159 of them), sorted by what it needed:
+(2026-12-05, 125 of them), sorted by what it needed:
 
 - **Made at a station that is itself locked** (the coke oven's coke, the
   blast furnace's steel, the rolling mill's bars and plate, the glass

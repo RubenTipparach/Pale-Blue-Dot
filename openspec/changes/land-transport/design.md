@@ -1065,7 +1065,7 @@ what.
   hangar bench's, its place the door cell at `station::RAIL_YARD_LAYER`).
   A locked car shows as its silhouette with the mission that opens it.
   An unfinished yard says "Finish the rail yard first".
-- **Build** does not queue a job. It takes the recipe's inputs from the
+- **Build** (the panel's plaque reads BUILD) does not queue a job. It takes the recipe's inputs from the
   pack and sets the car on the spur at the door end in one stored line,
   the train record and the pack together, as setting a car down does
   (decision 19): coupled to a standing train whose end is in reach there,

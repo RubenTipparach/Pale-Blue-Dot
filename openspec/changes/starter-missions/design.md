@@ -853,3 +853,71 @@ supersedes the owner's G11 answer of 2026-11-26 ("Off Open the pack"). The
 design is `survival-mode` design 18, mocked up on M33's Survival tab
 (`docs/mockups/mission-tree.html#survival`); its tasks are `survival-mode`'s
 section 6. Nothing in an Explorer world's tree moves for it.
+
+## Dig for bait before Go fishing (owner, 2026-12-05)
+
+**The owner, 2026-12-05,** on the Missions screen's Fishing branch, which
+read Make a fishing rod, Go fishing, Dig for bait: "dig for bait should show
+up before fishing", then "catch fish with bait is not needed, since next
+mission is fishing".
+
+- **The order** is `rod`, `bait`, `go-fishing`, `three-kinds`: `bait`
+  needs `rod`, `go-fishing` needs `bait`, `three-kinds` needs `go-fishing`.
+  Every cast takes a worm (Go fishing's help already says "Dig dirt for bait
+  worms first"), so digging comes first.
+- **Dig for bait** is "Dig up bait 0/3" only. Its "Catch fish on bait" is
+  dropped, with its locale key (`mission.bait.objective.1`): the owner's
+  words. Go fishing keeps "Catch fish 0/3" and its `bucket` unlock.
+- **Ids are kept**, so nothing a save holds is renamed. `Progress::migrate`
+  drops a saved second count of `bait` (the catch). On load, `settle` then
+  closes a `bait` whose dig was already met, and a world that finished Go
+  fishing under the old order has Dig for bait passed with it (settle's rule
+  that a done mission's parents are done). Nobody is stuck and nothing done
+  is lost; a test holds each case.
+
+## The branch plaques on the tree (owner, 2026-12-05)
+
+**The owner:** "also 1 - fishing label is messed up" (the oak plaque read
+"1·FISHING" with the words in its carved frame).
+
+- The plaque was a 22 px oak piece stretched round a box padded 8 by 4 at
+  its words' own height, so the words sat in the frame's top border and
+  against its sides. It is now laid out as every kit plaque is
+  (`ui_kit::plaque`): the piece's own 22 px height, padded 10 px at the
+  sides (clear of the 8 px slice) and 8 px at the top, its width the laid-out
+  words' own plus the padding, never a fixed width.
+- The separator is spaced: `mission_tree.branch_label` is
+  `"{number}  ·  {name}"`. The kit font draws one case (its file: "lower case
+  is drawn as upper"), so the names stay as the locale writes them; no
+  `to_uppercase` is added.
+- A test holds every branch's plaque inside the frame: the height, the side
+  and top padding against the slice, and the spaced dot.
+
+## The CRAFT word never goes missing (owner, 2026-12-05)
+
+**The owner:** "sometimes craft label goes missing, I'm not sure how to
+repro it" (the CRAFT plaque at the bench panel's foot, blank).
+
+- **The cause, found in code.** `craft::paint` sets every station panel's
+  CRAFT label each frame, the shut panels' too (each follows the open
+  bench's picked recipe, so a shut panel's word flips between CRAFT, LOCKED
+  and QUEUE as recipes are picked and crafted). A `KitText` whose words
+  change is built again as glyph nodes, and glyphs built under a
+  `Display::None` panel did not draw when the panel opened. It is the bug
+  `pack::relay_counts` fixed for the pack's stack counts: "a count that
+  changed while the pack was shut ... was rebuilt under a hidden panel and
+  did not draw when it opened". So the word went missing exactly when it
+  had changed while its panel was shut, which is why it came and went.
+- **Ruled out:** the plaque's disabled look (its `LABEL_DIM` clears 4.5:1 on
+  the disabled stone, a test holds it); the locale keys (all present); the
+  width (LOCKED fits the 56 px plaque, a test holds it); the UI scale (a
+  rebake keeps the glyphs' atlas).
+- **The fix.** `craft::relay_labels` lays every CRAFT label out again when a
+  station panel or the pack opens (the screen or the open station changes),
+  in `Update`, so `draw_kit_text` builds the glyphs in `PostUpdate` under
+  the shown panel. Whether CRAFT works stays the plaque's own look
+  (`Plaque::disabled`), never a missing word.
+- **Proof.** An app test changes the word under a hidden panel, opens it
+  and checks the glyphs are built again and are there, again on a switch to
+  another bench, and still on the frames after. Seeing it hold in play is
+  the desktop session's.

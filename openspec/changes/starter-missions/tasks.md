@@ -100,3 +100,9 @@ Done on `claude/starter-missions` (2026-11-14): tests in `pbd_core::missions` an
 - [ ] P.1 The `pack` mission after `gather`: coded; built, tested, and seen on a new world and an old one.
 - [ ] P.2 The `reef` mission is "Get a reef" (`gather block:reef rock`): coded; built, tested, seen.
 - [ ] P.3 A pack icon for the `pack` mission.
+
+## Fixes of 2026-12-05 (owner, from the game)
+
+- [ ] F.1 Dig for bait before Go fishing, its bait catch dropped (design "Dig for bait before Go fishing"). Verify: a core test of the order and of old records part-way, dug and fished. A still of the reordered branch is for the desktop session.
+- [ ] F.2 The branch plaques inside their frame (design "The branch plaques on the tree"). Verify: the plaque test; stills of a few plaques for the desktop session.
+- [ ] F.3 The CRAFT word laid out again as its panel opens (design "The CRAFT word never goes missing"). Verify: the app test; seen holding in play by the desktop session.
