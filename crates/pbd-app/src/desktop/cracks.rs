@@ -100,10 +100,18 @@ pub fn show(
     let Ok((mut cracks, mut visibility, mesh, mut material)) = overlay.single_mut() else {
         return;
     };
-    // A tree being worked has no block to crack (`tool-crafting` decision 3).
+    // A tree being worked has no block to crack (`tool-crafting` decision 3),
+    // nor has a light: a torch or a campfire is a model in its cell, not a
+    // block filling it (`cooking` design S9).
+    let lamp = |(cell, layer): (u32, usize)| {
+        fine.set
+            .finest_index_of(cell)
+            .and_then(|i| fine.set.columns.column(i))
+            .is_some_and(|c| c.material(layer).is_lamp())
+    };
     let Some((block, progress)) = mining
         .progress()
-        .filter(|(block, _)| block.1 != super::digging::TREE_LAYER)
+        .filter(|(block, _)| block.1 != super::digging::TREE_LAYER && !lamp(*block))
     else {
         if *visibility != Visibility::Hidden {
             *visibility = Visibility::Hidden;

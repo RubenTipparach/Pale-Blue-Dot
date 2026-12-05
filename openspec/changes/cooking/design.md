@@ -458,6 +458,25 @@ The change, drawn only (no rule reads it):
 - Past the clutter's reach (120 m) the pit is not drawn and its light still
   is, as a placed torch's.
 
+**Breaking it (owner, 2026-12-05: "I also can't break firepit like I can
+with torch").** Found: every light is `dig::Class::Placed` (0.1 s a tool,
+the same row as the torch), and a broken one gives itself back
+(`accept::yield_of`), on the client and on the server alike. But the eye
+ray's march stops only at a cell that stops the walker (`Column::solid`),
+and a light does not, so the ray passed through the campfire to the ground
+under it: there was nothing to aim the held button at. The change: the
+digging march counts a light's cell as met (`digging::met_by_eye`), so the
+campfire, as every light, is aimed at, held on and broken by the same input,
+time and rule as the torch, and floats the campfire item back. The walker
+still passes through it. Removing the cell removes its light, so a lit
+campfire broken is out. Nothing changes on the server, which settles the
+edit by the same `accept::edit`; saved campfires are cells like any other
+and break the same. The crack overlay is not drawn round a light (it would
+wrap the whole cell's prism round a model that fills a corner of it). A
+campfire with a job in it is still refused, as S2 says. Aiming at the ground
+beside a light now meets the light first where the ray crosses its cell, as
+a block would.
+
 ## Risks / Trade-offs
 
 - **Fifteen stations is a lot to build.** Each is small (a model, a panel

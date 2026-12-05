@@ -36,6 +36,7 @@ pub mod drops;
 #[cfg(feature = "desktop")]
 pub mod economy;
 pub mod field_light;
+pub mod fire_pit;
 #[cfg(feature = "desktop")]
 pub mod fish;
 #[cfg(feature = "desktop")]

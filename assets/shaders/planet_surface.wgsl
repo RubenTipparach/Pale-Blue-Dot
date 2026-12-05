@@ -1852,8 +1852,10 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                 // A torch's body is not drawn here: it is the held torch's
                 // model, an entity near the eye (`held::placed`,
                 // playtest-fixes design 4), and its 30 vertices stay on the
-                // cell's centre, degenerate. Its light is the record's.
-                if layer != 0u && which != LAMP_TORCH && which != LAMP_ELECTRIC {
+                // cell's centre, degenerate. Its light is the record's. So is
+                // a campfire's: its body is the camp's baked fire pit
+                // (`fire_pit`, `cooking` design S9).
+                if layer != 0u && which != LAMP_TORCH && which != LAMP_ELECTRIC && which != LAMP_CAMPFIRE {
                     let foot = params.settings.x+COLUMN_BASE_M+f32(layer-1u);
                     kind = KIND_LAMP;
                     // The frame: across the cell, and up. A wall lantern turns
@@ -1902,11 +1904,6 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                         // An iron basket on its stand, and the fire in it.
                         if box == 0u { centre = axis*(foot+0.3); half = vec3(0.26,0.26,0.3); }
                         else { centre = axis*(foot+0.82); half = vec3(0.17,0.17,0.22); }
-                    } else if which == LAMP_CAMPFIRE {
-                        // A low ring of stones, wide on the ground, and the
-                        // fire on it (`cooking` design S2).
-                        if box == 0u { centre = axis*(foot+0.09); half = vec3(0.40,0.40,0.09); code = LAMP_STONE_CODE; }
-                        else { centre = axis*(foot+0.42); half = vec3(0.19,0.19,0.24); }
                     } else {
                         if box == 0u { centre = axis*(foot+0.12); half = vec3(0.045,0.045,0.12); code = LAMP_WAX_CODE; }
                         else { centre = axis*(foot+0.29); half = vec3(0.022,0.022,0.05); }

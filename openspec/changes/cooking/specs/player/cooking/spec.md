@@ -112,3 +112,17 @@ SHALL NOT draw a body for it. Its light SHALL stay the cell light field's.
   player stands near it
 - **THEN** the campfire is drawn as the baked fire pit, and the field still
   holds its light
+
+### Requirement: A placed campfire is broken as a torch is
+
+The eye ray SHALL meet a placed light's cell, so a campfire SHALL be aimed
+at and broken with the held button in the same time as a torch, giving the
+campfire item back, and its light SHALL go with it. The walker SHALL still
+pass through it.
+
+#### Scenario: Breaking a lit campfire
+
+- **WHEN** the player aims at a lit campfire and holds the button for a
+  placed light's break time
+- **THEN** the cell is air, the campfire item floats out, and the field no
+  longer holds its light

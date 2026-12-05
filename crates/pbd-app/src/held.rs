@@ -1201,6 +1201,11 @@ impl Plugin for HeldPlugin {
             .add_systems(
                 Update,
                 (placed::make_placed_looks, placed::show_placed).chain(),
+            )
+            // A placed campfire drawn as the camp's fire pit (`cooking` S9).
+            .add_systems(
+                Update,
+                (crate::fire_pit::make_looks, crate::fire_pit::show_pits).chain(),
             );
     }
 }

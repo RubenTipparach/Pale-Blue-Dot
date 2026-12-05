@@ -8,11 +8,7 @@ use bevy::math::DVec3;
 use bevy::prelude::*;
 
 use super::intro::{IntroCutscene, IntroState};
-use super::intro_models::{PartRow, parts};
 use super::intro_shots::{self as shots, Camp, VOYAGE_AT};
-
-const FIRE_GLB: &[u8] = include_bytes!("../../../../assets/models/props/fire_pit.glb");
-const FIRE_RON: &str = include_str!("../../../../assets/models/props/fire_pit.ron");
 
 /// The camp's root, placed at the camp each frame.
 #[derive(Component)]
@@ -62,7 +58,7 @@ const FIRE_LIGHT_Y: f64 = 0.45;
 /// The fire's flicker at `t` s: a slow breath and a quick flutter, 0.85 to
 /// 1.15.
 pub fn flicker(t: f64) -> f32 {
-    (1.0 + 0.09 * (t * 7.3).sin() + 0.06 * (t * 17.9 + 1.3).sin()) as f32
+    pbd_app::fire_pit::flicker(t)
 }
 
 /// Whether the fire burns at `t`: the opening's night, until the cut into
@@ -137,10 +133,12 @@ pub fn spawn(
         ))
         .id();
     let fire = Transform::from_translation(spot.fire.as_vec3());
-    for (mesh, row) in parts(FIRE_GLB, FIRE_RON, "fire_pit") {
-        let look = fire_material(assets, &row);
+    // The same baked pit every placed campfire is (`pbd_app::fire_pit`).
+    let baked = pbd_app::fire_pit::committed().unwrap_or_else(|e| panic!("{e}"));
+    for (mesh, row) in baked {
+        let look = pbd_app::fire_pit::material(assets, &row);
         let mut piece = commands.spawn((
-            Mesh3d(meshes.add(mesh)),
+            Mesh3d(meshes.add(mesh.to_mesh())),
             MeshMaterial3d(materials.add(look)),
             fire,
             ChildOf(root),
@@ -164,33 +162,6 @@ pub fn spawn(
             Transform::from_translation(at.as_vec3()).looking_to(Vec3::X, Vec3::Y),
             ChildOf(root),
         ));
-    }
-}
-
-/// A fire pit part's look: the stones and logs lit as the ground is; the
-/// coals and the flame unlit, as a forge's are (`towns::is_fire`), the
-/// flame cut by its texture's alpha.
-fn fire_material(assets: &AssetServer, row: &PartRow) -> StandardMaterial {
-    let image = Some(pbd_app::towns::texture(assets, &row.texture));
-    match row.part.as_str() {
-        "flame" => StandardMaterial {
-            base_color_texture: image,
-            unlit: true,
-            cull_mode: None,
-            double_sided: true,
-            alpha_mode: AlphaMode::Mask(0.5),
-            ..default()
-        },
-        "coals" => StandardMaterial {
-            base_color_texture: image,
-            unlit: true,
-            ..default()
-        },
-        _ => StandardMaterial {
-            base_color_texture: image,
-            perceptual_roughness: 0.93,
-            ..default()
-        },
     }
 }
 
@@ -227,10 +198,7 @@ pub fn place(
     let lit = burning(t) && !morning;
     let base = spot.map_or(Vec3::ZERO, |s| s.fire.as_vec3());
     for (mut transform, mut shown) in &mut flames {
-        let k = flicker(t);
-        transform.translation = base;
-        transform.rotation = Quat::from_rotation_y((0.15 * (t * 2.1).sin()) as f32);
-        transform.scale = Vec3::new(1.0 + (k - 1.0) * 0.4, k, 1.0 + (k - 1.0) * 0.4);
+        *transform = pbd_app::fire_pit::flame_pose(t).with_translation(base);
         let want = if lit {
             Visibility::Inherited
         } else {
@@ -472,11 +440,9 @@ mod tests {
     /// and nothing of it under the ground deeper than the stones' sunk feet.
     #[test]
     fn the_fire_pit_is_baked_whole() {
-        let meshes = pbd_app::models::read_glb(FIRE_GLB).unwrap();
-        let rows: Vec<PartRow> = ron::from_str(FIRE_RON).unwrap();
-        assert_eq!(rows.len(), 4);
-        for row in &rows {
-            let m = meshes.iter().find(|m| m.name == row.model).unwrap();
+        let baked = pbd_app::fire_pit::committed().unwrap();
+        assert_eq!(baked.len(), 4);
+        for (m, row) in &baked {
             let mesh = m.to_mesh();
             let Some(bevy::mesh::VertexAttributeValues::Float32x3(p)) =
                 mesh.attribute(Mesh::ATTRIBUTE_POSITION)

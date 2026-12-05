@@ -56,4 +56,5 @@ against what it would cost.
 
 - [ ] 10.1 `pbd_app::fire_pit`: the baked `fire_pit.glb` and its table loaded once, the part looks (stones and logs lit as the terrain, coals and flame unlit); the cutscene's camp loads through it. Verify: a test that every part loads with its texture and smooth normals.
 - [ ] 10.2 The column pass skips a campfire's body; every campfire spot within the clutter's reach drawn as the pit, faded in and out, the flame flickered by its transform; a prewarm pit. Verify: a shader test that `LAMP_CAMPFIRE` draws no body; a test that a campfire in a saved edit's column is found as a pit; prewarm with no `LATE_PIPELINE`.
+- [ ] 10.4 The eye ray meets a light (`digging::met_by_eye`), so a campfire is broken as a torch is and gives itself back; no cracks round a light. Verify: tests that the march stops at a torch and a campfire over the ground, and that a broken campfire floats the campfire item.
 - [ ] 10.3 Stills by day and at night, the panel open, beside the cutscene's camp; the light on the ground at night as before. In `docs/screenshots/campfire-pit/`.

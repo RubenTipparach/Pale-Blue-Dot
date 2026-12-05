@@ -246,6 +246,18 @@ pub(super) fn sample_at(fine: &PlanetFine, contact: &PlanetContact, point: Vec3)
     })
 }
 
+/// What the eye ray meets at a sample: a light (a torch, a campfire, a
+/// lantern) is walked through but stops the eye, so it is what is aimed at
+/// and what the held button breaks (`cooking` design S9; owner, 2026-12-05:
+/// "I also can't break firepit like I can with torch"). Nothing else changes:
+/// the walker still passes through it (`Column::solid`).
+pub(super) fn met_by_eye(mut sample: Sample, material: Option<Material>) -> Sample {
+    if material.is_some_and(Material::is_lamp) {
+        sample.solid = true;
+    }
+    sample
+}
+
 /// Why a point along the eye ray could not be sampled although it is inside
 /// the ground: the finest level is not resident there at all. The march reads
 /// air where the sampler answers nothing, so without this a click into a hill
@@ -946,7 +958,8 @@ pub fn dig_and_place(
         aim::REACH_M
     };
     let target = aim::march_to(eye, look, reach, |point| {
-        let sample = sample_at(&fine, &contact, point);
+        let sample = sample_at(&fine, &contact, point)
+            .map(|s| met_by_eye(s, material_of(&fine, &edits, (s.cell, s.layer))));
         if sample.is_none() && unsampled.is_none() {
             unsampled = why_unsampled(&contact, point);
         }
@@ -3078,6 +3091,81 @@ mod bait_tests {
             });
             app.update();
             assert_eq!(dug(&app), n, "bait {n}");
+        }
+    }
+}
+
+/// `cooking` design S9 (owner, 2026-12-05: "I also can't break firepit like
+/// I can with torch"): the eye ray stops at a light standing on the ground,
+/// so the campfire, as the torch, is aimed at and broken, and gives itself
+/// back by the same rule a server settles.
+#[cfg(test)]
+mod light_aim_tests {
+    use super::*;
+
+    /// A column of ground to layer 199 with `light` on it at 200, looked at
+    /// from above: what the march stops at.
+    fn aim_down_at(light: Material) -> Option<aim::Target> {
+        let material = |layer: usize| match layer {
+            0..=199 => Material::Dirt,
+            200 => light,
+            _ => Material::Air,
+        };
+        aim::march_to(Vec3::new(0.0, 0.0, 203.5), Vec3::NEG_Z, 5.0, |p| {
+            let layer = p.z.floor() as usize;
+            let m = material(layer);
+            let walked = !(m == Material::Air || m.is_lamp());
+            Some(met_by_eye(
+                Sample {
+                    cell: 7,
+                    layer,
+                    solid: walked,
+                },
+                Some(m),
+            ))
+        })
+    }
+
+    #[test]
+    fn the_eye_meets_a_campfire_as_it_meets_a_torch() {
+        for light in [Material::Torch, Material::Campfire] {
+            let target = aim_down_at(light).expect("met");
+            assert_eq!(target.dig.layer, 200, "{light:?} is aimed at");
+            // the same class, so the same break time, as the torch
+            assert_eq!(
+                pbd_core::dig::Class::of(light),
+                pbd_core::dig::Class::of(Material::Torch)
+            );
+        }
+        // air over the ground: the ground is what is met
+        assert_eq!(aim_down_at(Material::Air).unwrap().dig.layer, 199);
+    }
+
+    /// Broken, a campfire (lit, as every campfire is) leaves its cell as
+    /// air and floats the campfire back, as a torch does.
+    #[test]
+    fn a_broken_campfire_gives_itself_back() {
+        let slots = pbd_core::inventory::Slots::default();
+        for light in [Material::Torch, Material::Campfire] {
+            let ask = pbd_core::accept::Ask {
+                cell: 7,
+                layer: 200,
+                material: Material::Air,
+                was: light,
+                lamp_in_column: true,
+                hands: Hands::Take,
+            };
+            let taken = pbd_core::accept::edit(ask, &slots, || {
+                pbd_core::accept::yield_of(
+                    pbd_app::planet::terrain_config(),
+                    &pbd_core::edits::Edits::new(),
+                    light,
+                    7,
+                    200,
+                )
+            })
+            .expect("broken");
+            assert_eq!(taken.floats, Some(Item::Block(light)), "{light:?}");
         }
     }
 }
