@@ -71,12 +71,17 @@
     // before the doors open ... before a ship can be built the player must
     // pump water out, or use some kind of mechanical power"): the sluices
     // let in `fill_cells_per_s` cells a second (the 350-cell basin in about
-    // 70 s); the pump takes `hand_pump_cells_per_s` worked by hand (about
-    // 4 min) and `pump_cells_per_s` with a mill's whole share (about 90 s).
+    // 70 s); the pump takes `pump_cells_per_s` with a mill's whole share
+    // (about 90 s). By hand (design 17; the owner, 2026-12-04: "players can
+    // manually pump out the water themselves") each stroke of F, on the
+    // hammer's beat (`stroke_s`, 0.5 s), lifts a layer's cells over
+    // `hand_strokes_per_layer`: 24 strokes a 50-cell layer, about 2 cells a
+    // stroke, so the 7-deep basin empties in 168 strokes, about 85 s.
+    // Recommendation taken (ask only with screenshots).
     yards: [
         (id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5, basin_layers: 7,
             coping_layers: 1, walk_layers: 3, pump_cells_per_s: 4.0,
-            hand_pump_cells_per_s: 1.5, fill_cells_per_s: 5.0, lamp_every_cells: 4,
+            hand_strokes_per_layer: 24, fill_cells_per_s: 5.0, lamp_every_cells: 4,
             gantry_along_m_s: 1.5, gantry_across_m_s: 1.0, aerial_height_m: 30.0,
             aerial_reach_m: 50.0, aerial_pitch_deg: 55.0),
         // The hangar and the airship hangar (design 13), the sizes M6's

@@ -96,10 +96,15 @@ A shipyard's dock SHALL let the sea in through its gate's sluices at
 `fill_cells_per_s` cells a second while flooding, the gate still holding the
 water's own flow, and its gate SHALL open only once the basin is full to the
 sea's level, else "Flood the dock first". Draining SHALL take water only while
-something works the pump: a hand at it at `hand_pump_cells_per_s`, or a
-mechanical source's share of `pump_cells_per_s`, the faster of the two. With
-neither, nothing SHALL drain and the pump house SHALL say "Needs power or a
-hand at the pump". A ship SHALL be laid down only in a dry dock.
+something works the pump: the player's strokes by hand, or a mechanical
+source's share of `pump_cells_per_s`. Each hand stroke, held F at the pump house
+on the hammer's beat, SHALL lift a basin layer's cells over
+`hand_strokes_per_layer` out of the basin's own water cells, the top layer
+first, journaled through the durable path, and the pump house SHALL show the
+water left in layers. A stroke SHALL be refused with the gate open, "Shut the
+gate first", or with the basin dry, "The dock is dry". With nothing working it,
+nothing SHALL drain and the pump house SHALL say "Hold F at the pump". A ship
+SHALL be laid down only in a dry dock.
 
 #### Scenario: The dock fills over time
 
@@ -110,15 +115,25 @@ hand at the pump". A ship SHALL be laid down only in a dry dock.
 #### Scenario: Nobody at the pump
 
 - **WHEN** a flooded dock is told to drain and nothing works its pump
-- **THEN** no water leaves it, and the panel says "Needs power or a hand at
-  the pump"
+- **THEN** no water leaves it, and the panel says "Hold F at the pump"
 
 #### Scenario: Pumped by hand
 
-- **WHEN** the player holds the use key at the open pump house panel
-- **THEN** the pump takes `hand_pump_cells_per_s` cells a second, the top
-  layer first
+- **WHEN** the player holds F at the pump house of a flooded dock with its gate
+  shut
+- **THEN** each stroke lifts a layer's cells over `hand_strokes_per_layer`, the
+  top layer first, and the readout falls a layer each `hand_strokes_per_layer`
+  strokes
 
+#### Scenario: A stroke against an open gate
+
+- **WHEN** the player works the pump with the gate open to the sea
+- **THEN** no water moves and the pump house says "Shut the gate first"
+
+#### Scenario: A dry dock
+
+- **WHEN** the player works the pump of a dry dock
+- **THEN** no water moves and the pump house says "The dock is dry"
 ### Requirement: A player walks a hex ship's decks under way
 
 A walker SHALL stand on a hex ship's walkable cells in the ship's frame, as on

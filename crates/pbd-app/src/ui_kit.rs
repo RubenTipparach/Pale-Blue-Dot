@@ -213,7 +213,7 @@ impl Slices {
 
 /// The stone pieces the game draws, by their name in `slices.json` (the file
 /// is `assets/ui/stone/<name>.png`).
-pub const STONE: [&str; 23] = [
+pub const STONE: [&str; 26] = [
     "frame",
     "lintel",
     "slot-idle",
@@ -237,6 +237,9 @@ pub const STONE: [&str; 23] = [
     "arrow",
     "map-frame",
     "emblem",
+    "slot-hex-idle",
+    "slot-hex-hover",
+    "slot-hex-filled",
 ];
 
 /// The oak pieces the timber menus draw (`assets/ui/oak/<name>.png`; named
@@ -365,6 +368,14 @@ impl UiKit {
     pub fn nine(&self, set: Set, piece: &str) -> ImageNode {
         let key = set.key(piece);
         ImageNode::new(self.image(&key)).with_mode(self.slicer(&key))
+    }
+
+    /// The key of the kit piece `image` draws, if it is one.
+    pub fn key_of(&self, image: &Handle<Image>) -> Option<String> {
+        self.images
+            .iter()
+            .find(|(_, h)| *h == image)
+            .map(|(k, _)| k.clone())
     }
 
     /// The slicer of a piece at the kit's current scale.
@@ -654,7 +665,7 @@ pub fn follow_window(
     mut ui_scale: ResMut<UiScale>,
     mut kit: ResMut<UiKit>,
     mut images: ResMut<Assets<Image>>,
-    mut pieces: Query<(&KitPiece, &mut ImageNode)>,
+    mut pieces: Query<(Option<&KitPiece>, &mut ImageNode)>,
 ) {
     let Ok(window) = windows.single() else {
         return;
@@ -666,9 +677,18 @@ pub fn follow_window(
     }
     if scale != kit.scale {
         kit.bake(&mut images, scale);
+        // Every 9-slice drawing a kit piece, marked or not: a panel spawned
+        // with `nine` alone kept the old scale's margins on the new bake,
+        // its corners and edges smeared across the wrong texels.
         for (piece, mut node) in &mut pieces {
-            if matches!(node.image_mode, NodeImageMode::Sliced(_)) {
-                node.image_mode = kit.slicer(&piece.0);
+            if !matches!(node.image_mode, NodeImageMode::Sliced(_)) {
+                continue;
+            }
+            let key = piece
+                .map(|p| p.0.clone())
+                .or_else(|| kit.key_of(&node.image));
+            if let Some(key) = key {
+                node.image_mode = kit.slicer(&key);
             }
         }
         info!("UI_KIT rebaked scale={scale}");
@@ -1374,6 +1394,54 @@ mod tests {
         }
         let font = font_image(decode(&dir.join("fonts/kit-font.png")));
         assert_eq!(font.sampler, ImageSampler::nearest(), "the pixel font");
+    }
+
+    /// A window grown a step re-bakes the kit, and every 9-slice of it takes
+    /// the new scale's margins: a panel spawned with `nine` alone (no
+    /// `KitPiece`, as the pump house's frame was) as well as a marked one,
+    /// so no corner is drawn off the old scale's texels.
+    #[test]
+    fn a_rescale_reslices_every_panel_marked_or_not() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        app.init_resource::<UiScale>()
+            .add_systems(Update, follow_window);
+        let (bare, marked) = {
+            let kit = app.world().resource::<UiKit>();
+            assert_eq!(kit.scale, 2);
+            (
+                kit.nine(Set::Stone, "frame"),
+                (
+                    kit.nine(Set::Stone, "button-idle"),
+                    KitPiece(Set::Stone.key("button-idle")),
+                ),
+            )
+        };
+        let bare = app.world_mut().spawn(bare).id();
+        let marked = app.world_mut().spawn(marked).id();
+        let mut window = Window::default();
+        window.resolution.set_physical_resolution(2560, 1440);
+        app.world_mut().spawn((window, PrimaryWindow));
+        app.update();
+        assert_eq!(app.world().resource::<UiKit>().scale, 3);
+        for (e, key) in [
+            (bare, Set::Stone.key("frame")),
+            (marked, Set::Stone.key("button-idle")),
+        ] {
+            let node = app.world().get::<ImageNode>(e).unwrap();
+            let NodeImageMode::Sliced(s) = &node.image_mode else {
+                panic!("{key} sliced");
+            };
+            let want = app
+                .world()
+                .resource::<UiKit>()
+                .slices
+                .piece(&key)
+                .slice
+                .unwrap();
+            assert_eq!(s.border.min_inset.y, want[0] as f32 * 3.0, "{key}");
+            assert_eq!(s.max_corner_scale, 1.0 / 3.0, "{key}");
+        }
     }
 
     /// The map frame is drawn with no centre: the slicer always fills one,

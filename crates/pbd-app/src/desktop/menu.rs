@@ -1097,7 +1097,30 @@ pub(super) fn timber_lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text
 }
 
 fn lintel_in(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, set: Set) {
-    close_x(parent, kit, set);
+    lintel_with(parent, kit, text, set, false, ());
+}
+
+/// [`lintel`] whose title can be changed (`title` marks its text) and
+/// whose X sits inside the frame's top-right corner, clear of its edge: the
+/// pump house's (owner, 2026-12-04: "fix this horrendous ui").
+pub(super) fn lintel_inside(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    text: Localized,
+    title: impl Bundle,
+) {
+    lintel_with(parent, kit, text, Set::Stone, true, title);
+}
+
+fn lintel_with(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    text: Localized,
+    set: Set,
+    inside: bool,
+    title: impl Bundle,
+) {
+    close_x(parent, kit, set, inside);
     parent
         .spawn(Node {
             justify_content: JustifyContent::Center,
@@ -1118,7 +1141,7 @@ fn lintel_in(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, se
                 },
             ))
             .with_children(|board| {
-                board.spawn(KitText::new(text, ui_kit::OAK_LABEL));
+                board.spawn((KitText::new(text, ui_kit::OAK_LABEL), title));
             });
         });
 }
@@ -1126,13 +1149,15 @@ fn lintel_in(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, se
 /// The little X in a stone panel's top-right corner (`stone-and-wood-ui`,
 /// "an X on every stone panel"): Esc's step back, pressed. Placed on the
 /// lintel's parent, so every panel with a lintel has one.
-fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set) {
+fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set, inside: bool) {
+    // On the corner, or inside it by the frame's rim.
+    let at = if inside { px(4) } else { px(-10) };
     parent
         .spawn((plaque(kit, set, 18.0), MenuAction::Back, CloseX))
         .insert(Node {
             position_type: PositionType::Absolute,
-            top: px(-10),
-            right: px(-10),
+            top: at,
+            right: at,
             min_width: px(18),
             height: px(22),
             padding: UiRect::new(px(6), px(6), px(8), px(0)),

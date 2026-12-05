@@ -2856,11 +2856,14 @@ dock:
     gate_open: The gate is open
     flooded: Already flooded
     shut_first: Shut the gate first
-    dry: Already dry
+    dry: The dock is dry
     flood_first: Flood the dock first
     shut: The gate is shut
-  needs_work: Needs power or a hand at the pump
+  needs_work: Hold F at the pump
   pump: Pump
+  water:
+    one: "Water {count} layer"
+    other: "Water {count} layers"
 ship:
   builder:
     title: Ship builder

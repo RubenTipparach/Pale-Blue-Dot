@@ -181,9 +181,11 @@ pub struct YardPreset {
     /// mechanical source's whole share (design 11, design 16).
     #[serde(default)]
     pub pump_cells_per_s: f32,
-    /// Water cells the pump takes a second worked by hand (design 16).
+    /// Strokes of the hand pump that lift one basin layer of water out
+    /// over the gate (design 17): each stroke moves a layer's cells over
+    /// this many.
     #[serde(default)]
-    pub hand_pump_cells_per_s: f32,
+    pub hand_strokes_per_layer: u32,
     /// Water cells the gate's sluices let in a second while flooding
     /// (design 16).
     #[serde(default)]
@@ -241,7 +243,6 @@ impl YardPreset {
         }
         let positive = [
             ("pump_cells_per_s", self.pump_cells_per_s),
-            ("hand_pump_cells_per_s", self.hand_pump_cells_per_s),
             ("fill_cells_per_s", self.fill_cells_per_s),
             ("gantry_along_m_s", self.gantry_along_m_s),
             ("gantry_across_m_s", self.gantry_across_m_s),
@@ -252,6 +253,9 @@ impl YardPreset {
             if !(v.is_finite() && v > 0.0) {
                 return Err(format!("yard {id}: {name} above zero"));
             }
+        }
+        if self.hand_strokes_per_layer == 0 {
+            return Err(format!("yard {id}: hand_strokes_per_layer above zero"));
         }
         if self.lamp_every_cells == 0 {
             return Err(format!("yard {id}: lamp_every_cells above zero"));
@@ -265,7 +269,7 @@ impl YardPreset {
     /// The pump's rates (design 16).
     pub fn pump_rates(&self) -> super::dock::PumpRates {
         super::dock::PumpRates {
-            hand: self.hand_pump_cells_per_s,
+            hand_strokes_per_layer: self.hand_strokes_per_layer,
             powered: self.pump_cells_per_s,
         }
     }

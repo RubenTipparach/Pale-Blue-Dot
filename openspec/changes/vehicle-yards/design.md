@@ -1028,7 +1028,8 @@ of it in a few seconds) and the pump drain the basin for free at
    cells only while something works it (`dock::PumpDrive`):
    - **a hand at the pump**: the pump house panel open and the use key (F)
      or its Pump plaque held, at `hand_pump_cells_per_s` (**1.5**, about
-     4 min for the basin);
+     4 min for the basin). Superseded by design 17: the hand works by
+     strokes on the hammer's beat, `hand_strokes_per_layer`;
    - **mechanical power**: a source's share, 0 to 1, at `pump_cells_per_s`
      times the share (**4.0** at the whole share, about 90 s);
    - with both, the faster (`dock::pump_rate`); with neither, nothing
@@ -1915,3 +1916,125 @@ Test: `shipyard::tests::a_walker_walks_on_the_dock_walls_and_the_gate`
 and back off without being held, standing at the drawn top; the face
 held from the basin floor and a metre under the top; the gate's top
 stood on and its face held).
+
+## 17. The player pumps the dock out by hand (owner, 2026-12-04)
+
+The owner, 2026-12-04: "need to fix pump house so players can manually pump
+out the water themselves". Then, on the pump house panel's screenshot (a
+FLOODED dock, "Needs power or a hand at the pump" under its buttons): "also
+fix this horrendous ui to proper nineslice scaling".
+
+**What the pump did before (measured on the owner's save `yard-cp`).** The
+hand pump of design 16 was built: Drain set the works, and while the panel
+was open with F or the Pump plaque held, `run_pumps` took
+`hand_pump_cells_per_s` (1.5) cells a second. The save's journal holds the
+owner's eight presses of Drain (`rec @p shipyard-dock 1 1 (works:Drain)`)
+and one Open, and **not one water edit by the yard's author**: the pump
+never took a cell. The hand was only a held button with no beat, no sound,
+no motion and no level shown, and only after Drain had been pressed first; a
+click of Pump held for one frame moved a fortieth of a cell, and the basin
+reads FLOODED until its first cell goes. At 1.5 a second the 350-cell basin
+also wanted four minutes of a held key. Nothing in the panel said hold F,
+and nothing changed while it was held. The owner could not tell it was
+pumping, and it was not, in any way they could see. (The game was running
+for the owner's playtest, so the cause is read from the code and the
+journal, not reproduced in a bot run.)
+
+**Now, recommendation taken (ask only with screenshots):**
+
+1. **F held at the pump house works the pump by hand.** F on a built pump
+   house opens its panel, as before; held on, or held again with the panel
+   open, or the Pump plaque held, it pumps. Drain need not be pressed
+   first: the first stroke shuts the sluices and sets the works draining,
+   the dock's record written as the player's through the durable path.
+2. **Strokes on the hammer's beat.** The first stroke lands
+   `first_stroke_s` after the press, then one every `stroke_s`
+   (`building_planner.ron`, 0.23 s and 0.5 s: the mallet's and every
+   hammer's). Each stroke lifts a set volume out over the gate to the sea:
+   a basin layer's cells over `hand_strokes_per_layer`
+   (`blueprints.ron`, **24**: 50 cells a layer, about 2 a stroke). The
+   part of a cell left over carries to the next stroke, so a layer's 24
+   strokes lift exactly its 50 cells (`dock::stroke_cells`,
+   `dock::stroked`). The 7-deep basin is 168 strokes, about 85 s of F.
+3. **The real water.** The cells lifted are the basin's own water cells,
+   the top layer first (`dock::pump`, unchanged), written as air in the
+   tier the flow sim runs on (`apply_pumped`) and journaled under the
+   yard's author (`accept_water_by`), as the powered pump's are. The level
+   drops layer by layer through those cells; nothing cosmetic.
+4. **The readout.** The panel shows the basin's water in layers, "Water 5
+   layers" (`dock.water`, one/other), counted from the cells
+   (`dock::wet_layers`), four times a second while it is open.
+5. **Refused only for real reasons** (`dock::hand_stroke`): the gate open
+   to the sea, which would only refill it, "Shut the gate first"
+   (`dock.refused.shut_first`, the panel's own word for the gate); the
+   basin already dry, "The dock is dry" (`dock.refused.dry`, which Drain
+   also says now). The pump's own readiness (the house, the gate and the
+   walls built) still comes first.
+6. **Survival.** Each stroke costs `pump_stroke_pts` stamina
+   (`survival.ron`, **0.5**), a `Burst::PumpStroke` through the server's
+   `survival_act`, as a jump or a throw is. Explorer worlds spend nothing.
+7. **The hand rate is gone.** `hand_pump_cells_per_s` is replaced by
+   `hand_strokes_per_layer`; `pump_rate` is the powered share alone, and
+   the panel's words when draining with nothing at the pump say "Hold F at
+   the pump" (`dock.needs_work`). No save changes: the dock's record and
+   its `Works` are unchanged, and the preset fields are data.
+8. **Flooding is unchanged**: Flood's sluices and the gate as design 16.
+9. **Powered pumping comes later.** A water mill or windmill on the
+   shafts and gearboxes of `early-power` sets the pump house's share
+   (`DockDrives::set_share`, design 16 point 5); nothing feeds it yet.
+
+**The pumping motion is owed, not reused.** The held motions in the game
+are a tool's swing (the hammer's strike, the dig strokes), the bare fist's
+punch, the rod's cast and the oars' row. None is a hand working a pump
+handle: the hammer would show a hammer swung at nothing, the fist a punch.
+A pump handle's stroke (both hands down on the handle on the beat, up on
+the off-beat) is a new motion, and motion is mocked up beside today's
+before the game changes (the `animation` skill). Until then the strokes are
+read from the readout and the falling water.
+
+### The panel's 9-slice (the owner's "horrendous ui")
+
+**Found.** The kit's 9-slice is set up as designed: pieces baked for the
+whole-number UI scale, corners capped at their native size
+(`max_corner_scale` one over the scale), sides stretched along their length
+only. But when the window's height crosses a scale step after the panels
+are built (a window opened at 900 and maximised to 1440, or moved to
+another screen), `ui_kit::follow_window` bakes the kit again at the new
+scale and re-slices **only the nodes marked `KitPiece`**. Most panels'
+frames are spawned with `kit.nine(...)` alone: their image is the new bake
+but their slicer keeps the old scale's margins, so the corners are cut
+across the wrong texels, the bevels come out uneven and the rim smears.
+Unmarked 9-slices (all shared by the same bug): the pump house and gantry
+panel, the boat panel, build mode's hint, the construction site panel, the
+craft panels, the forge, the kitchen, the growth tree, the hangar screen,
+the join page, the missions panel and mission tree, the pack's panels, the
+path picker, the planner, the ship builder, the survival panels and the
+death screen, the town plan, and the loading screen.
+
+**Fixed in the shared place.** `follow_window` re-slices every sliced kit
+node, marked or not, finding an unmarked node's piece by its image
+(`UiKit::key_of`). One change, every panel above.
+
+**The pump house panel itself:**
+- the line under the lintel that said "Pump house" again is cut; the
+  lintel carries the title (the gantry's when the panel is on it);
+- its X sits inside the frame's top-right corner (`menu::lintel_inside`)
+  instead of overhanging it. Other panels keep the corner X of
+  `stone-and-wood-ui` until the owner says otherwise;
+- the four actions sit in two even columns and Pump across both, so no
+  plaque is left alone on a wrapped row;
+- the frame stays sized to its content.
+
+Proof in the cloud sense (unit and app tests): core tests that a stroke
+lifts a layer's cells over its strokes with the carry exact, that the hand
+stroke is refused only for an open gate or a dry basin, that strokes drop
+the level a layer at a time in the gate's test row and that the shipped
+basin is 60 to 120 s at the hammer's beat; the app test that a hand stroke
+is refused with the gate open, allowed shut, and that twelve strokes lift
+25 cells of the top layer, 24 empty it and the readout falls a layer, under
+the yard's author and back after a reload; the desktop tests that strokes
+land on the beat and that F or the Pump plaque held is a hand at the pump;
+the UI kit test that a rescale re-slices a marked and an unmarked panel.
+How it plays and the panel's before-and-after stills are the desktop
+session's (the game was open for the owner's playtest while this was
+written).
