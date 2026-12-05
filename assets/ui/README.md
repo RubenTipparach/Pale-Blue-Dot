@@ -31,6 +31,15 @@ the UI's kit only. The item icons in a slot, the kit's pixel font
 native pixel (the whole-number UI scale), so it is drawn about one texel a
 pixel.
 
+`stone/close-<state>.png`, `oak/close-<state>.png` (idle, hover, pressed,
+disabled) and `stone/key.png`, `oak/key.png` are the 16 x 16 square close
+and key cap (`ui-cleanup` design 1.1, 4.5), cut from these plaques by
+`tools/art/ui_kit_finish.py` with `icon-close` inlaid from
+`docs/mockups/ui/rendered/hires/`. The same script writes their
+`slices.json` rows, marks the pieces whose side strips carry detail
+`"sides": "tile"`, and records each frame's content `"inset"`; run it after
+every render of the kit.
+
 To change a piece, change `tools/art/ui_panels_blend.py`, re-render into
 `docs/mockups/ui/rendered/`, and copy it here again with this table's
 commit updated.

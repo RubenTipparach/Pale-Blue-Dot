@@ -577,12 +577,15 @@ pub fn follow_screen(screen: Res<Screen>, mut view: ResMut<StoreView>) {
 /// The container's panel, under the pack: its name, its squares in rows of
 /// ten, and its coins.
 pub fn spawn_panel(layer: &mut ChildSpawnerCommands, kit: &UiKit, atlas: &Handle<Image>) {
-    let (rock, (w, _)) = kit.rock("pack");
+    // Grown with its rows: the stone frame, never a rock stretched
+    // (`ui-cleanup` design 1.2 D).
+    let (w, _) = kit.slices.rock_panels["pack"];
     layer
         .spawn((
-            rock,
+            kit.nine(pbd_app::ui_kit::Set::Stone, "frame"),
+            pbd_app::ui_kit::KitPiece("frame".into()),
             Node {
-                width: px(w),
+                width: px(w as f32),
                 padding: UiRect::all(px(super::pack::RIM)),
                 flex_direction: FlexDirection::Column,
                 display: Display::None,

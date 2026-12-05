@@ -57,3 +57,25 @@ fn the_rules_classify_text() {
     assert!(is_dev_module("//! F3 graph.\n//! locale: dev\n\nuse x;"));
     assert!(!is_dev_module("//! F3 graph.\n\n// locale: dev\n"));
 }
+
+/// A line names a key by its act, never by a typed letter (`ui-cleanup`
+/// design 4.5): the lint finds "(F)" and "Press F", and leaves words alone.
+#[test]
+fn a_typed_key_is_refused() {
+    for typed in [
+        "At the workbench (F), make a pickaxe.",
+        "Press F at a bed to lie down.",
+        "Press I or Tab to open your pack.",
+    ] {
+        assert!(names_a_typed_key(typed), "{typed}");
+    }
+    for fine in [
+        "At the workbench ({key:interact}), make a pickaxe.",
+        "Press {key:interact} at a bed.",
+        "Press Start",
+        "Close kin, F {f}: hardiness -{hardiness}%",
+        "(a) the first",
+    ] {
+        assert!(!names_a_typed_key(fine), "{fine}");
+    }
+}

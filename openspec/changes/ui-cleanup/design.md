@@ -532,8 +532,8 @@ pieces): idle, hover, pressed, disabled, focus, from the kit. No bare
 
 ## 6. Order of work
 
-0. The desktop session's before-screenshots of every screen (tasks 0), and
-   the boot test (3.1).
+0. The boot test (3.1). The before-screenshots are dropped (owner,
+   2026-12-04: "No comparison needed"); the desktop shoots after only.
 1. **The X** (owner's note 1): the close piece, the panel builder's corner,
    one per screen.
 2. **The seams** (owner's note 2): the bake's trim and the art's transparent
@@ -559,10 +559,14 @@ the cloud, and its after-screenshots owed by the desktop.
 
 ## 7. For the owner's eye (desktop screenshots, then the survey)
 
+The owner approved the build, 2026-12-04: "I want you to send it. Then show
+me only new stuff. No comparison needed". So the before set (tasks 0.2) is
+dropped, and each item below goes to the survey with its after screenshots
+only, never a before or a side-by-side.
+
 - The X: its size, its corner, stone and oak (task 1.5).
-- The seams: the pack, the workbench, a lintel and an oak plaque, before and
-  after the trim; and per detailed piece, tiled sides or a re-rendered plain
-  strip (task 2.6).
+- The seams: the pack, the workbench, a lintel and an oak plaque after the
+  trim; and per detailed piece, its tiled sides (task 2.6).
 - The goals panel's inset and wrap width (task 3.6).
 - The two body sizes (task 6.4).
 - The new plain lines of 3.8 where they show (task 8.4).
@@ -575,3 +579,175 @@ tiling detailed sides; the content inset plus 2; a 200 px tracker width; the
 type and spacing tokens; one key glyph and key placeholders; sentence case;
 the plain lines of 3.8; keyboard focus later. Each goes to the survey with its
 screenshots once the desktop has shot it.
+
+## 9. As built (2026-12-04, a cloud session)
+
+Built on the owner's word ("I want you to send it"), in the order of section
+6, as far as the tasks record. Choices made while building, each a
+recommendation taken (ask only with screenshots):
+
+- **The close and key pieces without Blender.** `tools/art/ui_kit_finish.py`
+  cuts a 16 x 16 square from each plaque render by a block map: the
+  plaque's top and left bevel (two native px), an 11 x 11 patch of its plain
+  face (clear of the studs and the inner groove), its lower bevel and shadow
+  (two), the background ring transparent. The close carries `icon-close`
+  inlaid; the key is the bare square, 9-sliced 3/2/2/3 to grow with a name.
+  The script also writes the `"sides": "tile"` flags and the content insets,
+  and is run after any render of the kit (`ui_panels_blend.py` rewrites
+  `slices.json` from the drawn kit's rows).
+- **Where the X stands.** Inside the frame at the inset (13, 13 from the
+  top-right corner). The lintel stays pegged on the frame's top edge as
+  before; its row now reserves the X's height, so the first line under it
+  starts at inset + 16 + 2 = 31 native px, clear of the X. Panels are about
+  11 px taller for it.
+- **Tiled sides** are the pieces whose side strip measured 10 or more native
+  px off plain: the frame, the lintel, the map frame, the bar, the hovered
+  stone and oak plaques and the disabled oak plaque.
+- **No slice below its piece** is held by one kit system
+  (`hold_slice_minimums`) for every node, not a rule each screen keeps.
+- **Lists that outgrow a 450 px window** (the forge, the campfire, the
+  breeding body) scroll with the wheel through the existing
+  `menu::WheelScrolls`; the talk screen's scroll bar on them waits for the
+  panel builder.
+- **Keys in a line** are `{key:<act>}`, filled with the bound key's name
+  from the binding table; drawing it as the stone glyph inline is still
+  open (the body font's `Text` cannot hold an image).
+
+## 10. The cross-marks at the frame's corners (owner, 2026-12-04)
+
+The owner, on a picture of the stone frame: "you still have the ugly lines
+breaking up the stone frame", "and its all messy looking", then "you can just
+improve the ui and render as html", "then fix it in engine". Then, on a close
+crop of the frame's bottom-right corner with two marks circled, "these lines
+need to go", and the correction that sets the scope: "not the frame design, I
+like the frame design", and "DO NOT CHANGE ANYTHING ELSE ON THE FRAME".
+
+So the frame's design, colours, bevels, grooves, iron corner brackets, size,
+slice, inset and tile flag all stay as they are. Only the circled marks go.
+
+### 10.1 What the marks are (measured off the PNGs)
+
+Two things in the art script draw a short dark line across the moulding a
+little way in from a corner, where the corner slice meets its side:
+
+- **The quoin joints** (`ui_panels_blend.py`, `r_frame`): a 0.8 native px
+  cut, 0.5 deep, painted the stone's darkest step, at native 12.5 and 35.5
+  on both axes, across the moulding (`d < 7.6`), in each corner. In the
+  8x render they are render columns 95 to 104 and 279 to 288 (rows, on the
+  side bands): mean luminance 22 to 37 against 53 to 56 either side, on the
+  top band; 9 to 19 against 72 to 92 on the right band, where the cut's
+  wall falls in shadow. These are the circled marks: on the right side
+  "a short dark horizontal line crossing the vertical moulding grooves", on
+  the bottom "a short dark vertical line crossing the horizontal ones".
+- **The step where a corner meets its side** (`Field.tex`): a stretching
+  band's surface texture varies only across the band, the corner's ramps
+  from the band's to its own, but the ramp starts from a flat 0.5 instead of
+  the band's value. So the rough relief steps on the slice line, and Cycles
+  draws the step as a one-to-three texel line: on the stone frame's right
+  band render row 272 is luminance 51 against 75 above it, next to the
+  joint, so the two read as one mark at the corner; on every stone plaque
+  (idle, hover, pressed, disabled, focus) rows 112 to 114 at the
+  bottom-right corner are 7 to 30 against 82 to 89, with a matching column
+  at 320 across the lower groove; on the stone tooltip the same at its
+  bottom-right. Light comes from the upper left, so the step shows dark on
+  the bottom and right and pale on the top and left.
+
+Everything else at a join is the design and stays: the parallel moulding
+grooves, the mitre, the brackets and studs, the lintel's end notches (a
+board's ends, between its lines, not across them).
+
+### 10.2 The fix
+
+At the source and in the committed art:
+1. `ui_panels_blend.py`: `r_frame` loses the quoin joints, and `Field.tex`
+   ramps a corner's base from the band it borders (weighted by the distance
+   to each band), so a re-render draws no step. Blender is not on the cloud
+   container, so this waits for the next render of the kit.
+2. `ui_kit_finish.py` heals the committed pieces now, from the raw render in
+   `docs/mockups/ui/rendered/hires/` (so running it again changes nothing):
+   each mark is a strip along its side, and every texel in it is the linear
+   blend, along the side, of the texels just outside the strip, so the
+   grooves and the bevel run straight through. On the frame the strip runs
+   from outside the joint to the slice line, across the moulding only
+   (render 0 to 76 from the outer edge). On the other pieces, a slice line
+   whose first corner line is more than 12 levels off the band beside it is
+   healed over four texels on the corner's side.
+3. Nothing else changes: the same sizes, slices, insets and tile flags, no
+   code. The healed pieces are diffed against the committed ones and every
+   changed texel must lie in a mark's strip (`docs/screenshots/ui-cleanup/`,
+   the diff images and counts), and each piece is laid out at 60 x 40,
+   200 x 110 and 600 x 300 native and its joints looked at 4x before it
+   ships.
+4. The UI mockup (M29, `docs/mockups/ui.html`) gets a tab with the game's
+   screens laid out from the healed pieces at UI scale 2: the pack with its
+   craft panel, the goals tracker, the workbench, the pause menu and a key
+   prompt.
+
+### 10.3 As built (2026-12-04, a cloud session)
+
+- **Healed** by `ui_kit_finish.py` (texels changed of the 8x piece; every
+  one inside a mark's strip, alpha untouched): the stone frame 10193, all
+  in its eight joint strips (0 outside); the stone plaques idle 964, hover
+  1202, pressed 972, disabled 244, focus 958; the tooltip 353; the lintel
+  568 (its bottom corners, where the band meets the corner, not its end
+  notches); the compass 279; the shut oak tab 435. The closes and key caps
+  are cut from parts of the plaques the heal does not touch, and are
+  unchanged. The oak frame, the oak plaques, the map frame and the bar had
+  no mark by the measure (their joins differ from their bands because the
+  design does there: grain, the channel's ends, the rock blocks), and are
+  unchanged.
+- **Checked** with `tools/art/ui_slice_check.py`, which bakes each piece
+  for UI scale 2 as `ui_kit::bake` does and lays it out at 60 x 40,
+  200 x 110 and 600 x 300 native as the slicer does: the corners of every
+  sliced piece at 4x, and the changed texels of each healed piece, are in
+  `docs/screenshots/ui-cleanup/joints/` (`diff.txt` holds the counts). The
+  frame's grooves and bevel now run unbroken into each corner at every
+  size; the brackets, studs, grooves and mitres are as they were.
+- **The source** (`ui_panels_blend.py`): the quoin joints are gone from
+  `r_frame` and `Field.tex` ramps a corner from its bands. Not re-rendered
+  (no Blender here): the committed pieces are the old render healed.
+- **Found while laying out the pack**: since the title board began
+  reserving the close's height (1.1), its row takes 16 px in a column
+  where the craft panel's foot still counted 5, so the craft row covered
+  the last recipe by 5 px and the panel was 11 px short. The foot and
+  `craft::column_height` now count `menu::TITLE_ROW` (the close's height,
+  pinned by `the_title_row_takes_the_close_height`).
+- **The mockup**: M29's Screens tab (version 2), drawn from these pieces;
+  `docs/screenshots/ui-cleanup/screens-*-1440.png` and `-430.png`.
+
+## 11. Stone title boards on the stone panels (owner, 2026-12-04)
+
+The owner, on the PACK and CRAFT boards over the pack's panels: "these need
+to be stone themed". The title board (`lintel`, 40 x 16, slice 5/9) is one
+piece, carved oak, and `menu::title_board` hangs it on every panel, the
+stone ones in play (pack, craft, growth tree, stations) and the timber
+menus out of play (pause, settings, worlds, join) alike.
+
+The plan, keeping the board's shape, size, slices and carving:
+
+- the wood board becomes the oak set's piece, `oak/lintel` (same art, same
+  slices.json row); the timber menus keep it;
+- `stone/lintel` is the same board recoloured into the kit's STONE ramp by
+  luminance (each texel's place between the WOOD ramp's darkest and lightest
+  mapped onto the STONE ramp), by `tools/art/ui_kit_finish.py`, so the two
+  never drift: the wood board is the source and the stone one is made from
+  it on every run;
+- `title_board` takes the panel's set: a stone panel gets the stone board,
+  a timber menu the oak board. The title stays cut in `OAK_LABEL`'s near
+  black on both: the stone board's face is light (the STONE ramp's upper
+  steps), where white would read at about 2.4:1 and the dark cut at over 7.
+
+Nothing else on the frames changes.
+
+## 12. The close on the frame's corner (owner, 2026-12-05)
+
+The owner, on the game's pack and craft capture with the X inside the
+craft frame's top-right corner: "Why not just put the x on the corner?".
+The close moves onto the frame's corner: its 16 px square stands 3 native
+px past the frame's top and right edges, over the corner of the moulding
+(`ui_kit::CLOSE_OUT`), on every panel that has one. Design 1.1's place on
+the inset is replaced; the piece, its states and what it does are not.
+
+The owner, on the capture with the X 3 px out: "it sticks out a bit much,
+can you nudge it in a bit more". `CLOSE_OUT` is 1 native px (2 screen px at
+UI scale 2).

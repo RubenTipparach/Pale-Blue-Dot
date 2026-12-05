@@ -125,7 +125,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: px(6),
-                        padding: UiRect::all(px(16)),
+                        padding: kit.panel_padding(Set::Stone),
                         max_width: px(3.0 * CARD_W + 2.0 * 6.0 + 32.0),
                         ..default()
                     },

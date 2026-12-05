@@ -236,7 +236,8 @@ pub fn island(ground: &Ground, top: Top, seed: u32) -> Island {
     }
     // each edge's other cell, by its two corners
     let key = |p: Vec3| ((p.x * 50.0).round() as i32, (p.z * 50.0).round() as i32);
-    let mut edges: HashMap<((i32, i32), (i32, i32)), Vec<usize>> = HashMap::new();
+    type Edge = ((i32, i32), (i32, i32));
+    let mut edges: HashMap<Edge, Vec<usize>> = HashMap::new();
     let corners: Vec<Vec<Vec3>> = patch
         .cells
         .iter()

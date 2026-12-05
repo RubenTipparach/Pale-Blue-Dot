@@ -103,7 +103,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(6),
                         max_width: px(560),
@@ -155,8 +155,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                                 .with_children(|r| {
                                     for col in 0..COLUMNS {
                                         r.spawn((
-                                            Button,
-                                            kit.nine(Set::Stone, "slot-idle"),
+                                            ui_kit::slot_button(kit),
                                             Node {
                                                 width: px(CELL_PX),
                                                 height: px(CELL_PX),
@@ -194,8 +193,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         .with_children(|p| {
                             for block in Block::ALL {
                                 p.spawn((
-                                    Button,
-                                    kit.nine(Set::Stone, "slot-idle"),
+                                    ui_kit::slot_button(kit),
                                     Node {
                                         width: px(CELL_PX + 8.0),
                                         height: px(CELL_PX + 8.0),
@@ -451,7 +449,7 @@ pub fn paint(
         Query<(&mut KitText, &PickCount)>,
     )>,
     mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility)>,
-    mut wells: Query<(&BuilderButton, &mut BackgroundColor)>,
+    mut wells: Query<(&BuilderButton, &mut ui_kit::SlotState)>,
 ) {
     if *screen != Screen::ShipBuilder {
         if *screen == Screen::Playing {
@@ -536,16 +534,11 @@ pub fn paint(
             None => *shown = Visibility::Hidden,
         }
     }
-    for (button, mut colour) in &mut wells {
+    for (button, mut state) in &mut wells {
         if let BuilderButton::Pick(b) = button {
             let lit = picked == Some(*b);
-            let want = if lit {
-                Color::srgba(1.0, 0.85, 0.4, 0.35)
-            } else {
-                Color::NONE
-            };
-            if colour.0 != want {
-                colour.0 = want;
+            if state.selected != lit {
+                state.selected = lit;
             }
         }
     }

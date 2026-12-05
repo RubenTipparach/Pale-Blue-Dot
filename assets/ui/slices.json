@@ -8,9 +8,10 @@
    "w": 48,
    "h": 48,
    "slice": 14,
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
-   "note": "dressed-stone moulding round the face: drawers and sub-panels"
+   "note": "dressed-stone moulding round the face: drawers and sub-panels",
+   "inset": 13
   },
   "lintel": {
    "w": 40,
@@ -21,9 +22,9 @@
     5,
     9
    ],
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
-   "note": "timber accent: the carved oak title board over a menu"
+   "note": "the title board in stone, made from oak/lintel (ui_kit_finish.py, design 11)"
   },
   "slot-idle": {
    "w": 24,
@@ -77,7 +78,7 @@
    "w": 48,
    "h": 22,
    "slice": 8,
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
    "note": "raised stone plaque"
   },
@@ -158,13 +159,14 @@
    "h": 18,
    "slice": 6,
    "sides": "stretch",
-   "centre": "stretch"
+   "centre": "stretch",
+   "inset": 6
   },
   "bar": {
    "w": 40,
    "h": 10,
    "slice": 4,
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
    "note": "channel x 4..35, y 2..7; fill drawn in x 5..34, y 3..6"
   },
@@ -210,8 +212,9 @@
    "w": 64,
    "h": 64,
    "slice": 22,
-   "sides": "stretch",
-   "centre": "stretch"
+   "sides": "tile",
+   "centre": "stretch",
+   "inset": 22
   },
   "portrait": {
    "w": 32,
@@ -255,7 +258,8 @@
    "slice": 14,
    "sides": "stretch",
    "centre": "stretch",
-   "note": "oak moulding round a dressed-stone face"
+   "note": "oak moulding round a dressed-stone face",
+   "inset": 13
   },
   "oak/button-idle": {
    "w": 48,
@@ -269,7 +273,7 @@
    "w": 48,
    "h": 22,
    "slice": 8,
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
    "note": "carved oak plaque"
   },
@@ -285,7 +289,7 @@
    "w": 48,
    "h": 22,
    "slice": 8,
-   "sides": "stretch",
+   "sides": "tile",
    "centre": "stretch",
    "note": "carved oak plaque"
   },
@@ -327,7 +331,8 @@
    "h": 18,
    "slice": 6,
    "sides": "stretch",
-   "centre": "stretch"
+   "centre": "stretch",
+   "inset": 6
   },
   "oak/portrait": {
    "w": 32,
@@ -355,6 +360,85 @@
   "oak/icon-pack": {
    "w": 11,
    "h": 11
+  },
+  "close-idle": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "key": {
+   "w": 16,
+   "h": 16,
+   "slice": [
+    3,
+    2,
+    2,
+    3
+   ],
+   "sides": "stretch",
+   "centre": "stretch",
+   "note": "key cap: the square plaque, grown along x with a key's name (ui_kit_finish.py)"
+  },
+  "close-hover": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "close-pressed": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "close-disabled": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/close-idle": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/key": {
+   "w": 16,
+   "h": 16,
+   "slice": [
+    3,
+    2,
+    2,
+    3
+   ],
+   "sides": "stretch",
+   "centre": "stretch",
+   "note": "key cap: the square plaque, grown along x with a key's name (ui_kit_finish.py)"
+  },
+  "oak/close-hover": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/close-pressed": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/close-disabled": {
+   "w": 16,
+   "h": 16,
+   "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/lintel": {
+   "w": 40,
+   "h": 16,
+   "slice": [
+    5,
+    9,
+    5,
+    9
+   ],
+   "sides": "tile",
+   "centre": "stretch",
+   "note": "carved oak title board over a timber menu"
   }
  },
  "contrast": {

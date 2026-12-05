@@ -481,7 +481,16 @@ class Field:
             return n2
         n1x = fbm2(np.zeros_like(self.X), self.Y, seed + 7, cells, 3)
         n1y = fbm2(self.X, np.zeros_like(self.Y), seed + 9, cells, 3)
-        base = np.where(self.band_x, n1x, np.where(self.band_y, n1y, 0.5))
+        # A corner starts from the texture of the band it borders (weighted by how near each band
+        # is), so the relief does not step on the slice line: that step rendered as a dark line
+        # where every corner met its side (ui-cleanup design 10).
+        t, r, b, l = self.slices
+        cx = np.maximum(np.maximum(l - self.X, self.X - (self.w - r)), 0)
+        cy = np.maximum(np.maximum(t - self.Y, self.Y - (self.h - b)), 0)
+        corner = (cx > 0) & (cy > 0)
+        wx = np.where(corner, cy / np.maximum(cx + cy, 1e-6), 0.0)
+        base_c = wx * n1x + (1 - wx) * n1y
+        base = np.where(self.band_x, n1x, np.where(self.band_y, n1y, np.where(corner, base_c, 0.5)))
         return base * (1 - self.cw) + n2 * self.cw
 
     def prof(self, d, bevel):
@@ -565,11 +574,8 @@ def r_frame():
     mitre = (np.abs(fx - fy) < 0.45) & (d < 7.6)
     F.H = np.where(mitre, F.H - 0.6, F.H)
     F.paint(mitre, "stone", S.STONE[1])
-    for j in (12.5, 35.5):  # quoin joints, inside the corner slices on both axes
-        for m in ((np.abs(F.X - j) < 0.4) & (d < 7.6) & ((F.Y < 8) | (F.Y > 40)),
-                  (np.abs(F.Y - j) < 0.4) & (d < 7.6) & ((F.X < 8) | (F.X > 40))):
-            F.H = np.where(m, F.H - 0.5, F.H)
-            F.paint(m, "stone", S.STONE[1])
+    # No quoin joints: the cuts across the moulding at 12.5 and 35.5 read as cross-marks at every
+    # corner (owner, 2026-12-04: "these lines need to go"; ui-cleanup design 10).
     seam = (d > 7) & (d <= 8)
     F.H = np.where(seam, 0.6, F.H)
     lip = F.inset(13, 13, 34, 34)

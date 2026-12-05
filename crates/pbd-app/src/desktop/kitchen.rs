@@ -51,6 +51,11 @@ pub struct CookLine;
 #[derive(Component)]
 pub struct CookFill;
 
+/// A dish row's pitch, native px: its plaque and the gap under it.
+const DISH_ROW: f32 = 26.0;
+/// The dish rows shown before the list scrolls.
+const DISH_ROWS_SHOWN: f32 = 9.0;
+
 /// The panel: the stone-and-wood kit's stone frame, the lintel, the campfire's
 /// recipes in two columns, the job being worked and its bar, and a line
 /// saying how a dish is eaten.
@@ -69,15 +74,27 @@ pub fn spawn(
         .with_children(|layer| {
             // The stone moulding: no baked rock is this panel's size.
             layer
-                .spawn(menu::framed(kit, Set::Stone, 372.0))
+                // Two dish columns of 167 and their gap inside the frame's
+                // padding (`ui-cleanup` design 1.3).
+                .spawn(menu::framed(kit, Set::Stone, 374.0))
                 .with_children(|panel| {
                     menu::lintel(panel, kit, tr("kitchen.title"));
+                    // Past `DISH_ROWS_SHOWN` rows the dishes scroll with the
+                    // wheel, so the panel fits a 450 px window (`ui-cleanup`
+                    // design 4.7).
                     panel
-                        .spawn(Node {
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: px(10),
-                            ..default()
-                        })
+                        .spawn((
+                            Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: px(10),
+                                flex_shrink: 0.0,
+                                max_height: px(DISH_ROWS_SHOWN * DISH_ROW),
+                                overflow: Overflow::scroll_y(),
+                                ..default()
+                            },
+                            ScrollPosition::default(),
+                            menu::WheelScrolls,
+                        ))
                         .with_children(|grid| {
                             for recipe in recipes.0.at(CAMPFIRE) {
                                 grid.spawn(Node {
