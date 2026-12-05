@@ -189,6 +189,58 @@ fn edge(
     })
 }
 
+/// A forested texel's colour from afar (`intro-cutscene` design 58, the
+/// far canopy): its trees' crown colour over the share of the ground they
+/// cover seen from above, as the terrain draws it where its trees are not
+/// drawn (`planet_surface.wgsl`'s `canopy_ground`), in linear light.
+fn canopy(
+    cfg: &TerrainConfig,
+    direction: Vec3,
+    t: &pbd_core::map::Texel,
+    canopies: &[Option<pbd_core::tree_kit::Canopy>; 8],
+    c: [f32; 3],
+) -> [f32; 3] {
+    use pbd_core::terrain::Material;
+    if pbd_app::planet::canopy_off() {
+        return c;
+    }
+    let b = t.biome as usize;
+    let Some(canopy) = canopies[b] else {
+        return c;
+    };
+    let ground = cfg.trees.ground[b];
+    let stands = match t.top {
+        Material::Grass | Material::DryGrass | Material::JungleGrass => true,
+        Material::Sand => ground & 1 << 1 != 0,
+        Material::Snow => ground & 1 << 6 != 0,
+        _ => false,
+    };
+    if !stands || t.altitude_m < 0.0 {
+        return c;
+    }
+    let surface = t.altitude_m + cfg.sea_level_m;
+    let d = direction.normalize();
+    // The record's density: the band's level, or the table's (as thinned
+    // by a tree line).
+    let mut density = cfg.trees.density[b] as f32;
+    if let Some(band) = pbd_core::forest_edge::band(cfg, d, surface, t.biome) {
+        density =
+            pbd_core::flora::EDGE_LEVELS[pbd_core::flora::edge_level(band.density) as usize] as f32;
+    } else if let (thin, _) = pbd_core::mountain::tree_line(cfg, surface, t.biome)
+        && thin > 0
+    {
+        density = density * (15 - thin) as f32 / 15.0;
+    }
+    let w = cfg.cell_width_m();
+    let cell_m2 = 0.5 * 3f32.sqrt() * w * w;
+    let cover = pbd_core::tree_kit::canopy_cover(density, &canopy, cell_m2, 0.0);
+    let shade = pbd_core::meadows::shade_for(cfg.meadows, d * cfg.radius_m, surface, t.biome);
+    let crown: [f32; 3] = std::array::from_fn(|k| {
+        canopy.colour[k] * (1.0 + (shade[k] - 1.0) * pbd_core::meadows::CROWN)
+    });
+    pbd_core::tree_kit::canopy_over(c.map(to_linear), crown, cover).map(to_srgb)
+}
+
 /// A world's far map, `w` by `h`, RGBA sRGB, row by row from the north.
 pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
     let cfg = TerrainConfig::for_generator(generator)
@@ -203,10 +255,18 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
         .map_or(4, |n| n.get())
         .clamp(1, 8) as u32;
     let rows_each = h.div_ceil(threads);
+    // The far canopy (design 58): each biome's trees' crowns, from the kit.
+    let kit = pbd_app::planet::tree_kit();
+    let cell_m2 = 0.5 * 3f32.sqrt() * cfg.cell_width_m() * cfg.cell_width_m();
+    let canopies: [Option<pbd_core::tree_kit::Canopy>; 8] = std::array::from_fn(|b| {
+        let density = cfg.trees.density[b] as f32;
+        pbd_core::tree_kit::canopy(kit, cfg.flora.roster(), b, density, cell_m2)
+    });
     let mut out = vec![0u8; (w * h * 4) as usize];
     std::thread::scope(|scope| {
         for (k, part) in out.chunks_mut((rows_each * w * 4) as usize).enumerate() {
             let (cfg, src, palette) = (&cfg, &src, &palette);
+            let canopies = &canopies;
             scope.spawn(move || {
                 let first = k as u32 * rows_each;
                 for (i, px) in part.chunks_exact_mut(4).enumerate() {
@@ -221,7 +281,8 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
                         })
                     } else {
                         let c = meadow(cfg, direction, &t, palette.ground_colour(&t));
-                        edge(cfg, direction, &t, palette, c)
+                        let c = edge(cfg, direction, &t, palette, c);
+                        canopy(cfg, direction, &t, canopies, c)
                     };
                     px[..3].copy_from_slice(&c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     px[3] = 255;

@@ -72,6 +72,12 @@ struct Params {
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
     moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
+    // `intro-cutscene` design 58, the far canopy: per biome the crowns'
+    // colour (linear) and the cells a tree covers from above; the cells it
+    // covers from the side, four biomes a lane; and the trees' reach's
+    // timed fade (x how far 0..1, y one coming in, z one to draw the canopy).
+    canopy: array<vec4<f32>,8>,
+    canopy_more: array<vec4<f32>,3>,
 }
 // The weather maps (`planet_weather.rs`): cover, cloud top, rain and optical
 // depth per place, the wind aloft, the overlay; one sampler.
@@ -1347,7 +1353,8 @@ fn tree_level(eye: vec3<f32>, base: vec3<f32>) -> u32 {
 // `tree_dropped` reads): 1 whole, 1 - t going out, 2 + t coming in, 0 not at
 // all. Whole wherever the two points the fade runs between agree, which is
 // everywhere one fade after the camera stops.
-fn tree_show(base: vec3<f32>, r: u32) -> f32 {
+fn tree_show(base: vec3<f32>, r: u32) -> f32 { return reach_gate(tree_show_at(base, r)); }
+fn tree_show_at(base: vec3<f32>, r: u32) -> f32 {
     let was = tree_level(params.tree_fade[0].xyz, base);
     let now = tree_level(params.tree_fade[1].xyz, base);
     let t = clamp(params.tree_fade[0].w, 0.0, 1.0);
@@ -1359,7 +1366,8 @@ fn tree_show(base: vec3<f32>, r: u32) -> f32 {
 // The same for what the mid and the far ring both draw, the X's two cards
 // and the crown cap (`crossed-tree-cards` design 4): whole while the tree is
 // in either ring, so going from mid to far fades only the diagonal cards.
-fn ring_show(base: vec3<f32>) -> f32 {
+fn ring_show(base: vec3<f32>) -> f32 { return reach_gate(ring_show_at(base)); }
+fn ring_show_at(base: vec3<f32>) -> f32 {
     let was = tree_level(params.tree_fade[0].xyz, base);
     let now = tree_level(params.tree_fade[1].xyz, base);
     let t = clamp(params.tree_fade[0].w, 0.0, 1.0);
@@ -1373,7 +1381,8 @@ fn ring_show(base: vec3<f32>) -> f32 {
 // A far forest billboard (`intro-cutscene` design 41): whole wherever the
 // trees reach, seen from either end of the trees' fade, and fading by time
 // across the reach's edge as the rings do.
-fn far_show(base: vec3<f32>) -> f32 {
+fn far_show(base: vec3<f32>) -> f32 { return reach_gate(far_show_at(base)); }
+fn far_show_at(base: vec3<f32>) -> f32 {
     let a = tree_level(params.tree_fade[0].xyz, base) != 3u;
     let b = tree_level(params.tree_fade[1].xyz, base) != 3u;
     let t = clamp(params.tree_fade[0].w, 0.0, 1.0);
@@ -1384,6 +1393,26 @@ fn far_show(base: vec3<f32>) -> f32 {
 }
 
 
+
+// `intro-cutscene` design 58: the trees' reach comes on and goes off by
+// time (`planet::TreeReach`): a tree drawn whole is coming in, or going
+// out, as far as the reach has come, on the same dither as the rings'.
+fn reach_gate(show: f32) -> f32 {
+    let r = clamp(params.canopy_more[2].x, 0.0, 1.0);
+    if r >= 1.0 || show <= 0.0 { return show; }
+    if params.canopy_more[2].y > 0.5 {
+        if show >= 2.0 { return 2.0 + min(show - 2.0, r); }
+        if show >= 1.0 { return 2.0 + r; }
+        return min(show, r);
+    }
+    if show >= 2.0 { return min(show - 2.0, r); }
+    return min(show, r);
+}
+// How much of a tree an encoded show value draws, 0..1.
+fn show_amount(v: f32) -> f32 {
+    if v >= 2.0 { return v - 2.0; }
+    return clamp(v, 0.0, 1.0);
+}
 
 // The way out of a cell through its side `side`, in the cap's plane.
 fn mark_side_dir(cell: Cell, degree: u32, side: u32, axis: vec3<f32>, tangent: vec3<f32>,
@@ -2371,9 +2400,10 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
     out.material = (material & 0xffu) | (cell.metadata.y & 0xff00u) | out_flags
         | (cell.metadata.y & PLACED_SHEET_MASK);
     // `mountain-ground`: a ground face carries its record's relief bits,
-    // and off the mountains its forest edge's band (design 58).
+    // and off the mountains its forest edge's band, and its cleared and
+    // flooded bits for the far canopy (design 58).
     if kind == 0u || kind == 1u || kind == 4u {
-        out.material |= cell.metadata.y & (MOUNTAIN_RELIEF_MASK | EDGE_BAND_MASK);
+        out.material |= cell.metadata.y & (MOUNTAIN_RELIEF_MASK | EDGE_BAND_MASK | CANOPY_GROUND_MASK);
     }
     // `wildfire` design 8 and 13: a burnt cell's top carries its record's
     // ash bit (`wildfire::ASH_BIT`), set while its grass has not come back.
@@ -2451,6 +2481,53 @@ fn edge_ground(albedo: vec3<f32>, material: u32) -> vec3<f32> {
     let theirs = tile_mean(vec2(0., 0.), tileset_slot(other));
     return albedo*mix(vec3(1.0), theirs/max(mine, vec3(0.02)), w);
 }
+
+// `intro-cutscene` design 58, the far canopy
+// (`pbd_core::tree_kit::canopy`, `canopy_cover`): a cap whose cell stands
+// trees by the world's rule, where those trees are not drawn (past their
+// reach, above the cutoff, on a level that stands none, or the part of
+// their timed fade not yet in), takes their crowns' colour over the share
+// of it they would cover seen from here.
+const CANOPY_GROUND_MASK: u32 = 0x3000000u;
+fn canopy_ground(albedo: vec3<f32>, input: VertexOut, code: u32) -> vec3<f32> {
+    if params.canopy_more[2].z < 0.5 { return albedo; }
+    let word = input.material;
+    if ((word >> 24u) & 3u) != 0u { return albedo; }
+    let biome = min((word >> 8u) & 0xffu, 7u);
+    let c = params.canopy[biome];
+    if c.w <= 0.0 { return albedo; }
+    let entry = params.plant_means[biome].w;
+    let density = tree_line_density((entry >> 16u) & 0xffu, word);
+    let grass = code==2u || code==3u || code==7u;
+    let sand = ((entry >> 24u) & 1u) == 1u && code==1u;
+    let pine = ((entry >> 25u) & 1u) == 1u && code==6u;
+    if !(grass || sand || pine) || density == 0u { return albedo; }
+    var present = 0.0;
+    if input.level + 3u >= finest_level() && input.level <= finest_level() && params.settings.w > 0.0 {
+        present = show_amount(far_show(input.position));
+    }
+    if present >= 1.0 { return albedo; }
+    let up = normalized(input.position);
+    let cz = clamp(dot(normalized(params.camera.xyz - input.position), up), 0.05, 1.0);
+    let tan_view = min(sqrt(1.0 - cz*cz)/cz, 20.0);
+    let side = params.canopy_more[biome/4u][biome%4u];
+    let cover = 1.0 - exp(-f32(density)/256.0*(c.w + side*tan_view));
+    var crown = c.xyz*CANOPY_SHADE;
+    if meadow_strength() > 0.0 {
+        crown *= mix(vec3(1.0), meadow_shade(input.position, biome), MEADOW_CROWN);
+    }
+    // The gaps between the crowns lie in their shade as often as the crowns
+    // cover the ground (`CANOPY_GAP_SHADE` of the light gone there).
+    let k = cover*(1.0 - present);
+    let gaps = albedo*(1.0 - CANOPY_GAP_SHADE*k);
+    return mix(gaps, crown, k);
+}
+// The crowns' own shading as the far billboards draw them (their relief's
+// lit and shaded sides, each other's shadows), which the ground's flat
+// light does not have, and the share of the light the shade between them
+// takes (measured, design 58).
+const CANOPY_SHADE: f32 = 0.3;
+const CANOPY_GAP_SHADE: f32 = 0.7;
 
 // Which sheet a biome draws from, as the app packed it.
 fn tileset_slot(biome: u32) -> u32 {
@@ -4634,6 +4711,11 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     if (input.kind == 0u || input.kind == 1u || input.kind == 4u) && own_ground && !ore
         && (code == 1u || code == 2u || code == 3u || code == 7u) {
         albedo = edge_ground(albedo, input.material);
+    }
+    // Design 58: where its trees are not drawn, forested ground wears their
+    // canopy, as much of it as they would cover from here.
+    if (input.kind == 0u || input.kind == 4u) && own_ground && !ore && face_up {
+        albedo = canopy_ground(albedo, input, code);
     }
     // `wildfire` design 8: a burnt cell's top is ash, in its own texels'
     // grain, so the scar is pixel ground and not paint.
