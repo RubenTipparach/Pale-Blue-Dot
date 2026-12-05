@@ -818,6 +818,9 @@ const POUR_VS = `attribute vec3 aPrev; attribute vec3 aFaceN; attribute float aK
   }`;
 
 window.PBDPourCore = {POUR, pourGround, pourTop, pourSim, pourClear, pourPlace, pourStopSource, snapOf, pourMesh, cornerLevel};
+// The Mouth tab (waterfall/mouth.js) builds its own scene from the same pieces: the same cells, ground, water shader,
+// splash, rain and lamps.
+window.PBDFallsCore = {HW, HR, DIRS, cx, cz, cornerXZ, sideN, key, hexDist, groundMesh, waterMaterial, splashPoints, rainLines, lampMesh};
 
 window.PBDPour = function (canvas) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, preserveDrawingBuffer: true});

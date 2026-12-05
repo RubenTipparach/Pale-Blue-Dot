@@ -44,6 +44,7 @@ button{font:inherit;color:inherit}
 .sl input{width:100%;min-width:0;accent-color:var(--amber)}
 .chk{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);font:600 15px var(--display);letter-spacing:.04em;cursor:pointer}
 .chk input{accent-color:var(--amber);margin:0}
+.chk[hidden]{display:none}
 .modal{position:fixed;inset:0;z-index:100;background:rgba(3,6,9,.72);display:grid;place-items:center;padding:12px}
 .modal[hidden]{display:none}
 .modal .mbox{background:var(--panel);border:1px solid var(--line-2);border-radius:8px;width:min(780px,100%);max-height:min(88vh,920px);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
@@ -78,7 +79,7 @@ button{font:inherit;color:inherit}
     <button class="info" data-modal="checkTpl" data-title="Variant A against the game" aria-label="How close variant A is to the game's screenshot">Check A</button>
     <button class="info" data-modal="portTpl" data-title="Porting the approved one" aria-label="Which game constants each variant maps to">Porting</button>
   </header>
-  <nav class="seg tabs" id="tabs" aria-label="Tabs"><button data-tab="look" aria-pressed="true">Look</button><button data-tab="pour" aria-pressed="false">Pour</button></nav>
+  <nav class="seg tabs" id="tabs" aria-label="Tabs"><button data-tab="look" aria-pressed="true">Look</button><button data-tab="pour" aria-pressed="false">Pour</button><button data-tab="mouth" aria-pressed="false">Mouth</button></nav>
   <section class="tab" id="tab-look">
   <div class="bar" role="group" aria-label="Variant">
     <span class="lbl">Variant</span>
@@ -126,6 +127,30 @@ button{font:inherit;color:inherit}
     <label class="chk"><input type="checkbox" id="prain"> Rain</label>
   </div>
   <div class="sl one"><label for="pTick">Tick</label><input id="pTick" type="range" min="0.25" max="2" step="0.25" value="1"><output id="pTickOut">1.00 s</output></div>
+  </section>
+  <section class="tab" id="tab-mouth" hidden>
+  <div class="bar" role="group" aria-label="How the river comes down">
+    <span class="lbl">River</span>
+    <span class="seg" id="mvariants"><button data-mv="today" aria-pressed="true">Today: four pools</button><button data-mv="onefall" aria-pressed="false">One fall</button><button data-mv="rapids" aria-pressed="false">Rapids</button></span>
+    <button class="info" data-modal="mouthTpl" data-title="The Mouth tab" aria-label="What the Mouth tab shows, and what each choice would need">i</button>
+  </div>
+  <div class="stage">
+    <canvas id="mview" aria-label="A river mouth: drag to turn, wheel or pinch to come closer"></canvas>
+    <div class="vtitle" id="mtitle">Today: four pools, the game as it is</div>
+  </div>
+  <div class="bar">
+    <label class="chk"><input type="checkbox" id="mMouth"> Foam and fresh water</label>
+    <label class="chk"><input type="checkbox" id="mEstuary"> Estuary bed</label>
+    <label class="chk" id="mWhiteBox" hidden><input type="checkbox" id="mWhite"> White water</label>
+  </div>
+  <div class="bar">
+    <span class="lbl">View</span>
+    <span class="seg" id="mviews"><button data-view="owner" aria-pressed="true">From the sea</button><button data-view="seam" aria-pressed="false">The seam</button><button data-view="falls" aria-pressed="false">The falls</button><button data-view="above" aria-pressed="false">Above</button></span>
+    <span class="seg" id="mtod"><button data-tod="day" aria-pressed="true">Day</button><button data-tod="night" aria-pressed="false">Night</button></span>
+    <label class="chk"><input type="checkbox" id="mrain"> Rain</label>
+    <label class="chk"><input type="checkbox" id="msplash" checked> Splash</label>
+    <label class="chk"><input type="checkbox" id="mpause"> Pause</label>
+  </div>
   </section>
 </main>
 
@@ -203,6 +228,33 @@ button{font:inherit;color:inherit}
   <p><b>Provenance.</b> The rule is <code>water-flow/liquid.js</code>, a port of Luanti's <code>transformLiquidsLocal</code> (celeron55, Perttu Ahola and contributors), LGPL-2.1-or-later; the licence text is <code>water-flow/COPYING.LESSER</code>. Design: <code>openspec/changes/water-flow/design.md</code>, "Smooth water between ticks".</p>
 </template>
 
+<template id="mouthTpl">
+  <p>The owner, 2026-12-05, playing a new world at <code>--at 13.620 8.303</code>: <q>where river meets ocean can be done better</q>. The game waits on this tab: nothing here goes into the game until the owner approves it (CLAUDE.md, the waterfall rule).</p>
+  <h3>What the game does there today</h3>
+  <p>Measured (<code>openspec/changes/rivers-reach-the-sea</code>, design 9.2). The river runs on a plateau at +18 m and meets a canyon cut down to the sea's level. Its water level follows the canyon's rim as the rim falls away, so it drops 18 m in its last 15 m as four flat pools: +18, +10, +5 and +3 m. The last fall lands on the sea's water, and the water rule spreads it as flowing water over the sea's top layer: a ramp from 0.91 m down to 0.07 m over seven cells, in a slot between the canyon's walls. Then comes the bay. This tab builds that place cell for cell (2.833 m cells, 1 m layers). <b>Today: four pools</b> with every toggle off is the game.</p>
+  <p>One fix is already in the game: where the spill touches open sea, its edge comes down to the sea's level, so no upright see-through edge stands there (design 9.3, a1). Every choice here draws it.</p>
+  <h3>The choices</h3>
+  <div class="tw"><table>
+    <tr><th>Choice</th><th>What you see</th><th>What the game would need</th></tr>
+    <tr><td>Today: four pools</td><td>The game: four flat pools stepping down the canyon, then the spill.</td><td>Nothing.</td></tr>
+    <tr><td>One fall</td><td>The river keeps its level to the canyon's lip and drops once, 18 m, into a plunge pool at the sea's level.</td><td>A new generator version beside 17: where a river enters a sea-level canyon, its levels follow the plateau's banks up to the lip, not the canyon's rim, and its last reach drops to the sea's level in one step. New worlds only.</td></tr>
+    <tr><td>Rapids</td><td>The 18 m comes down as rapids, a layer a cell over 18 cells, in a gorge. The tops slope, as the game already draws flowing water.</td><td>A new generator version: a river's level may fall no more than a layer a cell, and its bed is cut down into a gorge for as long as that takes. New worlds only. <b>White water</b> (a proposed shader term) streaks the fast, sloped tops.</td></tr>
+  </table></div>
+  <h3>The toggles (proposed)</h3>
+  <ul>
+    <li><b>Foam and fresh water</b>: two new terms in the water's fragment, after the game's own. The churn under the last fall's foot is carried in streaks down the spill and out across the seam into the sea, thinning as it goes. The river's water, a little silted, blends into the sea's colour over a fan about 25 m out, and the sea there streams outward. The streaks use the fall froth's own noise (<code>gnoise3</code>, its octaves and threshold). Off, the water is the game's.</li>
+    <li><b>Estuary bed</b> (a3): the canyon's last cells widen to five cells and shallow to a 1 m bed, and the banks step down a layer a cell to the beach, so no cliff or sand block stands at the mouth. A new generator version, new worlds only.</li>
+  </ul>
+  <h3>What is the game's here</h3>
+  <p>The water is the Look tab's line-for-line port of <code>water.wgsl</code> at <code>dc0c5cb</code> (variant A, the approved fall look), with the mesher's corner rule and its fall froth. Only the toggles add to it. The ground, sky, lamps and splash are this page's stand-ins, as on the Look tab, and the sea is one flat sheet at the sea's level. Night is lit by two lamps on the beach and one on the plateau by the lip.</p>
+  <h3>To decide</h3>
+  <ul>
+    <li>How the river comes down: today's pools, one fall or rapids.</li>
+    <li>Whether the foam and fresh water go in.</li>
+    <li>Whether the estuary bed goes in.</li>
+  </ul>
+</template>
+
 <template id="vA"><p><b>A: today, the approved baseline.</b> The game's fall froth at <code>dc0c5cb</code>, ported line for line: blotches of white water streaming down each falling face, denser on the lip's and the foot's layers. Nothing to set.</p></template>
 <template id="vB"><p><b>B: the original froth, stretched down the fall.</b> <q>I said stretched out, like maybe 2x of the original</q>. The same pattern as A, read with the height below the lip divided by <b>Stretch</b> (2.0 by default, 1 is A). <b>Speed</b> scales how fast it streams down (1.0 is the game's; stretched, it covers twice the ground in the same time, as a stretched film would).</p></template>
 <template id="vC"><p><b>C: B, leaning out from the lip.</b> <q>the wall should be skewed</q>. The sheet is pushed out along the flow by <b>Lean</b> metres at its foot, steepest just under the lip, as water thrown off an edge falls. 0 is today's straight drop. The top and the sheet share the lip's vertices, so no gap opens there; the sheet's sides pull away from the pit wall as a real curtain does. The froth is B's pattern, bent with the sheet.</p></template>
@@ -210,7 +262,8 @@ button{font:inherit;color:inherit}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="water-flow/liquid.js?v=1"></script>
-<script src="waterfall/waterfall.js?v=2"></script>
+<script src="waterfall/waterfall.js?v=3"></script>
+<script src="waterfall/mouth.js?v=1"></script>
 <script>
 "use strict";
 // ---- the modal: one for the page, filled from a template; closes with its X, Esc or a tap outside
@@ -309,28 +362,62 @@ function pourInit() {
   document.getElementById("prain").addEventListener("change", e => { P.S.rain = e.target.checked; P.apply(); });
 }
 
-// ---- tabs: one 3D view at a time. Each tab's renderer is made the first time it opens; the hidden one's loop stops.
-// The open tab is the link's anchor: #look or #pour (the old #A to #D open Look on that variant).
+// ---- the Mouth tab
+let M = null;
+const MTITLES = {today: "Today: four pools, the game as it is", onefall: "One fall into the canyon", rapids: "Rapids down a gorge"};
+function mouthTitle() {
+  const add = [];
+  if (M.S.mouth) add.push("foam and fresh water");
+  if (M.S.estuary) add.push("estuary bed");
+  if (M.S.white && M.S.variant === "rapids") add.push("white water");
+  document.getElementById("mtitle").textContent = MTITLES[M.S.variant] + (add.length ? ", with " + add.join(", ") : "");
+}
+function mouthInit() {
+  M = PBDMouth(document.getElementById("mview"));
+  document.getElementById("mvariants").addEventListener("click", e => {
+    const b = e.target.closest("button[data-mv]"); if (!b) return; M.S.variant = b.dataset.mv; M.apply(); mouthTitle();
+    document.getElementById("mWhiteBox").hidden = M.S.variant !== "rapids";
+    for (const x of document.querySelectorAll("#mvariants button")) x.setAttribute("aria-pressed", String(x === b));
+  });
+  for (const [id, k] of [["mMouth", "mouth"], ["mEstuary", "estuary"], ["mWhite", "white"], ["mrain", "rain"], ["msplash", "splash"]])
+    document.getElementById(id).addEventListener("change", e => { M.S[k] = e.target.checked; M.apply(); mouthTitle(); });
+  document.getElementById("mpause").addEventListener("change", e => { M.S.running = !e.target.checked; });
+  document.getElementById("mviews").addEventListener("click", e => {
+    const b = e.target.closest("button[data-view]"); if (!b) return; M.views[b.dataset.view]();
+    for (const x of document.querySelectorAll("#mviews button")) x.setAttribute("aria-pressed", String(x === b));
+  });
+  document.getElementById("mtod").addEventListener("click", e => {
+    const b = e.target.closest("button[data-tod]"); if (!b) return; M.S.night = b.dataset.tod === "night"; M.apply();
+    for (const x of document.querySelectorAll("#mtod button")) x.setAttribute("aria-pressed", String(x === b));
+  });
+  mouthTitle();
+}
+
+// ---- tabs: one 3D view at a time. Each tab's renderer is made the first time it opens; the hidden ones' loops stop.
+// The open tab is the link's anchor: #look, #pour or #mouth (the old #A to #D open Look on that variant).
 function showTab(name, variant) {
-  if (name !== "pour") name = "look";
-  document.getElementById("tab-look").hidden = name !== "look";
-  document.getElementById("tab-pour").hidden = name !== "pour";
+  if (name !== "pour" && name !== "mouth") name = "look";
+  for (const t of ["look", "pour", "mouth"]) document.getElementById("tab-" + t).hidden = name !== t;
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-pressed", String(b.dataset.tab === name));
+  if (F && name !== "look") F.stop();
+  if (P && name !== "pour") P.stop();
+  if (M && name !== "mouth") M.stop();
   if (name === "look") {
-    if (P) P.stop();
     if (!F) { F = PBDFalls(document.getElementById("view")); pick(variant || "A"); }
     else if (variant) pick(variant);
     F.resize(); F.start();
-  } else {
-    if (F) F.stop();
+  } else if (name === "pour") {
     if (!P) pourInit();
     P.resize(); P.start();
+  } else {
+    if (!M) mouthInit();
+    M.resize(); M.start();
   }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 function fromHash() {
   const h = location.hash.slice(1);
-  if (VARS[h]) showTab("look", h); else showTab(h === "pour" ? "pour" : "look");
+  if (VARS[h]) showTab("look", h); else showTab(h);
 }
 document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 window.addEventListener("hashchange", fromHash);
