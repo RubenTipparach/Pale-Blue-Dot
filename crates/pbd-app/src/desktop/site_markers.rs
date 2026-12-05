@@ -109,12 +109,43 @@ fn badge(parent: &mut ChildSpawnerCommands, kit: &UiKit, side: f32, extra: impl 
                     ..default()
                 },
             ));
+            // How many pieces the badge stands for, in the slot's corner
+            // as the hotbar's stack count is.
+            b.spawn((
+                SiteMarkerCount,
+                KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(1),
+                    right: px(1),
+                    ..default()
+                },
+            ));
         })
         .id()
 }
 
-/// The arrow's size, UI px: the kit's 7 x 6 pointer at three times its size.
-const ARROW: (f32, f32) = (21.0, 18.0);
+/// Merge on-screen markers closer than `width` (a badge's) into one, in
+/// the order given (nearest first): each joins the first badge within
+/// `width` on both axes, so the badge keeps the nearest piece's place and
+/// icon. Each badge: its position, the index of its first piece, and how
+/// many pieces it stands for.
+pub fn merge(points: &[Vec2], width: f32) -> Vec<(Vec2, usize, u32)> {
+    let mut out: Vec<(Vec2, usize, u32)> = Vec::new();
+    for (i, p) in points.iter().enumerate() {
+        match out
+            .iter_mut()
+            .find(|(at, _, _)| (*at - *p).abs().max_element() < width)
+        {
+            Some(badge) => badge.2 += 1,
+            None => out.push((*p, i, 1)),
+        }
+    }
+    out
+}
+
+/// The arrow's size, UI px: the kit's 12 x 12 `arrow`, at the kit's scale.
+const ARROW: (f32, f32) = (12.0, 12.0);
 
 /// The pool, spawned once: `cap` badges and the edge badge with its arrow
 /// and count.
@@ -137,11 +168,11 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, data: Res<PlannerData>) {
             }
             let edge = badge(root, &kit, side, SiteMarkerEdge);
             root.commands().entity(edge).with_children(|e| {
-                // The kit's pointer, turned toward the piece; it points down
-                // as drawn.
+                // The kit's arrow, drawn pointing right, turned the way to
+                // go.
                 e.spawn((
                     SiteMarkerEdgePointer,
-                    kit.whole(Set::Stone, "compass-pointer"),
+                    kit.whole(Set::Stone, "arrow"),
                     Node {
                         position_type: PositionType::Absolute,
                         width: px(ARROW.0),
@@ -151,16 +182,6 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, data: Res<PlannerData>) {
                         ..default()
                     },
                     UiTransform::default(),
-                ));
-                e.spawn((
-                    SiteMarkerCount,
-                    KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        bottom: px(1),
-                        right: px(1),
-                        ..default()
-                    },
                 ));
             });
         });
@@ -245,11 +266,12 @@ pub fn choose(
     }
 }
 
-/// Place the pool's nodes each frame: on screen, each marked piece's badge
-/// over its aim point; the nearest off screen at the side edge to turn
-/// toward, with the arrow and how many more are that way. Hidden while any
-/// panel or menu is open: every panel is a `Screen`, so the markers show
-/// only on `Screen::Playing`, on foot.
+/// Place the pool's nodes each frame: on screen, the marked pieces'
+/// badges over their aim points, merged where they would overlap; the
+/// nearest off screen at the side edge to turn toward, with the arrow and
+/// how many are that way. Hidden while any panel or menu is open: every
+/// panel is a `Screen`, so the markers show only on `Screen::Playing`, on
+/// foot.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn place(
     marked: Res<Marked>,
@@ -264,8 +286,8 @@ pub fn place(
     mut pool: Query<(&SiteMarker, &mut Node, &Children), Without<SiteMarkerEdge>>,
     mut edge: Query<(&mut Node, &Children), (With<SiteMarkerEdge>, Without<SiteMarker>)>,
     mut icon_nodes: Query<&mut ImageNode, With<SiteMarkerIcon>>,
+    mut counts: Query<&mut KitText, With<SiteMarkerCount>>,
     mut pointer: Query<&mut UiTransform, With<SiteMarkerEdgePointer>>,
-    mut count: Query<&mut KitText, With<SiteMarkerCount>>,
 ) {
     let playing = *screen == Screen::Playing && walking.is_some_and(|w| w.active);
     let camera = cameras.iter().find(|(_, c)| c.is_active);
@@ -288,48 +310,65 @@ pub fn place(
             }
         }
     };
-    let mut paint = |children: &Children, item: Item| {
+    let mut dress = |children: &Children, item: Item, n: u32| {
         for c in children.iter() {
             if let Ok(mut image) = icon_nodes.get_mut(c) {
                 paint_icon(&mut image, Some(Stack::new(item, 1)), &icons, &images);
             }
+            if let Ok(mut text) = counts.get_mut(c) {
+                let label = if n > 1 {
+                    Localized::verbatim(n.to_string())
+                } else {
+                    Localized::empty()
+                };
+                if text.text != label {
+                    text.text = label;
+                }
+            }
         }
     };
-    // The nearest off screen, and how many are off each side.
-    let mut off: Option<(Vec2, Item)> = None;
-    let mut sides = [0u32; 2];
     let size = camera
         .and_then(|(_, c)| c.logical_viewport_size())
         .unwrap_or(Vec2::ONE);
-    for (slot, mut node, children) in &mut pool {
-        let piece = marked.pieces.get(slot.0).filter(|_| playing);
-        let spot = piece.zip(camera).map(|(&(at, item), (gt, c))| {
+    // Each marked piece on screen (UI px), nearest first; the nearest off
+    // screen, and how many are off each side.
+    let mut seen: Vec<Vec2> = Vec::with_capacity(marked.pieces.len());
+    let mut seen_items: Vec<Item> = Vec::with_capacity(marked.pieces.len());
+    let mut off: Option<(Vec2, Item)> = None;
+    let mut sides = [0u32; 2];
+    if let (true, Some((gt, c))) = (playing, camera) {
+        for &(at, item) in &marked.pieces {
             let render = pbd_app::render_origin::drawn_of(frame.as_deref(), at);
-            let seen = c
+            let on = c
                 .world_to_viewport(gt, render)
                 .ok()
                 .filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= size.x && p.y <= size.y);
-            if seen.is_none() {
-                // In front, the way on the screen's own proportions (NDC
-                // times the half size); behind, left or right.
-                let v = gt.affine().inverse().transform_point3(render);
-                let ndc = (v.z < 0.0).then(|| c.world_to_ndc(gt, render)).flatten();
-                let dir = match ndc {
-                    Some(n) if n.is_finite() => Vec2::new(n.x, -n.y) * size * 0.5,
-                    _ => Vec2::new(if v.x < 0.0 { -1.0 } else { 1.0 }, 0.0),
-                };
-                sides[usize::from(edge_side(dir).0 > 0.0)] += 1;
-                // Nearest first, so the first off screen is the nearest.
-                if off.is_none() {
-                    off = Some((dir, item));
-                }
+            if let Some(p) = on {
+                seen.push(p / scale);
+                seen_items.push(item);
+                continue;
             }
-            (seen, item)
-        });
-        if let Some((Some(_), item)) = spot {
-            paint(children, item);
+            // In front, the way on the screen's own proportions (NDC times
+            // the half size); behind, left or right.
+            let v = gt.affine().inverse().transform_point3(render);
+            let ndc = (v.z < 0.0).then(|| c.world_to_ndc(gt, render)).flatten();
+            let dir = match ndc {
+                Some(n) if n.is_finite() => Vec2::new(n.x, -n.y) * size * 0.5,
+                _ => Vec2::new(if v.x < 0.0 { -1.0 } else { 1.0 }, 0.0),
+            };
+            sides[usize::from(edge_side(dir).0 > 0.0)] += 1;
+            if off.is_none() {
+                off = Some((dir, item));
+            }
         }
-        set(&mut node, spot.and_then(|(s, _)| s).map(|p| p / scale));
+    }
+    let badges = merge(&seen, side);
+    for (slot, mut node, children) in &mut pool {
+        let badge = badges.get(slot.0);
+        if let Some(&(_, first, n)) = badge {
+            dress(children, seen_items[first], n);
+        }
+        set(&mut node, badge.map(|b| b.0));
     }
     let Ok((mut node, children)) = edge.single_mut() else {
         return;
@@ -337,28 +376,17 @@ pub fn place(
     let edge_at = off.map(|(dir, item)| {
         let (way, tilt) = edge_side(dir);
         let at = edge_point(size / scale, dir, data.tun.markers.edge_px as f32, side);
-        paint(children, item);
+        dress(children, item, sides[usize::from(way > 0.0)]);
         if let Ok(mut turn) = pointer.single_mut() {
-            // Drawn pointing down; turned to point out past the badge's
-            // outer side, tilted up or down toward the piece.
+            // Drawn pointing right; turned out past the badge's outer side,
+            // tilted up or down toward the piece.
             let d = Vec2::new(way, tilt * 0.8).normalize();
-            let rotation = Rot2::radians(d.y.atan2(d.x) - std::f32::consts::FRAC_PI_2);
-            let push = Vec2::new(way * (side + ARROW.0) * 0.5 + way * 2.0, tilt * side * 0.3);
+            let rotation = Rot2::radians(d.y.atan2(d.x));
+            let push = Vec2::new(way * ((side + ARROW.0) * 0.5 + 2.0), tilt * side * 0.3);
             let translation = Val2::px(push.x, push.y);
             if turn.rotation != rotation || turn.translation != translation {
                 turn.rotation = rotation;
                 turn.translation = translation;
-            }
-        }
-        if let Ok(mut text) = count.single_mut() {
-            let n = sides[usize::from(way > 0.0)];
-            let label = if n > 1 {
-                Localized::verbatim(n.to_string())
-            } else {
-                Localized::empty()
-            };
-            if text.text != label {
-                text.text = label;
             }
         }
         at
@@ -437,5 +465,28 @@ mod tests {
         assert!(up.x == 32.0 || up.x == 768.0);
         assert!(up.y >= 600.0 * 0.55 - 1e-3);
         assert_eq!(edge_side(Vec2::new(-3.0, 0.0)), (-1.0, 0.0));
+    }
+
+    #[test]
+    fn overlapping_markers_merge_into_the_nearest() {
+        // Nearest first: the second and third sit within a badge of the
+        // first, the fourth is clear of it.
+        let points = [
+            Vec2::new(100.0, 100.0),
+            Vec2::new(110.0, 95.0),
+            Vec2::new(80.0, 120.0),
+            Vec2::new(200.0, 100.0),
+        ];
+        let badges = merge(&points, 24.0);
+        assert_eq!(
+            badges,
+            vec![
+                (Vec2::new(100.0, 100.0), 0, 3),
+                (Vec2::new(200.0, 100.0), 3, 1)
+            ]
+        );
+        // Exactly a badge apart: two badges.
+        assert_eq!(merge(&[Vec2::ZERO, Vec2::new(24.0, 0.0)], 24.0).len(), 2);
+        assert!(merge(&[], 24.0).is_empty());
     }
 }

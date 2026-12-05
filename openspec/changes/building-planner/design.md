@@ -1318,3 +1318,15 @@ Stills, all GPU, in `docs/screenshots/shipyard-markers/`: the owner's pose
 pieces facing them and facing away, at night and at noon
 (`after-night-toward`, `after-night-away`, `after-day-toward`,
 `after-day-away`), and with the pack open (`after-panel-open`: hidden).
+
+**Second revision (2026-12-04).** The arrow is now the kit's own `arrow`
+piece: a 12 x 12 brass arrow with the stone ink's 1 px outline, drawn by
+`tools/art/ui_arrow.py` (written at the kit's 8 render px a native px,
+listed in `slices.json`, loaded with the stone pieces), drawn pointing
+right and turned the way to go, tilted for a piece below or above.
+On-screen badges closer than a badge's width merge into one
+(`site_markers::merge`, nearest first: the merged badge keeps the nearest
+piece's place and icon) with the count in the slot's corner, as the
+hotbar shows a stack. The day stills are at noon of the save's own day
+(the scratch save's `world_seconds`), which gives a blue sky; `--time` on a
+loaded world did not.

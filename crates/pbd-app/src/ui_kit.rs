@@ -213,7 +213,7 @@ impl Slices {
 
 /// The stone pieces the game draws, by their name in `slices.json` (the file
 /// is `assets/ui/stone/<name>.png`).
-pub const STONE: [&str; 22] = [
+pub const STONE: [&str; 23] = [
     "frame",
     "lintel",
     "slot-idle",
@@ -234,6 +234,7 @@ pub const STONE: [&str; 22] = [
     "compass",
     "compass-pointer",
     "compass-town",
+    "arrow",
     "map-frame",
     "emblem",
 ];
