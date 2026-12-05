@@ -517,6 +517,17 @@ impl PlanetContact {
     }
 
     pub fn stand(&self, feet: Vec3) -> Stand {
+        self.stand_by(feet, false)
+    }
+
+    /// [`PlanetContact::stand`] for the player's own body: a chest or a
+    /// workbench is walked through (`Column::player_contact`, owner
+    /// 2026-12-05), where a creature, a drop or a cart still meets it.
+    pub fn stand_player(&self, feet: Vec3) -> Stand {
+        self.stand_by(feet, true)
+    }
+
+    fn stand_by(&self, feet: Vec3, player: bool) -> Stand {
         let direction = feet.try_normalize().unwrap_or(Vec3::Y);
         let surface = self.sample(direction);
         let mut stand = Stand {
@@ -545,7 +556,11 @@ impl PlanetContact {
             }
             return stand;
         };
-        let contact = column.contact(altitude);
+        let contact = if player {
+            column.player_contact(altitude)
+        } else {
+            column.contact(altitude)
+        };
         if let Some(floor) = contact.floor {
             // A run's top is the drawn face over it - the cap at the surface,
             // the cave floor below - because the column and the record read

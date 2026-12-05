@@ -735,6 +735,8 @@ daylight:
     winter: SOUTHERN WINTER
 digging:
   no_room_above: No room above
+  in_the_way: You're in the way
+  no_room: No room here
   by_hand: Too hard to dig by hand
   empty_first: "Empty the {station} first"
   needs_pickaxe: "Needs a {tier} pickaxe"

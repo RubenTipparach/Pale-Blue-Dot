@@ -363,8 +363,26 @@ impl Material {
         self.emission() > 0
     }
 
+    /// Walked through by the player, though solid to everything else
+    /// (owner, 2026-12-05: "chests and workbenches shouldn't have
+    /// collision", "for the player at least"): the player passes through
+    /// it and may set it down where they stand, while a drop, a creature,
+    /// light, water and the ray still meet it as a block
+    /// (`station-models` design 6).
+    pub fn passes_player(self) -> bool {
+        matches!(self, Material::Chest | Material::Workbench)
+    }
+
+    /// Whether this stops the player: the one rule the walker stands by and
+    /// a block set where the player stands is refused by. Air, water, a
+    /// light and what [`Material::passes_player`] names do not.
+    pub fn stops_player(self) -> bool {
+        !(self == Material::Air || self.is_water() || self.is_lamp() || self.passes_player())
+    }
+
     /// Drawn as a model standing in its cell, not by the terrain
-    /// (`station-models` design 1): still solid, walked on, lit, dug and
+    /// (`station-models` design 1): still solid (the player walks through a
+    /// chest or a workbench, [`Material::passes_player`]), lit, dug and
     /// saved as any block; only the terrain's own draw skips it.
     pub fn modelled(self) -> bool {
         matches!(

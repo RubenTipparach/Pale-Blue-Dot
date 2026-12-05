@@ -158,22 +158,34 @@ impl Column {
     /// `walkable_floor_near` insists on a passable cell above a floor for the
     /// same reason.
     pub fn contact(&self, altitude: f32) -> Contact {
+        self.contact_by(altitude, |index| self.solid(index))
+    }
+
+    /// [`Column::contact`] for the player: the floor and ceiling of what
+    /// stops the player ([`Material::stops_player`]), so a chest or a
+    /// workbench is walked through, not stood on (owner, 2026-12-05).
+    /// Everything else keeps [`Column::contact`].
+    pub fn player_contact(&self, altitude: f32) -> Contact {
+        self.contact_by(altitude, |index| self.material(index).stops_player())
+    }
+
+    fn contact_by(&self, altitude: f32, solid: impl Fn(usize) -> bool) -> Contact {
         let here = (altitude - BASE_M as f32).floor();
         let start = here.clamp(0.0, LAYERS as f32 - 1.0) as usize;
         // The first solid layer at or below the sample, then up through the run
         // it belongs to.
         let mut floor = None;
         let mut top = start;
-        if let Some(first) = (0..=start).rev().find(|index| self.solid(*index)) {
+        if let Some(first) = (0..=start).rev().find(|index| solid(*index)) {
             top = (first..LAYERS)
-                .take_while(|index| self.solid(*index))
+                .take_while(|index| solid(*index))
                 .last()
                 .unwrap_or(first);
             floor = Some(layer_altitude(top) + 1.0);
         }
         // The ceiling is the bottom of the first solid layer above that run.
         let ceiling = ((top + 1)..LAYERS)
-            .find(|index| self.solid(*index))
+            .find(|index| solid(*index))
             .map(layer_altitude);
         // And the water standing on the floor, which is the layer just above
         // the run whether or not there is a ceiling over it.
@@ -953,6 +965,39 @@ mod tests {
                 (from + (t0 * angle.cos() + b0 * angle.sin()) * radius).normalize()
             })
             .collect()
+    }
+
+    /// The owner, 2026-12-05: a chest or a workbench is walked through by
+    /// the player (`player_contact`), and is still a block to everything
+    /// that reads `contact` and `solid`: a drop, a creature, light, water.
+    #[test]
+    fn the_player_walks_through_chests_and_workbenches_only() {
+        let d = Vec3::new(0.8776, 0.4794, 0.0).normalize();
+        let mut column = generate_solid(&TERRAIN, d);
+        let top = column.surface().expect("ground");
+        let feet = layer_altitude(top + 1) + 0.3;
+        for station in [Material::Workbench, Material::Chest] {
+            column.set(top + 1, station);
+            assert!(column.solid(top + 1), "{station:?} is still a block");
+            assert_eq!(
+                column.contact(feet).floor,
+                Some(layer_altitude(top + 2)),
+                "{station:?} is stood on by the rest"
+            );
+            assert_eq!(
+                column.player_contact(feet).floor,
+                Some(layer_altitude(top + 1)),
+                "{station:?} is walked through by the player"
+            );
+        }
+        for block in [Material::Stone, Material::Carpenter, Material::Forge] {
+            column.set(top + 1, block);
+            assert_eq!(
+                column.player_contact(feet).floor,
+                column.contact(feet).floor,
+                "{block:?} stops the player"
+            );
+        }
     }
 
     /// The spawn, and the region's worms around it.

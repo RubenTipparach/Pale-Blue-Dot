@@ -93,9 +93,49 @@ pub fn march_to(
     None
 }
 
+/// Where a block goes when the ray passed through a cell that is already
+/// taken by something the player walks through (a chest, a workbench:
+/// `Material::passes_player`): the free cell beside it whose centre is
+/// nearest the point the ray met the ground (`station-models` design 7).
+///
+/// The cell's whole hex is the station's, wider than its model: the ground
+/// round a workbench inside its hex is grass to the eye, and a click there
+/// went on top of the bench or back into the player's own cell (owner,
+/// 2026-12-05: "I can't place workbench"). The cell nearest the point
+/// aimed at is where the player meant.
+///
+/// `cells` are the candidates: a key, its centre's unit direction, and
+/// whether a block may go there (open, on solid ground). Ties go to the
+/// lower key, so the answer never depends on the order they came in.
+pub fn beside(ground: Vec3, cells: impl IntoIterator<Item = (u32, Vec3, bool)>) -> Option<u32> {
+    let toward = ground.normalize_or_zero();
+    cells
+        .into_iter()
+        .filter(|&(_, _, free)| free)
+        .map(|(key, centre, _)| (key, centre.normalize_or_zero().dot(toward)))
+        .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+        .map(|(key, _)| key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The free cell nearest the aimed point, never a taken one, and the
+    /// same answer whatever order the cells come in.
+    #[test]
+    fn beside_takes_the_free_cell_nearest_the_aim() {
+        let at = |x: f32| Vec3::new(x, 0.0, 100.0);
+        let cells = [(7, at(-2.8), true), (8, at(2.8), true), (9, at(0.9), false)];
+        // Aimed 1.2 m right of the taken cell's centre: the right one.
+        assert_eq!(beside(at(1.2), cells), Some(8));
+        assert_eq!(beside(at(-0.5), cells), Some(7));
+        let mut reversed = cells;
+        reversed.reverse();
+        assert_eq!(beside(at(1.2), reversed), Some(8));
+        // Nothing free: nowhere.
+        assert_eq!(beside(at(1.2), [(9, at(0.9), false)]), None);
+    }
 
     /// A flat floor of solid layers under an empty sky, in one cell: the
     /// simplest world a march can be checked against.

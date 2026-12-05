@@ -2045,7 +2045,8 @@ fn footprint_in(terrain: &PlanetContact, meets: Meets, point: DVec3, reach: f32)
     let mut on = None;
     for offset in [DVec3::ZERO, tangent, -tangent, cross, -cross] {
         let feet = (point + offset).normalize() * feet_radius;
-        let mut stand = terrain.stand(feet.as_vec3());
+        // The player's own stand: a chest or a workbench is walked through.
+        let mut stand = terrain.stand_player(feet.as_vec3());
         let mut piece = None;
         let (floor, roof) = meets.stand(feet, reach);
         if let Some((f, n)) = floor
@@ -4301,6 +4302,17 @@ mod tests {
     /// stays the surface of the water in the row through `W`, which must be
     /// nought.
     fn pool_rows_under(rows: &[isize], waters: &[isize], on_circle: bool) -> Pool {
+        pool_rows_capped(rows, waters, on_circle, pbd_core::terrain::Material::Stone)
+    }
+
+    /// [`pool_rows_under`] with the top layer of every row raised over the
+    /// pool's ground made of `cap`: a bank of workbenches or chests.
+    fn pool_rows_capped(
+        rows: &[isize],
+        waters: &[isize],
+        on_circle: bool,
+        cap: pbd_core::terrain::Material,
+    ) -> Pool {
         use pbd_core::{column::layer_altitude, terrain::Material};
         assert_eq!(waters.first().copied().unwrap_or(0), 0, "W's water");
         let fibonacci = (0..4096).map(|index| {
@@ -4372,7 +4384,9 @@ mod tests {
             let water = (g as isize + waters.get(row).copied().unwrap_or(0)) as usize;
             let column = set.columns.column_mut(i).expect("a column");
             for layer in 1..pbd_core::column::LAYERS {
-                let material = if layer <= top {
+                let material = if layer == top && layer > g {
+                    cap
+                } else if layer <= top {
                     Material::Stone
                 } else if layer <= water {
                     Material::Water
@@ -4434,7 +4448,11 @@ mod tests {
 
     /// [`swim_into_bank`] in a [`pool_rows`] pool, holding forward `ticks`.
     fn swim_into_rows(rows: &[isize], start: Start, ticks: u32) -> Swim {
-        let pool = pool_rows(rows, false);
+        swim_in(pool_rows(rows, false), start, ticks)
+    }
+
+    /// [`swim_into_rows`] in a pool already made.
+    fn swim_in(pool: Pool, start: Start, ticks: u32) -> Swim {
         let (wc, into, surface) = (pool.w, pool.into, pool.surface);
         let heading = if start.along_bank {
             pool.along
@@ -4513,6 +4531,44 @@ mod tests {
                 swim.longest_step
             );
         }
+    }
+
+    /// The owner, 2026-12-05: "chests and workbenches shouldn't have
+    /// collision", "for the player at least". A walker on level ground
+    /// heading into a row of workbenches, or of chests, walks on through
+    /// them at the ground's height; the same row in stone is a one-layer
+    /// step it climbs onto, as before.
+    #[test]
+    fn the_walker_passes_through_workbenches_and_chests() {
+        use pbd_core::terrain::Material;
+        let walking = Start {
+            under: 0.0,
+            on_bed: true,
+            offset: 0.0,
+            along_bank: false,
+            auto_step: true,
+        };
+        for cap in [Material::Workbench, Material::Chest] {
+            let walk = swim_in(pool_rows_capped(&[0, 1], &[], false, cap), walking, 128);
+            assert!(
+                walk.grounded && walk.feet_over_surface.abs() < 0.1 && walk.climb_ticks == 0,
+                "{cap:?}: feet {:.2} m over the ground, grounded {}, climbed {} ticks",
+                walk.feet_over_surface,
+                walk.grounded,
+                walk.climb_ticks
+            );
+            assert!(walk.into_bank > 3.0, "{cap:?}: {:.2} m in", walk.into_bank);
+        }
+        let stone = swim_in(
+            pool_rows_capped(&[0, 1], &[], false, Material::Stone),
+            walking,
+            128,
+        );
+        assert!(
+            (stone.feet_over_surface - 1.0).abs() < 0.1,
+            "stone is stood on: feet {:.2} m over the ground",
+            stone.feet_over_surface
+        );
     }
 
     /// Three layers over the water is not climbed: the swimmer stays in.

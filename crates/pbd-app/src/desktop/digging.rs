@@ -1510,6 +1510,30 @@ pub fn dig_and_place(
             info!("PLACE refused: the selected slot holds no block");
             return;
         };
+        // Aimed at a chest or a workbench, or at the ground round one inside
+        // its hex: the block goes on the ground the ray meets past it, or the
+        // free cell beside it nearest that (`station-models` design 7).
+        let place = match place_past_station(&fine, &contact, &edits, eye, look, reach, &target) {
+            None => place,
+            Some(Some(beside)) => {
+                info!(
+                    "PLACE past the {:?} in cell {}: cell {} layer {}",
+                    material_of(&fine, &edits, (target.dig.cell, target.dig.layer)),
+                    target.dig.cell,
+                    beside.cell,
+                    beside.layer
+                );
+                beside
+            }
+            Some(None) => {
+                info!(
+                    "PLACE refused: no free cell beside the station in cell {}",
+                    target.dig.cell
+                );
+                note.say(wall_s, tr("digging.no_room"));
+                return;
+            }
+        };
         // One good, four ways to set it (`early-power` design 15.3): a
         // wooden shaft lies along the axis nearest the view, or stands
         // upright when the player looks steeply up or down.
@@ -1531,7 +1555,11 @@ pub fn dig_and_place(
         // eye are what say where you are.
         // Under the player's own feet, with room over the head to rise
         // into: placed, and the player lifted onto it (`place-underfoot`).
-        let underfoot = underfoot(&contact, eye, place);
+        // A chest or a workbench is walked through (owner, 2026-12-05), so
+        // the player's body refuses it nowhere and lifts onto it never: it
+        // is set where it is aimed, around the player as anywhere else.
+        let stops = material.stops_player();
+        let underfoot = stops && underfoot(&contact, eye, place);
         if underfoot && !head_room(&fine, &edits, place) {
             info!(
                 "PLACE refused: no room over the head to stand on {material:?} at cell {} layer {} (over it: {:?}, {:?})",
@@ -1585,11 +1613,12 @@ pub fn dig_and_place(
             note.say(wall_s, tr("digging.town_land"));
             return;
         }
-        if !underfoot && occupies(&fine, &contact, eye, place) {
+        if stops && !underfoot && occupies(&fine, &contact, eye, place) {
             info!(
                 "PLACE refused: {material:?} into cell {} layer {} is where the player stands",
                 place.cell, place.layer
             );
+            note.say(wall_s, tr("digging.in_the_way"));
             return;
         }
         if apply_edit(
@@ -2158,6 +2187,78 @@ fn take_log(
             fx.0.push(pbd_app::tree_fx::TreeFxEvent::Felled { cell: tree });
         }
     }
+}
+
+/// Where a block goes when the ray met a chest or a workbench
+/// (`station-models` design 7): `None` when it did not, and the place as
+/// aimed stands. Its hex is wider than its model, so the ray is marched
+/// again through what the player walks through, to the ground it meets; the
+/// cell in front of that ground if it is open, else the free cell beside the
+/// station nearest it (`pbd_core::aim::beside`); `Some(None)` when there is
+/// none.
+fn place_past_station(
+    fine: &PlanetFine,
+    contact: &PlanetContact,
+    save: &WorldSave,
+    eye: Vec3,
+    look: Vec3,
+    reach: f32,
+    target: &aim::Target,
+) -> Option<Option<Sample>> {
+    let met = material_of(fine, save, (target.dig.cell, target.dig.layer))?;
+    if !met.passes_player() {
+        return None;
+    }
+    let past = aim::march_to(eye, look, reach, |point| {
+        sample_at(fine, contact, point).map(|mut s| {
+            if s.solid
+                && material_of(fine, save, (s.cell, s.layer)).is_some_and(Material::passes_player)
+            {
+                s.solid = false;
+            }
+            s
+        })
+    });
+    let Some((past, place)) = past.and_then(|p| Some((p, p.place?))) else {
+        return Some(None);
+    };
+    let open = |cell: u32, layer: usize| {
+        material_of(fine, save, (cell, layer)).is_some_and(|m| m == Material::Air || m.is_water())
+    };
+    // The player's own cell is taken last: aimed past a bench from beside
+    // it, the nearest free cell to the grass is often the one the player
+    // stands in, and the block lands on the player rather than where the
+    // crosshair is (the second run of `bench-place-check`).
+    let own = contact.finest_key(eye.normalize_or(Vec3::Y));
+    if open(place.cell, place.layer) && Some(place.cell) != own {
+        return Some(Some(place));
+    }
+    // The ground past the station is under it, or under its hex: the cell
+    // beside it nearest where the ray met that ground, at the same layer,
+    // open and on something solid.
+    let ground = eye + look * past.distance;
+    let records = fine.set.finest_records();
+    let layer = place.layer;
+    let cells: Vec<(u32, Vec3, bool)> = pbd_core::roads::neighbours(past.dig.cell)
+        .into_iter()
+        .filter_map(|key| {
+            let record = records.get(record_of(fine, key)?)?;
+            let centre = Vec3::from_slice(&record.direction_height[..3]);
+            let stands = layer > 0
+                && material_of(fine, save, (key, layer - 1))
+                    .is_some_and(|m| !(m == Material::Air || m.is_water() || m.is_lamp()));
+            Some((key, centre, open(key, layer) && stands))
+        })
+        .collect();
+    let elsewhere = cells
+        .iter()
+        .map(|&(k, c, free)| (k, c, free && Some(k) != own));
+    let cell = aim::beside(ground, elsewhere).or_else(|| aim::beside(ground, cells));
+    Some(cell.map(|cell| Sample {
+        cell,
+        layer,
+        solid: false,
+    }))
 }
 
 /// Whether the player's own body stands in this cell and layer.
