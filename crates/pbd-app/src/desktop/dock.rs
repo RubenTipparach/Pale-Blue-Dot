@@ -147,7 +147,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     };
                     panel.spawn((pump, PumpRow)).with_children(|pump| {
                         pump.spawn((
-                            kit.nine(Set::Stone, "scroll-track"),
+                            kit.nine(Set::Stone, "slider-track"),
                             Node {
                                 width: px(GAUGE_W),
                                 height: px(GAUGE_H),
@@ -160,7 +160,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ))
                         .with_children(|well| {
                             well.spawn((
-                                kit.nine(Set::Stone, "fill-breath"),
+                                kit.nine(Set::Stone, "fill-progress"),
                                 Node {
                                     width: percent(100.0),
                                     height: px(0),
@@ -170,7 +170,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                             ));
                         });
                         pump.spawn((
-                            kit.nine(Set::Stone, "scroll-track"),
+                            kit.nine(Set::Stone, "slider-track"),
                             Node {
                                 width: px(GAUGE_W),
                                 height: px(GAUGE_H),
@@ -180,7 +180,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ))
                         .with_children(|slot| {
                             slot.spawn((
-                                kit.whole(Set::Stone, "slider-knob"),
+                                kit.whole(Set::Oak, "slider-knob"),
                                 Node {
                                     position_type: PositionType::Absolute,
                                     left: px(-2),
@@ -856,9 +856,9 @@ pub fn plugin(app: &mut App) {
                 hand_at_pump,
                 drive_gantry,
                 paint,
+                paint_pump,
                 show,
             )
-                paint_pump,
                 .chain()
                 .run_if(resource_exists::<PlannerData>)
                 .run_if(resource_exists::<Sites>),
