@@ -69,28 +69,44 @@ pub struct DockSaid;
 pub struct DockWater;
 #[derive(Component)]
 pub struct PumpRow;
-/// The gauge's fill, its height the basin's water (design 17).
+/// The basin's picture, its frame the water's layers (design 17).
 #[derive(Component)]
-pub struct GaugeFill;
-/// The lever's handle, down its slot with the stroke (design 17).
+pub struct PumpTank;
+/// The pump's handle over its body, its frame the lever's (design 17).
 #[derive(Component)]
-pub struct LeverKnob;
+pub struct PumpHandle;
 
-/// The gauge's and the lever slot's size, and the handle's, native px.
-const GAUGE_W: f32 = 12.0;
-const GAUGE_H: f32 = 72.0;
-const KNOB_W: f32 = 16.0;
-const KNOB_H: f32 = 12.0;
+/// The pump's pictures (`tools/art/ui_pump.py`), each in the stone kit:
+/// the body, the handle's three frames (up, mid, down) and the basin with
+/// 0 to 7 layers of water.
+pub const PUMP_BODY: &str = "pump-body";
+pub const PUMP_HANDLE: [&str; 3] = ["pump-handle-up", "pump-handle-mid", "pump-handle-down"];
+pub const PUMP_TANK: [&str; 8] = [
+    "pump-tank-0",
+    "pump-tank-1",
+    "pump-tank-2",
+    "pump-tank-3",
+    "pump-tank-4",
+    "pump-tank-5",
+    "pump-tank-6",
+    "pump-tank-7",
+];
+/// The pictures' sizes, native px.
+const PUMP_W: f32 = 32.0;
+const PUMP_H: f32 = 48.0;
+const TANK_W: f32 = 24.0;
 
-/// The gauge's fill height, whole native px, for `full` (0 to 1).
-pub fn gauge_px(full: f32) -> f32 {
-    ((GAUGE_H - 4.0) * full.clamp(0.0, 1.0)).round()
+/// The handle's frame for the lever's `down` (0 up, 1 down).
+pub fn handle_frame(down: f32) -> &'static str {
+    PUMP_HANDLE[((down.clamp(0.0, 1.0) * 3.0) as usize).min(2)]
 }
 
-/// The lever handle's top in its slot, whole native px, for `down`.
-pub fn knob_px(down: f32) -> f32 {
-    ((GAUGE_H - KNOB_H) * down.clamp(0.0, 1.0)).round()
+/// The basin's frame for `full` (0 to 1 of its layers).
+pub fn tank_frame(full: f32) -> &'static str {
+    let last = PUMP_TANK.len() - 1;
+    PUMP_TANK[((full.clamp(0.0, 1.0) * last as f32).round() as usize).min(last)]
 }
+
 #[derive(Component)]
 pub struct GantryRow;
 
@@ -137,9 +153,8 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         flex_wrap: FlexWrap::Wrap,
                         ..default()
                     };
-                    // The pump's row: the basin's gauge and the lever, from
-                    // the kit's track, fill and knob pieces, then the
-                    // buttons (design 17).
+                    // The pump's row: the basin and the pump with its handle
+                    // (the pump's own pictures), then the buttons (design 17).
                     let pump = Node {
                         column_gap: px(8),
                         align_items: AlignItems::FlexStart,
@@ -147,49 +162,36 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     };
                     panel.spawn((pump, PumpRow)).with_children(|pump| {
                         pump.spawn((
-                            kit.nine(Set::Stone, "slider-track"),
+                            kit.whole(Set::Stone, "pump-tank-0"),
                             Node {
-                                width: px(GAUGE_W),
-                                height: px(GAUGE_H),
-                                flex_direction: FlexDirection::Column,
-                                justify_content: JustifyContent::FlexEnd,
-                                padding: UiRect::all(px(2)),
+                                width: px(TANK_W),
+                                height: px(PUMP_H),
                                 flex_shrink: 0.0,
                                 ..default()
                             },
-                        ))
-                        .with_children(|well| {
-                            well.spawn((
-                                kit.nine(Set::Stone, "fill-progress"),
-                                Node {
-                                    width: percent(100.0),
-                                    height: px(0),
-                                    ..default()
-                                },
-                                GaugeFill,
-                            ));
-                        });
+                            PumpTank,
+                        ));
                         pump.spawn((
-                            kit.nine(Set::Stone, "slider-track"),
+                            kit.whole(Set::Stone, "pump-body"),
                             Node {
-                                width: px(GAUGE_W),
-                                height: px(GAUGE_H),
+                                width: px(PUMP_W),
+                                height: px(PUMP_H),
                                 flex_shrink: 0.0,
                                 ..default()
                             },
                         ))
-                        .with_children(|slot| {
-                            slot.spawn((
-                                kit.whole(Set::Oak, "slider-knob"),
+                        .with_children(|body| {
+                            body.spawn((
+                                kit.whole(Set::Stone, "pump-handle-up"),
                                 Node {
                                     position_type: PositionType::Absolute,
-                                    left: px(-2),
+                                    left: px(0),
                                     top: px(0),
-                                    width: px(KNOB_W),
-                                    height: px(KNOB_H),
+                                    width: px(PUMP_W),
+                                    height: px(PUMP_H),
                                     ..default()
                                 },
-                                LeverKnob,
+                                PumpHandle,
                             ));
                         });
                         pump.spawn(grid).with_children(|row| {
@@ -623,28 +625,32 @@ pub fn paint(
     }
 }
 
-/// The gauge filled to the basin's water and the lever's handle where the
-/// stroke has it, in whole native pixels (design 17).
+/// The basin's picture at its water and the pump's handle at the lever's
+/// frame (design 17).
 #[allow(clippy::type_complexity)]
 pub fn paint_pump(
     screen: Res<Screen>,
     panel: Res<DockPanel>,
-    mut fills: Query<&mut Node, (With<GaugeFill>, Without<LeverKnob>)>,
-    mut knobs: Query<&mut Node, (With<LeverKnob>, Without<GaugeFill>)>,
+    kit: Option<Res<UiKit>>,
+    mut tanks: Query<&mut ImageNode, (With<PumpTank>, Without<PumpHandle>)>,
+    mut handles: Query<&mut ImageNode, (With<PumpHandle>, Without<PumpTank>)>,
 ) {
     if *screen != Screen::Dock || panel.gantry {
         return;
     }
-    let fill = px(gauge_px(panel.gauge));
-    for mut node in &mut fills {
-        if node.height != fill {
-            node.height = fill;
+    let Some(kit) = kit else {
+        return;
+    };
+    let tank = kit.image(&Set::Stone.key(tank_frame(panel.gauge)));
+    for mut node in &mut tanks {
+        if node.image != tank {
+            node.image = tank.clone();
         }
     }
-    let top = px(knob_px(panel.lever.down));
-    for mut node in &mut knobs {
-        if node.top != top {
-            node.top = top;
+    let handle = kit.image(&Set::Stone.key(handle_frame(panel.lever.down)));
+    for mut node in &mut handles {
+        if node.image != handle {
+            node.image = handle.clone();
         }
     }
 }
@@ -892,8 +898,8 @@ mod tests {
     }
 
     /// `vehicle-yards` 17: F held at the open pump house pushes the lever
-    /// down and it stays down; let go, it rises. The handle and the gauge
-    /// are drawn at whole native pixels.
+    /// down and it stays down; let go, it rises. The pump's handle and the
+    /// basin are drawn at the lever's and the water's frames.
     #[test]
     fn f_pushes_the_lever_down_and_letting_go_lets_it_rise() {
         let mut app = app();
@@ -923,18 +929,43 @@ mod tests {
         let lever = app.world().resource::<DockPanel>().lever;
         assert_eq!(lever.down, 0.0, "risen");
         assert!(lever.armed);
-        for (v, want) in [(0.0, 0.0), (1.0, 60.0), (0.5, 30.0), (2.0, 60.0)] {
-            assert_eq!(knob_px(v), want);
+        // The handle's frame follows the lever, the basin's its water.
+        assert_eq!(handle_frame(0.0), "pump-handle-up");
+        assert_eq!(handle_frame(0.5), "pump-handle-mid");
+        assert_eq!(handle_frame(1.0), "pump-handle-down");
+        assert_eq!(tank_frame(0.0), "pump-tank-0");
+        assert_eq!(tank_frame(6.0 / 7.0), "pump-tank-6");
+        assert_eq!(tank_frame(1.0), "pump-tank-7");
+        assert_eq!(tank_frame(2.0), "pump-tank-7");
+    }
+
+    /// Every picture the pump panel names is in `slices.json`, at the size
+    /// the panel lays it at, and in the stone kit's list, so it loads (the
+    /// first gauge named pieces the kit never loaded and the game panicked
+    /// at startup).
+    #[test]
+    fn every_pump_picture_is_in_the_kit() {
+        let slices = pbd_app::ui_kit::Slices::load();
+        let all = std::iter::once(PUMP_BODY)
+            .chain(PUMP_HANDLE)
+            .chain(PUMP_TANK);
+        for name in all {
+            assert!(ui_kit::STONE.contains(&name), "{name} not in STONE");
+            let p = slices.piece(&Set::Stone.key(name));
+            let w = if name.starts_with("pump-tank") {
+                TANK_W
+            } else {
+                PUMP_W
+            };
+            assert_eq!((p.w as f32, p.h as f32), (w, PUMP_H), "{name}");
         }
-        assert_eq!(gauge_px(1.0), 68.0);
-        assert_eq!(gauge_px(6.0 / 7.0), (68.0f32 * 6.0 / 7.0).round());
-        assert_eq!(gauge_px(6.0 / 7.0).fract(), 0.0);
     }
     #[test]
     fn the_use_key_held_at_the_open_pump_house_works_the_pump() {
         let mut app = app();
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
+
             .press(KeyCode::KeyF);
         app.update();
         assert!(hands(&app).is_empty(), "no panel open");

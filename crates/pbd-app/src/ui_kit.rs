@@ -253,7 +253,7 @@ impl Slices {
 
 /// The stone pieces the game draws, by their name in `slices.json` (the file
 /// is `assets/ui/stone/<name>.png`).
-pub const STONE: [&str; 31] = [
+pub const STONE: [&str; 43] = [
     "frame",
     "lintel",
     "slot-idle",
@@ -285,6 +285,19 @@ pub const STONE: [&str; 31] = [
     "close-pressed",
     "close-disabled",
     "key",
+    // The pump house's pictures (`vehicle-yards` 17, tools/art/ui_pump.py).
+    "pump-body",
+    "pump-handle-up",
+    "pump-handle-mid",
+    "pump-handle-down",
+    "pump-tank-0",
+    "pump-tank-1",
+    "pump-tank-2",
+    "pump-tank-3",
+    "pump-tank-4",
+    "pump-tank-5",
+    "pump-tank-6",
+    "pump-tank-7",
 ];
 
 /// The oak pieces the timber menus draw (`assets/ui/oak/<name>.png`; named
@@ -1756,7 +1769,14 @@ mod tests {
                     let name = &rest[q + 1..];
                     let name = &name[..name.find('"').unwrap()];
                     seen += 1;
-                    if !s.pieces.contains_key(&set.key(name)) {
+                    // In `slices.json`, and loaded: a name the lists miss
+                    // panics at startup as surely as a missing one (the
+                    // pump panel's `scroll-track`, `vehicle-yards` 17).
+                    let loaded = match set {
+                        Set::Stone => STONE.contains(&name),
+                        Set::Oak => OAK.contains(&name),
+                    };
+                    if !s.pieces.contains_key(&set.key(name)) || !loaded {
                         missing.push(format!("{}: {}", p.display(), set.key(name)));
                     }
                 }

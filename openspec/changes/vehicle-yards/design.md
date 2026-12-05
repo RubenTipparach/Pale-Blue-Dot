@@ -2301,3 +2301,29 @@ move, or are placed per frame) and are lit at their bounds' corners, not
 baked; the night stills that check them are owed (the build at the time
 started on a crash in unrelated in-progress UI work), for the desktop
 session.
+
+**The pump's own pictures (owner, 2026-12-05: "needs a custom pump image,
+not the scrollbar lol").** The gauge and the lever stop borrowing the kit's
+scroll bar. `tools/art/ui_pump.py` draws them as pixel art in the kit's
+ramps (STONE, IRON, WOOD, BREATH), with the stone ink for the 1 px outline
+and flat tones lit from the top left. They are written at the kit's 8
+render px a native px, listed in `assets/ui/slices.json` and in the kit's
+`STONE` list so they load:
+- `pump-body`, 32 x 48: a cast-iron hand pump banded on a stone plinth,
+  its spout to the right and the handle's pin on its cap;
+- `pump-handle-up`, `-mid`, `-down`, 32 x 48 on the body's canvas: the
+  long oak handle alone, drawn over the body. The panel shows the frame
+  for the lever's travel (`handle_frame`): down while F is held, rising on
+  release;
+- `pump-tank-0` to `pump-tank-7`, 24 x 48: the basin as a stone well cut
+  open, a tick on its wall at every layer, and water filled band by band
+  from the floor with a bright surface line. The panel shows the frame
+  for the wet layers (`tank_frame`).
+The basin and the pump sit side by side at native size, left of the
+buttons, which are unchanged. The first gauge named `scroll-track`,
+`fill-breath` and a stone `slider-knob`, which are not loaded, and the game
+panicked at startup (fixed in `f6d68bf1`). So the kit's test that every
+piece the code names is in `slices.json` now also requires it in `STONE`
+or `OAK`, and `every_pump_picture_is_in_the_kit` checks each pump picture's
+name, list and size. Recommendation taken (ask only with screenshots): the
+art and its three handle frames.

@@ -459,6 +459,66 @@
    "sides": "tile",
    "centre": "stretch",
    "note": "carved oak title board over a timber menu"
+  },
+  "pump-body": {
+   "w": 32,
+   "h": 48,
+   "note": "the hand pump: plinth, iron column, spout (tools/art/ui_pump.py)"
+  },
+  "pump-handle-up": {
+   "w": 32,
+   "h": 48,
+   "note": "the pump's handle, up, over pump-body (tools/art/ui_pump.py)"
+  },
+  "pump-handle-mid": {
+   "w": 32,
+   "h": 48,
+   "note": "the pump's handle, mid, over pump-body (tools/art/ui_pump.py)"
+  },
+  "pump-handle-down": {
+   "w": 32,
+   "h": 48,
+   "note": "the pump's handle, down, over pump-body (tools/art/ui_pump.py)"
+  },
+  "pump-tank-0": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 0 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-1": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 1 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-2": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 2 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-3": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 3 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-4": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 4 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-5": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 5 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-6": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 6 of 7 layers of water (tools/art/ui_pump.py)"
+  },
+  "pump-tank-7": {
+   "w": 24,
+   "h": 48,
+   "note": "the dock's basin, 7 of 7 layers of water (tools/art/ui_pump.py)"
   }
  },
  "contrast": {
