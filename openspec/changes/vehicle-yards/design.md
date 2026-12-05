@@ -1874,3 +1874,44 @@ the top step is 3 cm taller, which is all that changes in the picture. No
 depth bias. Test: `shipyard::tests::dock_wall_tops_clear_the_coping_ground`
 (every up-facing wall vertex near the coping height stands over it by
 more than half the lift; it fails on the flush top).
+
+## Walking the dock walls (owner, 2026-12-04)
+
+The owner: "walls of ship yard have no way for me to walk on them".
+
+**Cause.** A dock wall (`cut_yard.rs`, `Part::DockWall`) was cut as three
+stepped prisms, each a `Solid` and nothing else; the gate likewise one
+`Solid`. The walker's one collision path for built pieces (`Meets` in
+`walking.rs`, over `PlayerStructures`' `BuildingSolids`, which the bot's
+route model `passes` runs too) stands only on a piece's `Surface`s and
+treats a `Solid` as a wall with no top: `Solid::holds` lets feet already
+at its top through, but nothing ever puts the feet there, and a body over
+a solid with no ground under it sinks through it. So the wall's top was
+stood on only where the coping's terrain happened to be under the feet:
+the 5 cm overhang over the basin, the 0.3 m run past each corner, and any
+wall standing over coping ground lower than its top had no floor, and the
+walker dropped down its face. The 3 cm lift of the top step (the
+z-fighting fix above, `224024b1`) made it worse: the top's solid now
+stood 3 cm over the coping ground with only `Solid::holds`'s own 3 cm
+allowance and the 1.5 cm contact skin between a walker on the coping and
+a refused step. The gate's top was never a floor. Ruled out: the bot's
+cell model (`PieceBlocks` walls the basin-coping edge from the floor to
+the coping, which is the face; walking along the wall is walking the
+coping cells, which it already allows) and `Shape::filled_blocks` (the
+walker does not read it).
+
+**Fix, at the source, one path.** Each wall step and the gate is cut as
+what it is: a floor at its drawn top (`Surface::Floor`, the top step at
+the lifted height), and a solid face up to `TOP_STEP_UP_M` (0.1 m) under
+it. The band under the top is a step up, as a terrain ledge is, so a
+walker on the coping steps onto the top and off it at the walker's own
+climb, and below the band the face is still a wall from the basin. The
+mesh is unchanged. Both the walker and the bot's route model read these
+pieces through `Meets`, so they agree. No save changes: the cut is
+derived from the built pieces.
+
+Test: `shipyard::tests::a_walker_walks_on_the_dock_walls_and_the_gate`
+(for every wall: from the coping ground in onto the top, along its length
+and back off without being held, standing at the drawn top; the face
+held from the basin floor and a metre under the top; the gate's top
+stood on and its face held).
