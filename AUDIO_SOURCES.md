@@ -1,6 +1,6 @@
 # Audio sources
 
-Every recording Pale Blue Dot's sounds are cut from. 118 packs, every one CC0 or public domain by its own page when `tools/audio/fetch_cc0.py` read it (a pack whose page does not say so is refused), except the few the owner asked for under another licence (`tools/audio/licence_exceptions.json`), each printed with the credit its page asks for, which the game's credits must carry. CC0 asks for no credit; the people who recorded them are named anyway.
+Every recording Pale Blue Dot's sounds are cut from. 122 packs, every one CC0 or public domain by its own page when `tools/audio/fetch_cc0.py` read it (a pack whose page does not say so is refused), except the few the owner asked for under another licence (`tools/audio/licence_exceptions.json`), each printed with the credit its page asks for, which the game's credits must carry. CC0 asks for no credit; the people who recorded them are named anyway.
 
 This file is written by `python3 tools/audio/list_sources.py` (run by `tools/audio/render_sfx.sh`) from `tools/audio/cc0_cues.json` and `tools/audio/cc0_licences.json`: edit those, not this. Each cue's exact files and edits are in `assets/audio/sfx/SOURCES.md` and `assets/audio/ambience/SOURCES.md`. Freesound sounds are taken from the high-quality preview Freesound serves without an account (an MP3), under the same licence as the sound.
 
@@ -54,6 +54,7 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [Digging a Hole and Shovelling Soil/Dirt 2](https://freesound.org/people/Ali_6868/sounds/384362/) | Freesound | Ali_6868 | CC0 | `dig_dirt`, `dig_dry`, `dig_grass` |
 | [Torch - Ignite flame on soft](https://freesound.org/people/ldezem/sounds/386385/) | Freesound | ldezem | CC0 | `fire_ignite_small` |
 | [Large rope pulley operated.wav](https://freesound.org/people/mikewest/sounds/394222/) | Freesound | mikewest | CC0 | `sheet_run` |
+| [Shoveling coal.wav](https://freesound.org/people/jokallset/sounds/395876/) | Freesound | jokallset | CC0 | `shovel_coal` |
 | [Splash](https://freesound.org/people/swordofkings128/sounds/398032/) | Freesound | swordofkings128 | CC0 | `water_enter_small` |
 | [owl.wav](https://freesound.org/people/Anthousai/sounds/398734/) | Freesound | Anthousai | CC0 | `owl` |
 | [apple - bite & chew.wav](https://freesound.org/people/Anthousai/sounds/398757/) | Freesound | Anthousai | CC0 | `eat_crisp` |
@@ -105,7 +106,9 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [Teleport Beam](https://freesound.org/people/magnuswaker/sounds/588605/) | Freesound | magnuswaker | CC0 | `beam_down`, `beam_up` |
 | [Chewing.wav](https://freesound.org/people/Rehanjo/sounds/593596/) | Freesound | Rehanjo | CC0 | `eat_soft` |
 | [Light rain](https://freesound.org/people/morsine/sounds/607070/) | Freesound | morsine | CC0 | `rain_hit_water` |
+| [120618 Train, interior, moving clacks rumbles, NYC.mp3](https://freesound.org/people/TRP/sounds/616533/) | Freesound | TRP | CC0 | `train_wheels` |
 | [Day Time Sounds in Malaysian Jungle.wav](https://freesound.org/people/paulprit/sounds/619264/) | Freesound | paulprit | CC0 | `amb_jungle_day` |
+| [single steam train chuff](https://freesound.org/people/birdOfTheNorth/sounds/623817/) | Freesound | birdOfTheNorth | CC0 | `train_chuff` |
 | [water lake waves light gentle lap at boats on beach.flac](https://freesound.org/people/kyles/sounds/637945/) | Freesound | kyles | CC0 | `amb_open_water` |
 | [Digging in wet course sand (1)](https://freesound.org/people/f3bbbo/sounds/651292/) | Freesound | f3bbbo | CC0 | `dig_sand` |
 | [Digging in wet course sand (2)](https://freesound.org/people/f3bbbo/sounds/651293/) | Freesound | f3bbbo | CC0 | `dig_sand` |
@@ -114,6 +117,7 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [Looping Gentle Wind Ambience on an Open Desert Plain.wav](https://freesound.org/people/dhallcomposer/sounds/697217/) | Freesound | dhallcomposer | CC0 | `amb_desert_day`, `amb_night_crickets`, `amb_wind_low` |
 | [Water Paddle Splashing rowing in a canoe](https://freesound.org/people/egeexyz/sounds/702386/) | Freesound | egeexyz | CC0 | `paddle_stroke` |
 | [CHEWING_03_44100](https://freesound.org/people/stevielematt/sounds/707807/) | Freesound | stevielematt | CC0 | `eat_soft` |
+| [Steam Whistle.mp3](https://freesound.org/people/Bidone/sounds/71778/) | Freesound | Bidone | CC0 | `train_whistle` |
 | [Fishing Rod Cast - Swoosh](https://freesound.org/people/mwchristian95/sounds/725426/) | Freesound | mwchristian95 | CC0 | `cast_whoosh` |
 | [Axe chopping wood](https://freesound.org/people/xkeril/sounds/753925/) | Freesound | xkeril | CC0 | `dig_wood` |
 | [Person Eating](https://freesound.org/people/DuranBurrus/sounds/798398/) | Freesound | DuranBurrus | CC0 | `eat_soft` |

@@ -3862,5 +3862,74 @@
   "hp": 80,
   "peak_db": -4.0,
   "edits": "our wake_chime (G, B, D, G on a soft mallet) over 3.2 s of a dawn chorus (573080) high passed at 1 kHz, 6 dB down, faded in and out"
+ },
+ "train_chuff": {
+  "group": "Craft",
+  "what": "A tank engine's chuff: one beat of exhaust up the chimney, four to a turn of the driving wheels.",
+  "layers": [
+   {
+    "src": "freesound/623817:623817.mp3",
+    "start": 0.0,
+    "dur": 0.6,
+    "fadein": 0.005,
+    "fadeout": 0.2
+   }
+  ],
+  "len": 0.6,
+  "hp": 60,
+  "peak_db": -2.0,
+  "edits": "one chuff of a steam train (623817), its first 0.6 s, faded out over the last 0.2 s"
+ },
+ "train_whistle": {
+  "group": "Craft",
+  "what": "A tank engine's steam whistle, one long note.",
+  "layers": [
+   {
+    "src": "freesound/71778:71778.mp3",
+    "start": 0.4,
+    "dur": 2.6,
+    "fadein": 0.03,
+    "fadeout": 0.5
+   }
+  ],
+  "len": 2.6,
+  "hp": 150,
+  "peak_db": -2.0,
+  "edits": "2.6 s of a steam whistle (71778) from 0.4 s in, faded out over half a second"
+ },
+ "train_wheels": {
+  "group": "Craft",
+  "what": "A train rolling: wheels rumbling and clacking on the rail (loops).",
+  "layers": [
+   {
+    "src": "freesound/616533:616533.mp3",
+    "start": 100.0,
+    "dur": 4.5
+   }
+  ],
+  "len": 4.5,
+  "hp": 50,
+  "lp": 3500,
+  "loop": true,
+  "loop_fade": 0.4,
+  "peak_db": -3.0,
+  "edits": "4.5 s of a moving train's rumble and clacks heard from inside (616533), from 100 s in, low passed at 3.5 kHz so the carriage's air and voices are gone, crossfaded over 0.4 s into a loop"
+ },
+ "shovel_coal": {
+  "group": "Craft",
+  "what": "A shovel of coal from the coal cart into the firebox.",
+  "layers": [
+   {
+    "src": "freesound/395876:395876.mp3",
+    "start": 0.9,
+    "dur": 0.75,
+    "fadein": 0.01,
+    "fadeout": 0.15
+   }
+  ],
+  "len": 0.75,
+  "hp": 80,
+  "peak_db": -2.0,
+  "edits": "one stroke of coal being shovelled (395876), 0.75 s from 0.9 s in, faded out"
  }
 }
