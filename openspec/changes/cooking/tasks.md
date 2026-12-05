@@ -51,3 +51,9 @@ against what it would cost.
 - [x] 9.3 The campfire's panel; collecting raises `Cooked` and `Gained`. Verify: a capture of a fish cooking.
 - [x] 9.4 Eating: right button with a dish selected; three effects, stride, steady hands and keen wired; a `meal` record in a `with` line; buff icons over the hotbar; `Ate`. Verify: core tests for the effect rules and the record round trip; a capture after eating.
 - [x] 9.5 Captures: a lit campfire by day and at night, a fish cooking, flatbread from wheat, eating with the effect shown, in `docs/screenshots/cooking/`.
+
+## 10. The placed campfire as the camp's fire pit (design S9, owner 2026-12-05)
+
+- [ ] 10.1 `pbd_app::fire_pit`: the baked `fire_pit.glb` and its table loaded once, the part looks (stones and logs lit as the terrain, coals and flame unlit); the cutscene's camp loads through it. Verify: a test that every part loads with its texture and smooth normals.
+- [ ] 10.2 The column pass skips a campfire's body; every campfire spot within the clutter's reach drawn as the pit, faded in and out, the flame flickered by its transform; a prewarm pit. Verify: a shader test that `LAMP_CAMPFIRE` draws no body; a test that a campfire in a saved edit's column is found as a pit; prewarm with no `LATE_PIPELINE`.
+- [ ] 10.3 Stills by day and at night, the panel open, beside the cutscene's camp; the light on the ground at night as before. In `docs/screenshots/campfire-pit/`.

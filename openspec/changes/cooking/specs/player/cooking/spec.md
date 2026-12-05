@@ -98,3 +98,17 @@ and be usable as an ingredient. Known recipes SHALL be saved as recipe ids.
 - **WHEN** a world saved before food existed, with fish in the pack, is
   opened by a build with cooking
 - **THEN** the same fish are in the same slots, and nothing was rewritten
+
+### Requirement: The placed campfire is drawn as the camp's fire pit
+
+A placed campfire SHALL be drawn from the same baked fire-pit model as the
+intro cutscene's camp (stones, logs, coal bed and flame), lit as the terrain
+is, its flame unlit and moved only by its transform, and the column pass
+SHALL NOT draw a body for it. Its light SHALL stay the cell light field's.
+
+#### Scenario: A saved campfire opens as the pit
+
+- **WHEN** a world whose save holds a campfire edit is opened and the
+  player stands near it
+- **THEN** the campfire is drawn as the baked fire pit, and the field still
+  holds its light

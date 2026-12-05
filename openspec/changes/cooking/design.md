@@ -399,6 +399,65 @@ the twelve new crops; glow and warmth; eating from the pack (it eats from the
 hotbar); kitchens in towns. Each needs either per-stack state, a new
 station's art, or a system that is not built.
 
+### S9. The placed campfire is the camp's fire pit (owner, 2026-12-05)
+
+The owner, in the game: "we need to upgrade that old campfire too lol". The
+placed campfire (S2) was drawn by the column pass as two of the lamp
+boxes: a grey stone slab 0.8 m across and a glowing orange cube over it. The
+intro cutscene's camp has M41's fire pit, approved with that mockup and
+baked by `tools/art/fire_pit_model.py` into
+`assets/models/props/fire_pit.glb` (`intro-cutscene` design 30, whose task
+30.10 left the game's own campfire for this change): seven `scree` stones
+round a 0.6 m ring, three `bark` logs crossed over an `embers` coal bed, and
+a `forgefire` flame of three crossed ribbons, cut by its alpha and unlit.
+
+Found (what the campfire is today):
+- **Drawn** only by the column pass's lamp draw, kind `LAMP_CAMPFIRE`
+  (`planet_surface.wgsl`), from the column record's lamp word. No entity.
+- **Its light** is the field's: a lamp spot of emission 13 baked into the
+  cell light field from the same record (`ColumnTier::lamps`), which lights
+  the ground, the player and every `LitByField` thing near it. The shader's
+  flame box only drew itself bright; it lit nothing.
+- **Its states**: always lit (S2). Rain puts out placed torches only
+  (`wildfire` design 9, `ColumnTier::out_torches`); there is no unlit,
+  burnt-out or rained-out campfire, and none is added here.
+- **No pot or spit** stands on it: the panel cooks with nothing drawn over
+  the fire. Nothing to keep in place.
+- **Its sound** is the audio hooks' fire bed at each campfire edit
+  (`audio::hooks`), and its panel is `desktop::kitchen`; neither reads how
+  it is drawn.
+
+The change, drawn only (no rule reads it):
+- **The column pass no longer draws a campfire's body**, as it already does
+  not draw a torch's (`playtest-fixes` design 4): its vertices stay
+  degenerate on the cell's centre. The light word, the field and the lamp
+  kind are untouched, so the light at night reaches the ground exactly as
+  before.
+- **Each campfire within the clutter's reach is an entity** drawn from the
+  same baked file as the camp's (`pbd_app::fire_pit`, which the cutscene's
+  camp now loads through too: one loader, one material rule). Found from
+  the column tier's lamp spots whose cell holds a campfire, the way the
+  placed torches are, so every campfire the shader drew is drawn, whoever
+  placed it. Its foot on the floor of its layer, standing up its cell's
+  axis, turned about it by a seed from its place. At the camp's own size
+  (1.5 m across in a 2.8 m cell).
+- **Lit as the terrain is**: the stones and logs under a root with
+  `LitByField` and `LitLikeTerrain`, faded in and out through the screen
+  door (`Faded`, 0.6 s) as torches and stations are; the coals and the
+  flame unlit, as the camp's are, hidden while the pit is more than half
+  faded. The flame flickers by its transform (height and turn, the camp's
+  `flicker`, phase by the seed), never by rewriting its mesh.
+- **Prewarmed**: one pit stands behind the loading screen so its pipelines
+  are built before `READY`.
+- **Saves**: nothing changes. A campfire is material 21 in an edit as
+  before; a saved one opens drawn as the pit. No generation change.
+- **Unlit state**: the model's flame and coals are separate meshes, so an
+  out campfire would be the pit with them hidden; with no such state in the
+  game, only the lit look is drawn (recommendation taken, ask only with
+  screenshots).
+- Past the clutter's reach (120 m) the pit is not drawn and its light still
+  is, as a placed torch's.
+
 ## Risks / Trade-offs
 
 - **Fifteen stations is a lot to build.** Each is small (a model, a panel
