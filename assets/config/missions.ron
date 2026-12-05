@@ -177,31 +177,33 @@
                 (kind: craft, what: "tool:rod|recipe:rod", count: 1),
             ],
         ),
+        // Dig for bait comes before Go fishing (owner, 2026-12-05: "dig for
+        // bait should show up before fishing"): every cast takes a worm, so
+        // its old "Catch fish on bait" was the next mission's catch twice.
+        (
+            id: "bait",
+            branch: "fishing",
+            icon: "tools/stone-shovel",
+            needs: ["rod"],
+            objectives: [
+                (kind: gather, what: "bait", count: 3),
+            ],
+        ),
         (
             id: "go-fishing",
             branch: "fishing",
             icon: "fish/perch",
-            needs: ["rod"],
+            needs: ["bait"],
             objectives: [
                 (kind: catch, what: "fish", count: 3),
             ],
             unlocks: ["bucket"],
         ),
         (
-            id: "bait",
-            branch: "fishing",
-            icon: "tools/stone-shovel",
-            needs: ["go-fishing"],
-            objectives: [
-                (kind: gather, what: "bait", count: 3),
-                (kind: baited, what: "any", count: 3),
-            ],
-        ),
-        (
             id: "three-kinds",
             branch: "fishing",
             icon: "fish/silverfin",
-            needs: ["bait"],
+            needs: ["go-fishing"],
             objectives: [
                 (kind: species, what: "any", count: 3),
             ],
@@ -419,7 +421,7 @@
             objectives: [
                 (kind: smelt, what: "bronze-ingot", count: 2),
             ],
-            unlocks: ["bronze-pickaxe", "bronze-shovel", "bronze-axe"],
+            unlocks: ["bronze-pickaxe", "bronze-shovel", "bronze-axe", "bronze-hammer"],
         ),
         (
             id: "bronze-tool",
@@ -441,7 +443,7 @@
                 (kind: smelt, what: "iron-ingot", count: 3),
                 (kind: craft, what: "recipe:iron-pickaxe", count: 1),
             ],
-            unlocks: ["iron-axe", "iron-shovel"],
+            unlocks: ["iron-axe", "iron-shovel", "iron-hammer"],
         ),
         // ---- 6. Light and building.
         (

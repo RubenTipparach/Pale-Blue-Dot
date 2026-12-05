@@ -223,6 +223,7 @@
             objectives: [
                 (kind: craft, what: "stone-hammer|bronze-hammer|iron-hammer", count: 1),
             ],
+            unlocks: ["carpenter-bench"],
         ),
         (
             id: "mallet",

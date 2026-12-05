@@ -615,7 +615,15 @@ fn the_railway_branch_counts_from_the_railways_events() {
         let m = chain.get(id).unwrap();
         assert!(m.pending.is_none(), "{id} is live");
         assert_eq!(m.needs, [needs], "{id}");
-        assert!(m.unlocks.is_empty(), "{id} opens no recipe");
+        // `infrastructure-missions` design 13: the railway behind its
+        // missions (it opened nothing before, design 32).
+        let opens: &[&str] = match *id {
+            "track" => &["wagon", "bp-rail-yard"],
+            "freight" => &["tank-engine"],
+            "run" => &["coach"],
+            _ => &[],
+        };
+        assert_eq!(m.unlocks, opens, "{id}");
         needs = id;
     }
     let mut p = Progress::default();
@@ -642,5 +650,276 @@ fn the_railway_branch_counts_from_the_railways_events() {
             done,
             "{kind:?} {what}"
         );
+    }
+}
+
+/// The three trees as a phase 4 world of `mode` has them.
+fn three_trees(mode: crate::missions::Mode) -> [Chain; 3] {
+    let book = shipped_book();
+    let phases = crate::phase::Phases::shipped();
+    let starter: MissionFile =
+        ron::from_str(include_str!("../../../../../assets/config/missions.ron")).unwrap();
+    let starter = starter
+        .resolve_keyed(&catalog(&book), "mission")
+        .unwrap()
+        .for_mode(mode)
+        .gated(phases);
+    [
+        starter,
+        town_chain().for_mode(mode).gated(phases),
+        infra_chain().for_mode(mode).gated(phases),
+    ]
+}
+
+/// `infrastructure-missions` design 13 (owner, 2026-12-05: "a lot of this
+/// stuff should be locked until we've completed the mission to obtain the
+/// recipe"): each recipe the audit gave an unlock is shut before its
+/// mission and open after, and open whatever its mission in a world that
+/// holds what it makes.
+#[test]
+fn a_locked_recipe_cannot_be_made_before_its_mission_and_can_after() {
+    let [starter, town, infra] = three_trees(crate::missions::Mode::Explorer);
+    let given = [
+        ("bronze-hammer", 0, "smelt"),
+        ("iron-hammer", 0, "iron"),
+        ("carpenter-bench", 1, "hammer"),
+        ("wooden-gear", 2, "grinder"),
+        ("axle", 2, "grinder"),
+        ("noria", 2, "gears"),
+        ("hopper", 2, "windmill"),
+        ("coke-oven", 2, "shafts"),
+        ("blast-furnace", 2, "shafts"),
+        ("glass-kiln", 2, "shafts"),
+        ("loom", 2, "shafts"),
+        ("tar-kiln", 2, "shafts"),
+        ("rolling-mill", 2, "steel"),
+        ("rail-track", 2, "steel"),
+        ("rail-wheel", 2, "steel"),
+        ("advanced-blast-furnace", 2, "roll"),
+        ("wagon", 2, "track"),
+        ("bp-rail-yard", 2, "track"),
+        ("tank-engine", 2, "freight"),
+        ("coach", 2, "run"),
+    ];
+    for (code, tree, mission) in given {
+        let mut done = [
+            Progress::default(),
+            Progress::default(),
+            Progress::default(),
+        ];
+        let open = |done: &[Progress; 3], holds: bool| {
+            recipe_open_in(
+                &[(&starter, &done[0]), (&town, &done[1]), (&infra, &done[2])],
+                code,
+                &[],
+                holds,
+            )
+        };
+        assert!(!open(&done, false), "{code} is shut in a new world");
+        assert!(open(&done, true), "{code}: a world that holds it keeps it");
+        done[tree].done.insert(mission.into());
+        assert!(open(&done, false), "{code} opens with {mission}");
+    }
+    // Electric: held for phase 5 whatever the missions.
+    let all_done = |c: &Chain| Progress {
+        done: c.missions.iter().map(|m| m.id.clone()).collect(),
+        ..Progress::default()
+    };
+    let (a, b, c) = (all_done(&starter), all_done(&town), all_done(&infra));
+    assert!(!recipe_open_in(
+        &[(&starter, &a), (&town, &b), (&infra, &c)],
+        "control-board",
+        &[],
+        false
+    ));
+    // The basic starter recipes stay open in a new world.
+    let none = Progress::default();
+    for code in [
+        "fence",
+        "gate",
+        "door",
+        "wood-chest",
+        "raft",
+        "mallet",
+        "stone-hammer",
+    ] {
+        assert!(
+            recipe_open_in(
+                &[(&starter, &none), (&town, &none), (&infra, &none)],
+                code,
+                &[],
+                false
+            ),
+            "{code} is open"
+        );
+    }
+}
+
+type Makes<'a> = &'a dyn Fn(&crate::station::Recipe) -> Vec<String>;
+type Opens<'a> = &'a dyn Fn(&str) -> bool;
+
+/// What the world gives without a recipe, though some station also makes
+/// it (the grinder's stone): gathered, felled, mined or kept.
+const GATHERED: [&str; 10] = [
+    "stone",
+    "log",
+    "fibre",
+    "coal",
+    "sand",
+    "wool",
+    "egg",
+    "milk",
+    "bait",
+    "block:stone",
+];
+
+/// Whether `name` can be had: gathered (no recipe makes it, or the world
+/// gives it) or made by a recipe that can be made.
+fn can_have(
+    name: &str,
+    recipes: &[&crate::station::Recipe],
+    makes: Makes,
+    open: Opens,
+    memo: &mut std::collections::BTreeMap<String, bool>,
+) -> bool {
+    if GATHERED.contains(&name) {
+        return true;
+    }
+    if let Some(&v) = memo.get(name) {
+        return v;
+    }
+    memo.insert(name.to_string(), false);
+    let makers: Vec<&crate::station::Recipe> = recipes
+        .iter()
+        .copied()
+        .filter(|r| makes(r).iter().any(|w| w == name))
+        .collect();
+    let v = makers.is_empty()
+        || makers
+            .iter()
+            .any(|r| can_make(r, recipes, makes, open, memo));
+    memo.insert(name.to_string(), v);
+    v
+}
+
+/// Whether recipe `r` can be made: open, at a station that can be had,
+/// from inputs that can be had.
+fn can_make(
+    r: &crate::station::Recipe,
+    recipes: &[&crate::station::Recipe],
+    makes: Makes,
+    open: Opens,
+    memo: &mut std::collections::BTreeMap<String, bool>,
+) -> bool {
+    use crate::inventory::Item;
+    use crate::missions::item_code;
+    if !open(&r.code) {
+        return false;
+    }
+    let station = match r.station.material {
+        Some(m) => can_have(&item_code(Item::Block(m)), recipes, makes, open, memo),
+        None if r.station.code == crate::station::RAIL_YARD => open(crate::rail::yard::PLAN_RECIPE),
+        None => true,
+    };
+    station
+        && r.inputs
+            .iter()
+            .all(|(i, _)| can_have(&item_code(*i), recipes, makes, open, memo))
+}
+
+/// Design 13: no mission asks for what only it, or a mission after it,
+/// opens. For each mission of each tree, with every mission of its tree
+/// that does not wait on it done (the starter tree done for the later
+/// trees, and the town tree's first job for the infrastructure tree), every
+/// craft and place it asks for can be made: by a recipe that is open, whose
+/// inputs can be made or gathered, at a station that can be built.
+#[test]
+fn every_missions_own_asks_are_open_once_the_missions_before_it_are_done() {
+    use crate::inventory::Item;
+    use crate::missions::{Mode, Want, item_code};
+    use std::collections::{BTreeMap, BTreeSet};
+    for mode in [Mode::Explorer, Mode::Survival] {
+        let trees = three_trees(mode);
+        let book = shipped_book();
+        let recipes: Vec<&crate::station::Recipe> = book
+            .recipes
+            .iter()
+            .filter(|r| !r.survival || mode == Mode::Survival)
+            .collect();
+        let makes = |r: &crate::station::Recipe| -> Vec<String> {
+            r.outputs
+                .iter()
+                .map(|(i, _)| item_code(*i))
+                .chain(r.tools.iter().map(|(t, _)| item_code(Item::Tool(*t))))
+                .collect()
+        };
+        let ancestors = |chain: &Chain, id: &str| -> BTreeSet<String> {
+            let mut out = BTreeSet::new();
+            let mut stack: Vec<String> = chain
+                .get(id)
+                .map(|m| m.needs.iter().chain(&m.after).cloned().collect())
+                .unwrap_or_default();
+            while let Some(n) = stack.pop() {
+                if out.insert(n.clone())
+                    && let Some(m) = chain.get(&n)
+                {
+                    stack.extend(m.needs.iter().chain(&m.after).cloned());
+                }
+            }
+            out
+        };
+        let whole =
+            |c: &Chain| -> BTreeSet<String> { c.missions.iter().map(|m| m.id.clone()).collect() };
+        for (t, chain) in trees.iter().enumerate() {
+            for m in chain.missions.iter().filter(|m| m.pending.is_none()) {
+                let mut done: [BTreeSet<String>; 3] = Default::default();
+                // Everything in its tree that does not wait on it: what a
+                // player can have done without this mission or one after
+                // it (another branch's mixer, say, for the furnace's cement).
+                done[t] = chain
+                    .missions
+                    .iter()
+                    .filter(|n| n.id != m.id && !ancestors(chain, &n.id).contains(&m.id))
+                    .map(|n| n.id.clone())
+                    .collect();
+                if t >= 1 {
+                    done[0] = whole(&trees[0]);
+                }
+                if t == 2 {
+                    done[1] = ancestors(&trees[1], "first-job");
+                    done[1].insert("first-job".into());
+                }
+                let progress: Vec<Progress> = done
+                    .iter()
+                    .map(|d| Progress {
+                        done: d.clone(),
+                        ..Progress::default()
+                    })
+                    .collect();
+                let asked: Vec<(&Chain, &Progress)> = trees.iter().zip(progress.iter()).collect();
+                let open = |code: &str| recipe_open_in(&asked, code, &[], false);
+                let mut memo: BTreeMap<String, bool> = BTreeMap::new();
+                for o in &m.objectives {
+                    if !matches!(o.kind, Kind::Craft | Kind::Place) {
+                        continue;
+                    }
+                    let Want::Names(names) = &o.want else {
+                        continue;
+                    };
+                    let ok = names.iter().any(|n| match n.strip_prefix("recipe:") {
+                        Some(code) => recipes
+                            .iter()
+                            .find(|r| r.code == code)
+                            .is_none_or(|r| can_make(r, &recipes, &makes, &open, &mut memo)),
+                        None => can_have(n, &recipes, &makes, &open, &mut memo),
+                    });
+                    assert!(
+                        ok,
+                        "{mode:?}: {} asks for {names:?}, not open by then",
+                        m.id
+                    );
+                }
+            }
+        }
     }
 }

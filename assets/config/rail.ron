@@ -53,4 +53,7 @@
     // Seconds between shovel strokes from the coal cart while the button
     // is held.
     shovel_every_s: 0.7,
+    // The most cells of track a finished rail yard lays straight out of
+    // its door (design 38).
+    spur_cells: 8,
 )

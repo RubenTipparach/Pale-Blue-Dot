@@ -61,6 +61,7 @@ impl Default for Phases {
                     "daylight-switch",
                     "lever",
                     "electric-fence",
+                    "control-board",
                 ]),
                 missions: list(&[
                     "dynamo",

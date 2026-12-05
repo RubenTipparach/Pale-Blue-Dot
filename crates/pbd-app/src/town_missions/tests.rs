@@ -318,6 +318,8 @@ fn the_town_tree_locks_its_recipes_until_their_missions() {
         built,
         [
             "banded-chest",
+            // `infrastructure-missions` design 13: the hammer mission.
+            "carpenter-bench",
             "closet",
             // `building-planner` design 3: the house mission opens it.
             "drafting-table",

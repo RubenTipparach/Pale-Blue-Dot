@@ -21,6 +21,8 @@
                 "copper-wire", "dynamo", "water-mill", "power-pole",
                 "electric-lamp", "motor", "bellows", "electric-stove",
                 "boiler", "daylight-switch", "lever", "electric-fence",
+                // `infrastructure-missions` design 13: it takes copper wire.
+                "control-board",
             ],
             // Missions left out of their tree until then.
             missions: [

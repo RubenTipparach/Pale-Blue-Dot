@@ -55,6 +55,7 @@ mod path_picker;
 mod planner;
 mod plant_map;
 mod power;
+mod rail_yard;
 mod regrow_view;
 mod repro;
 mod scene;
@@ -2176,6 +2177,7 @@ pub fn run(args: &[String]) {
     .add_plugins(ship_builder::plugin)
     .add_plugins(ship_breaking::plugin)
     .add_plugins(hangar_screen::plugin)
+    .add_plugins(rail_yard::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(growth_tree::plugin)
@@ -2673,6 +2675,9 @@ pub fn run(args: &[String]) {
                 craft::collect_hands,
                 craft::paint,
                 craft::paint_need_counts,
+                // In Update, so the glyphs are built again in PostUpdate's
+                // `draw_kit_text` as the panel opens (`craft::relay_labels`).
+                craft::relay_labels,
             )
                 .chain()
                 .after(digging::dig_and_place)

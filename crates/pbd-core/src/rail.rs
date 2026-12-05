@@ -8,6 +8,7 @@
 pub mod span;
 pub mod track;
 pub mod train;
+pub mod yard;
 
 #[cfg(test)]
 mod tests;
@@ -64,6 +65,14 @@ pub struct RailSettings {
     pub buffer_m: f32,
     /// Seconds between shovel strokes while the button is held (design 27).
     pub shovel_every_s: f32,
+    /// The most cells of track a finished rail yard lays out of its door
+    /// (design 38); at least 2.
+    #[serde(default = "spur_cells")]
+    pub spur_cells: u32,
+}
+
+fn spur_cells() -> u32 {
+    8
 }
 
 impl Default for RailSettings {
@@ -112,6 +121,7 @@ impl Default for RailSettings {
             couple_reach_m: 2.5,
             buffer_m: 0.6,
             shovel_every_s: 0.7,
+            spur_cells: spur_cells(),
         }
     }
 }
@@ -166,6 +176,9 @@ impl RailSettings {
             if v > 1.0 {
                 return Err(format!("{name} is a share, at most 1"));
             }
+        }
+        if self.spur_cells < 2 {
+            return Err("spur_cells must be at least 2".into());
         }
         if !(2..=3).contains(&self.max_fillet) {
             return Err("max_fillet is 2 or 3".into());

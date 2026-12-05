@@ -1494,23 +1494,25 @@
             inputs: [("steel-ingot", 2)],
             outputs: [("rail-wheel", 2)],
         ),
+        // land-transport design 38: the cars are built at a finished rail
+        // yard and set on its track, never at the workbench.
         (
             code: "wagon",
-            station: "workbench",
+            station: "rail-yard",
             secs: 10.0,
             inputs: [("rail-wheel", 4), ("planks", 12), ("iron-ingot", 4)],
             outputs: [("wagon", 1)],
         ),
         (
             code: "coach",
-            station: "workbench",
+            station: "rail-yard",
             secs: 12.0,
             inputs: [("rail-wheel", 4), ("planks", 16), ("iron-ingot", 4), ("glass", 2)],
             outputs: [("coach", 1)],
         ),
         (
             code: "tank-engine",
-            station: "workbench",
+            station: "rail-yard",
             secs: 20.0,
             inputs: [("rail-wheel", 6), ("steel-plate", 8), ("iron-ingot", 8), ("block:steam boiler", 1), ("planks", 4)],
             outputs: [("tank-engine", 1)],

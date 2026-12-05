@@ -40,7 +40,7 @@
                 (kind: craft, what: "block:grinder", count: 1),
                 (kind: place, what: "block:grinder", count: 1),
             ],
-            unlocks: ["crushed-stone"],
+            unlocks: ["crushed-stone", "wooden-gear", "axle"],
         ),
         (
             id: "crush",
@@ -241,7 +241,7 @@
                 (kind: craft, what: "recipe:axle", count: 1),
             ],
             // Copper wire and the dynamo wait for phase 5 (`phases.ron`).
-            unlocks: ["millstone", "copper-wire", "dynamo"],
+            unlocks: ["millstone", "copper-wire", "dynamo", "noria"],
         ),
         (
             id: "millstones",
@@ -262,7 +262,7 @@
                 (kind: craft, what: "block:windmill", count: 1),
                 (kind: rise, what: "windmill", count: 1),
             ],
-            unlocks: ["flour"],
+            unlocks: ["flour", "hopper"],
         ),
         (
             id: "grind",
@@ -426,7 +426,7 @@
             objectives: [
                 (kind: drive, what: "shaft", count: 1),
             ],
-            unlocks: ["water-wheel"],
+            unlocks: ["water-wheel", "coke-oven", "blast-furnace", "glass-kiln", "loom", "tar-kiln"],
         ),
         (
             id: "water-wheel",
@@ -460,7 +460,7 @@
                 (kind: craft, what: "recipe:coke", count: 2),
                 (kind: craft, what: "recipe:steel-ingot", count: 4),
             ],
-            unlocks: ["steam-boiler"],
+            unlocks: ["steam-boiler", "rolling-mill", "rail-track", "rail-wheel"],
         ),
         (
             id: "fire",
@@ -495,6 +495,7 @@
                 (kind: drive, what: "rolling-mill", count: 1),
                 (kind: craft, what: "recipe:steel-plate", count: 4),
             ],
+            unlocks: ["advanced-blast-furnace"],
         ),
         (
             id: "charge",
@@ -520,6 +521,7 @@
             objectives: [
                 (kind: place, what: "rail-track", count: 12),
             ],
+            unlocks: ["wagon", "bp-rail-yard"],
         ),
         (
             id: "freight",
@@ -530,6 +532,7 @@
             objectives: [
                 (kind: place, what: "wagon", count: 1),
             ],
+            unlocks: ["tank-engine"],
         ),
         (
             id: "engine",
@@ -560,6 +563,7 @@
             objectives: [
                 (kind: travel, what: "train", count: 200),
             ],
+            unlocks: ["coach"],
         ),
         (
             id: "passengers",

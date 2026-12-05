@@ -209,7 +209,22 @@ pub const STATIONS: &[StationRow] = &[
         max_jobs: 4,
         recipes_of: None,
     },
+    // `land-transport` design 38: a finished rail yard, a house rather than
+    // a block. It queues nothing: Build sets the car on the yard's track.
+    StationRow {
+        code: RAIL_YARD,
+        material: None,
+        max_jobs: 1,
+        recipes_of: None,
+    },
 ];
+
+/// The rail yard's station code (`land-transport` design 38).
+pub const RAIL_YARD: &str = "rail-yard";
+
+/// The layer a rail yard's panel is kept under, at its door's cell: as
+/// [`YARD_BENCH_LAYER`], above every layer the ground reaches.
+pub const RAIL_YARD_LAYER: u16 = u16::MAX - 2;
 
 /// The layer a yard's bench keeps its station record under, at its cell:
 /// above every layer the ground reaches, so its [`record_id`] is its own.
@@ -1327,14 +1342,14 @@ impl Default for RecipeFile {
             ),
             recipe(
                 "wagon",
-                "workbench",
+                "rail-yard",
                 10.0,
                 &[("rail-wheel", 4), ("planks", 12), ("iron-ingot", 4)],
                 &[("wagon", 1)],
             ),
             recipe(
                 "coach",
-                "workbench",
+                "rail-yard",
                 12.0,
                 &[
                     ("rail-wheel", 4),
@@ -1346,7 +1361,7 @@ impl Default for RecipeFile {
             ),
             recipe(
                 "tank-engine",
-                "workbench",
+                "rail-yard",
                 20.0,
                 &[
                     ("rail-wheel", 6),
@@ -1878,8 +1893,8 @@ mod tests {
         );
         assert_eq!(
             book.at("workbench").count(),
-            76,
-            "with the railway's five (`land-transport` design 22), the steam boiler and the steam engine (`steam-and-coal-power` design 4, 5), shaft power's four (`early-power` design 15.3, 16.2), the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            73,
+            "with the railway's track and wheels (`land-transport` design 22; its three cars are the rail yard's, design 38), the steam boiler and the steam engine (`steam-and-coal-power` design 4, 5), shaft power's four (`early-power` design 15.3, 16.2), the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");

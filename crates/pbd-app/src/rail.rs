@@ -222,6 +222,7 @@ struct PropRow {
 mod capture;
 pub mod fx;
 pub mod net;
+pub mod yard;
 pub use capture::CaptureRow;
 
 pub struct RailPlugin;
@@ -230,6 +231,7 @@ impl Plugin for RailPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Rails>()
             .init_resource::<RailClaim>()
+            .init_resource::<yard::YardOrder>()
             .init_resource::<fx::RailFx>()
             .init_resource::<fx::RailLamps>()
             .init_resource::<net::RailNet>()
@@ -241,6 +243,8 @@ impl Plugin for RailPlugin {
                     use_rail,
                     lay_and_take_up,
                     footplate,
+                    yard::lay_spurs,
+                    yard::build_ordered,
                     net::publish,
                     fx::run,
                 )
@@ -782,7 +786,8 @@ fn join_ends(world: &mut World, id: u64) -> Result<Option<u64>, Localized> {
 
 /// Take up the end cell of a track (its last, or its first): the good back
 /// and the record in one line. A loop is opened at its join instead and
-/// gives nothing back. Refused while a train stands there.
+/// gives nothing back. Refused while a train stands there, and on a cell
+/// of a finished rail yard's own track (design 38).
 pub fn take_up_cell(world: &mut World, id: u64, at_end: bool) -> Result<(), Localized> {
     host_only(world)?;
     let s = settings();
@@ -796,6 +801,14 @@ pub fn take_up_cell(world: &mut World, id: u64, at_end: bool) -> Result<(), Loca
         return Ok(());
     };
     let (old, old_line) = old;
+    let end = if at_end {
+        old.cells.last().copied()
+    } else {
+        old.cells.first().copied()
+    };
+    if !old.closed && end.is_some_and(|c| yard::spur_cells_of(world).contains(&c)) {
+        return Err(tr("rail.yard.spur"));
+    }
     let next = old.shortened(at_end);
     let next_line = next.as_ref().map(|t| Line::of(t, s, sea));
     // No train may be left off the rail.
@@ -868,7 +881,6 @@ pub fn set_down(
     look: DVec3,
 ) -> Result<u64, Localized> {
     host_only(world)?;
-    let s = settings();
     let good = Good::by_code(kind.code()).ok_or_else(|| tr("rail.no_track_here"))?;
     let found = {
         let rails = world.resource::<Rails>();
@@ -889,18 +901,39 @@ pub fn set_down(
     if !slots.take_item(Item::Good(good), 1) {
         return Err(tr("rail.no_track_here"));
     }
+    let facing = {
+        let rails = world.resource::<Rails>();
+        let (_, tangent) = rails.tracks[&track_id].line.at(at_s);
+        if look.dot(tangent) < 0.0 { -1.0 } else { 1.0 }
+    };
+    set_on_track(world, kind, track_id, at_s, facing, slots)
+}
+
+/// Set a car of `kind` on track `track_id` at `at_s`, facing `facing`, and
+/// write its train with the pack `slots` (already paid) in one stored
+/// line; it raises `Place` with the car's code. Setting a car down by hand
+/// and a rail yard's Build both end here (design 38).
+pub(crate) fn set_on_track(
+    world: &mut World,
+    kind: CarKind,
+    track_id: u64,
+    at_s: f64,
+    facing: f64,
+    slots: pbd_core::inventory::Slots,
+) -> Result<u64, Localized> {
+    let s = settings();
     let (car_id, train_id) = (fresh_id(world), fresh_id(world));
     let made = {
         let rails = world.resource::<Rails>();
-        let laid = &rails.tracks[&track_id];
+        let Some(laid) = rails.tracks.get(&track_id) else {
+            return Err(tr("rail.no_track_here"));
+        };
         let on_track: Vec<Train> = rails
             .trains
             .values()
             .filter(|r| r.train.track == track_id)
             .map(|r| r.train.clone())
             .collect();
-        let (_, tangent) = laid.line.at(at_s);
-        let facing = if look.dot(tangent) < 0.0 { -1.0 } else { 1.0 };
         train::set_on(
             &on_track,
             &laid.line,

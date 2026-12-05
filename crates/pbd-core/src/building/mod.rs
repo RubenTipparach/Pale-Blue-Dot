@@ -39,6 +39,8 @@ pub const PLAN_RECIPES: &[(&str, &[&str])] = &[
     ("bp-stone-wall-towers", &["stone-wall-towers"]),
     ("bp-market", &["shop", "trading-post"]),
     ("bp-well", &["well", "well-house"]),
+    // `land-transport` design 38: the Rail branch's `track` opens it.
+    (crate::rail::yard::PLAN_RECIPE, &[crate::rail::yard::PRESET]),
 ];
 
 /// A plan recipe a mission of the town tree also holds open, by that

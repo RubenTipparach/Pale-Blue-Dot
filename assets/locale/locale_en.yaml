@@ -210,6 +210,7 @@ blueprint:
     shipyard: Shipyard
     hangar: Hangar
     airship_hangar: Airship hangar
+    rail-yard: Rail yard
     workshop: Workshop
   size:
     large: Large
@@ -628,12 +629,14 @@ craft:
   loom: LOOM
   tar_kiln: TAR KILN
   hangar_bench: HANGAR BENCH
+  rail_yard: RAIL YARD
   steam_boiler: STEAM BOILER
   assemble: Assemble
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
   boiler: BOILER
+  build: BUILD
   count: "X{count}"
   craft: CRAFT
   done: "{recipe} done"
@@ -2167,7 +2170,6 @@ mission:
     help: "Dig dirt for bait worms; cast with them in your pack and they go on the hook."
     objective:
       "0": Dig up bait
-      "1": Catch fish on bait
     title: Dig for bait
   boat:
     help: "Board a boat at a town's quay ({key:interact}) and head out."
@@ -2611,7 +2613,7 @@ mission_tree:
     trade: TRADE
     walls: "TOWN WALLS"
     wood: WOOD PATH
-  branch_label: "{number} · {name}"
+  branch_label: "{number}  ·  {name}"
   done: DONE
   help: HELP
   needs: NEEDS
@@ -3543,6 +3545,13 @@ rail:
   no_steam: No steam
   tender: "Fire {fire} min  Water {water} min"
   unsaved: Not saved
+  yard:
+    name: Rail yard
+    unfinished: Finish the rail yard first
+    no_track: No track at the door
+    not_a_car: Not built here
+    built: "Built a {car}"
+    spur: Part of the rail yard
 roads:
   bill:
     line: "Stakes {stakes}  Gravel {gravel}  {left} of {cells} left  Turns {turns}"
@@ -3813,6 +3822,8 @@ station:
     name: tar kiln
   hangar-bench:
     name: hangar bench
+  rail-yard:
+    name: rail yard
   saw-bench:
     name: saw bench
   windmill:
