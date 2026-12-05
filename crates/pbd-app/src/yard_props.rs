@@ -121,7 +121,6 @@ pub struct Look {
 pub struct YardProps {
     pub parts: BTreeMap<String, (f32, Vec<Look>)>,
     pub nodes: BTreeMap<String, NodeRow>,
-    pub glowing: Vec<Handle<StandardMaterial>>,
 }
 
 impl YardProps {
@@ -167,7 +166,16 @@ impl YardProps {
                             .add(StandardMaterial {
                                 base_color_texture: Some(base),
                                 emissive_texture: glow.clone(),
-                                emissive: LinearRgba::BLACK,
+                                // Full night's glow; the field-lit shader burns
+                                // it by the night's share (`GlowsAtNight`,
+                                // `vehicle-yards` 19).
+                                emissive: if glow.is_none() {
+                                    LinearRgba::BLACK
+                                } else if glass {
+                                    LAMP_GLASS_NIGHT
+                                } else {
+                                    WINDOW_NIGHT
+                                },
                                 perceptual_roughness: if row.texture == "iron" || glass {
                                     0.5
                                 } else {
@@ -175,9 +183,6 @@ impl YardProps {
                                 },
                                 ..default()
                             });
-                    if glow.is_some() {
-                        props.glowing.push(m.clone());
-                    }
                     by_texture.insert(key, m.clone());
                     m
                 }
@@ -247,41 +252,12 @@ impl YardProps {
     }
 }
 
-/// How strongly the windows and the lamps' glass glow at full night.
-const GLOW_NIGHT: f32 = 2.5;
-
-/// The windows and lamp glass glow by night and not by day: their
-/// emissive raised as the daylight at the eye goes.
-pub fn glow_at_night(
-    props: Option<Res<YardProps>>,
-    sun: Option<Res<crate::sky::Sun>>,
-    cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
-    frame: Option<Res<crate::planet::PlanetRenderFrame>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<f32>,
-) {
-    let (Some(props), Some(sun)) = (props, sun) else {
-        return;
-    };
-    let Some(eye) = cameras
-        .iter()
-        .find(|(_, c)| c.is_active)
-        .map(|(t, _)| crate::render_origin::local_of(frame.as_deref(), t.translation()))
-    else {
-        return;
-    };
-    let night = (1.0 - sun.clock.daylight(eye)).clamp(0.0, 1.0);
-    if (night - *last).abs() < 0.02 {
-        return;
-    }
-    *last = night;
-    let k = night * GLOW_NIGHT;
-    for handle in &props.glowing {
-        if let Some(m) = materials.get_mut(handle) {
-            m.emissive = LinearRgba::rgb(k, k * 0.85, k * 0.6);
-        }
-    }
-}
+/// The windows' glow at full night.
+const WINDOW_NIGHT: LinearRgba = LinearRgba::rgb(2.5, 2.125, 1.5);
+/// A lamp's glass at full night: the terrain lanterns' own HDR glow,
+/// `(1.0, 0.80, 0.46) * lamp_glow` (6.0, `config.rs`), so the bloom gives
+/// it the halo a lantern block has.
+const LAMP_GLASS_NIGHT: LinearRgba = LinearRgba::rgb(6.0, 4.8, 2.76);
 
 #[cfg(test)]
 mod tests {

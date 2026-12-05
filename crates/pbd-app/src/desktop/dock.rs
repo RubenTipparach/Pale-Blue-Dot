@@ -776,6 +776,8 @@ pub fn show(
             Visibility::default(),
             LitByField,
             LitLikeTerrain,
+            // The lamps' glass burns at night (`vehicle-yards` 19).
+            pbd_app::field_light::GlowsAtNight,
             YardView { site, lamp },
         ));
         root.with_children(|parent| {

@@ -772,7 +772,6 @@ pub fn run_pumps(
 pub fn plugin(app: &mut App) {
     app.init_resource::<DockGates>()
         .init_resource::<DockDrives>()
-        .add_systems(Update, crate::yard_props::glow_at_night)
         .add_systems(
             Update,
             (follow_gates, run_pumps)

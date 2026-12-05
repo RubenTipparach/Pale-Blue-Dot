@@ -2248,3 +2248,56 @@ Survival: `pump_stroke_pts` **5.0** a pull, a hard effort now that each one
 moves a layer (recommendation taken, ask only with screenshots). The app
 test now has one pull lift the 50 cells of the top layer and the next the
 layer under it, the readout falling 7, 6, 5.
+
+## 19. The yard's props unlit at night, the coping lamps dead (owner, 2026-12-05)
+
+The owner, at night at yard-cp (about 46.04 S 2.63 E): "elements not lit:
+gate, pump house, workyard, also the lamps are not emitting a light halo
+like the torch does". The sandstone coping, the dock walls and the ground by
+the lamps take the lamps' light; the gate, the pump house, the office, the
+gantry and the keel blocks stay flat dark, and the lamp heads look dead.
+
+**Finding 1: the plot props bake their light from the wrong places.** Every
+prop a cut places (the gate, the keel blocks, the pump house, the office,
+the hangars' props, and the wall props beside them) is drawn under its
+plot's root, which carries `LitByField` and `LitLikeTerrain`, and each mesh
+carries a `BakedField`, so it is baked vertex by vertex as a town's outside
+is (`field_light::bake_town_outsides`). That bake reads each vertex's
+position as planet-local, as a plot's own meshes are. But a prop is one
+shared mesh in the prop's own frame (a few metres round its foot), placed
+by its holder's transform. So every vertex was baked at `up * ground` for
+`up` the direction of a point near the planet's centre: the field read at
+scattered places across the world, in no relation to the yard, the same
+bake written into the one mesh every instance shares. At night that reads
+no sky and no lamp: dark. Fixed by giving each placed prop its own mesh
+with its holder's transform baked into its vertices (positions placed,
+normals turned by the inverse scale), spawned straight under the plot's
+root, so its positions are planet-local as the bake expects
+(`builds::placed`).
+
+**Finding 2: the lamps' glass and the windows lose their glow.**
+`yard_props::glow_at_night` raises the emissive of the props' plain
+`StandardMaterial`s at night. But every one is under a `LitByField` root,
+and `take_the_field` swaps it for a field-lit copy made once; and a
+terrain-lit mesh's emissive is dropped unless its root carries
+`GlowsAtNight`. So the glass never burned. Fixed: the glowing materials
+carry their full night emissive from the start, the coping lamps' roots
+and the plot props' holders carry `GlowsAtNight`, and the shader burns it
+by the night's share (`field_lit.wgsl`), as Metropoline's windows do; the
+CPU system is gone. The lamp glass burns at the terrain lanterns' own HDR
+glow, `(1.0, 0.80, 0.46) * lamp_glow` (6.0, `config.rs`), so the lite
+bloom gives it the same halo a lantern block and a torch's flame have; the
+windows keep 2.5.
+
+**The light the lamps cast was already right.** A finished yard's coping
+lamps are lamps in the cell light field (`planet_column`, "a finished
+shipyard's coping lamp"), which is the light on the coping and the ground
+round them. No Bevy point light is added; the fix costs nothing a frame
+beyond the props' own meshes, which were drawn before (a few thousand
+vertices more memory for the per-instance meshes, baked once).
+
+The gantry and the lamps themselves are drawn on their own roots (they
+move, or are placed per frame) and are lit at their bounds' corners, not
+baked; the night stills that check them are owed (the build at the time
+started on a crash in unrelated in-progress UI work), for the desktop
+session.
