@@ -83,9 +83,11 @@
       (the Mac, GPU).
 - [ ] For the desktop session's playtest: the owner's mouth walked, the
       spill's tip and the bay.
-- [ ] (b) The staircase of pools at a mouth and how a fall meets the sea:
-      a new tab of M31 (Waterfall Look) running `water.wgsl`'s terms beside
-      today's look; the game waits for the owner's approval (design 9.4).
-- [ ] (a2) Foam where a river runs into the sea: with (b)'s mockup.
+- [x] (b) The mockup: M31 version 3's Mouth tab (design 9.4), today's
+      four pools beside one fall and rapids, foam and fresh water, white
+      water and the estuary bed; published, on the tracker.
+- [ ] (b) The owner's approval of the Mouth tab; the game waits on it.
+- [ ] (a2) Foam where a river runs into the sea: in the Mouth tab; built
+      only on its approval.
 - [ ] (a3) An estuary bed (version 18): planned, waits on the desktop's
       screenshots after (a1).

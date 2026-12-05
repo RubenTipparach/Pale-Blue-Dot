@@ -420,9 +420,33 @@ saw, so (b) is needed for the mouth to read well, and it is two things:
 
 Both are built in a mockup first, running `water.wgsl`'s terms beside
 today's look (the fall look of `dc0c5cb`), and the game waits for the
-owner's approval. Not made in this step: it is the next one, as a new tab
-of M31 (Waterfall Look, `waterfall.html`), which already runs the game's
-fall terms (CLAUDE.md, "Update the existing artifact").
+owner's approval.
+
+**The mockup:** M31 (Waterfall Look) version 3, its Mouth tab,
+https://claude.ai/artifact/JprGVi6zooFPxYUL1pfUSk#mouth
+(`docs/mockups/waterfall.html`, `docs/mockups/waterfall/mouth.js`). The
+owner's mouth cell for cell (the four pools, the spill at its measured
+heights, the canyon's sand banks, the bay), drawn by the page's port of
+`water.wgsl` at `dc0c5cb` with the corner rule and (a1):
+- **River**: Today (four pools), One fall (the river at +18 m to the
+  canyon's lip, one 18 m fall into a plunge pool at the sea's level),
+  Rapids (a layer a cell over 18 cells, in a gorge);
+- **Foam and fresh water** (a2): the foot's churn carried in streaks down
+  the spill and out across the seam, read with the fall froth's own noise
+  in a frame moving with the water; the river's silted water blending into
+  the sea's over a fan about 25 m out, the sea there streaming outward;
+- **White water** on Rapids: fast sloped tops streaked white;
+- **Estuary bed** (a3): the canyon's last cells five wide on a 1 m bed,
+  banks stepped down a layer a cell to the beach;
+- day and night (two lamps on the canyon's lip at the mouth, one on the
+  plateau), rain, splash, four views (from the sea as the owner stood, the
+  seam, the falls, above).
+
+The page gives the depth under each top from its cells, where the game reads
+its depth buffer; the Look tab's port used a fixed 0.35 m. The proposed
+terms run in their own block of the fragment, only when toggled. Drafted,
+waiting on the owner (recommendation, if asked: One fall with foam and
+fresh water; the estuary bed where a mouth is not a canyon).
 
 ### 9.5 What (a1) changed, measured
 
