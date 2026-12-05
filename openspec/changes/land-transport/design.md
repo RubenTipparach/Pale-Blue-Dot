@@ -770,6 +770,192 @@ taken (ask only with screenshots).
   24). A train is not shown moving to a joined player (decision 23).
 - **`rail-track` stacks to 64**, as the other building goods do.
 
+## The rest of the railway (owner, 2026-12-05)
+
+**The owner, 2026-12-05:** "Build the rest of train stuff." Then, the same
+day:
+
+- "3 types of train cars: freight, passenger, locomotive";
+- "Locomotives require a coal cart to shovel fuel into the loco";
+- "Tank engine is a better name sorry".
+
+What is the owner's: the list decision 25 left unbuilt is built now
+(joining tracks, smoke, the lamp, sound, the Rail missions, a moving train
+seen by a joined player); there are exactly three kinds of car; a
+locomotive is fed from a coal cart; the locomotive is called "Tank engine".
+**Everything else in decisions 26 to 34 is recommendation taken (ask only
+with screenshots)**: every rule, number, key and name not quoted above.
+Switches and signals still wait for a mockup (task 3.11). Nothing here is
+electric, and `phases.ron` stays at `now: 4`.
+
+### 26. Three cars, and their names
+
+The three built cars are the owner's three: the wagon is the freight car,
+the coach the passenger car, the tank engine the locomotive. No fourth
+kind is added. The names the player reads are "Freight car", "Passenger
+car" and "Tank engine" (the owner's correction keeps the engine's). Only
+locale text changes: the goods' codes (`wagon`, `coach`, `tank-engine`),
+the `CarKind` names in a `train` record and the recipes' codes stay as
+they are, so no save changes.
+
+### 27. The coal cart
+
+- **A coal cart is a freight car coupled next to the tank engine with fuel
+  in its hold.** It is not a fourth kind and has no model of its own: the
+  open wagon, as baked, with its hold's goods. (A baked heaped-coal look
+  for a wagon that holds fuel is left for the desktop session to ask for
+  with a screenshot.)
+- **Fuel reaches the firebox only from it.** On the footplate, the dig
+  button is a shovel stroke: one piece of fuel leaves the coal cart's hold
+  and goes into the firebox, by `steam::Tender::stoke` and the fuels of
+  `steam.ron`, as before. Held, it strokes again every 0.7 s
+  (`shovel_every_s`). The freight car just behind the engine is tried
+  first, then the one ahead; in it, the first slot that holds a fuel.
+- **Refused, with a short line:** no freight car next to the engine
+  ("Needs a coal cart"); one there with no fuel in it ("No fuel in the
+  coal cart"); the firebox full ("The firebox is full").
+- **F beside the engine with fuel in hand no longer stokes it.** The
+  `Stoke` prompt is gone. Water is as it was: F with a water bucket in
+  hand fills the tank. No shovel tool is asked for in hand, and there is
+  no stroke animation yet (an animation goes through a mockup first).
+- **Written** as two records in one store: the coal cart's `hold <id>`
+  first, then the `train` with its tender. Stopped between the two, a
+  piece of fuel is lost, never doubled.
+- **Saves.** A train already in a save keeps the fire and water its record
+  holds and burns them down as before; nothing is reset and no record
+  changes shape. A test holds it.
+- The mission event: a stroke that lands raises `Drive` with
+  `tank-engine`.
+
+### 28. Two tracks join into one
+
+- **When.** A cell of track laid on from a track's end joins that track to
+  another whose end cell is across a side of the new cell, if the one
+  chain keeps decision 16's rules. And with track in hand, the place
+  button aimed at a track's end cell that is already across a side of
+  another track's end cell joins the two; that takes no good, as closing
+  a loop takes none.
+- **Refused** as any lay is ("Too sharp a turn", "Too soon after a bend",
+  "Too steep here", "This track is full"), and while a car stands within
+  `max_fillet + 1` cells of the join on either track ("A train is on it"):
+  a join can put a bend at the meeting cells, and a bend's arc moves the
+  line under whatever stands there. A lay whose join is refused still lays
+  its cell; the tracks stay two.
+- **The record.** The longer track keeps its id (the lower id on a tie);
+  the other's cells are added at the meeting end, turned round if they run
+  the other way, and the other is marked `gone` with its cells kept. Cell
+  indices of the kept track do not move (`base` drops when cells are added
+  at its start).
+- **Trains on the track that went** are re-homed: the cell under a train's
+  place is found in the kept track, its place and facing follow. One rule
+  does it (`track::rehomed`), used at the join and again whenever a train's
+  record names a track that is gone or wholly inside a longer one. So the
+  three writes (the joined track, the other marked gone, each train moved)
+  may be cut short anywhere and the world reads back whole: a track whose
+  cells all lie in a longer track is not drawn twice, and a train naming
+  it stands on the longer one.
+
+### 29. Smoke
+
+Puffs are the baked cards of `steam_props.glb` (`steam_smoke_*`,
+`tools/art/steam_props.py`) in the fire's smoke material, moved by code as
+the boiler's are. An engine with fire and water puffs from its chimney's
+mouth: one puff a chuff while it runs (decision 31), one every 1.6 s
+standing. A puff is left where it was born, in the body's frame, so a
+running engine trails its smoke; it rises 2.4 m over 3.2 s, swelling and
+thinning away by the boiler's own `puff_pose`, so none appears or vanishes
+whole. Twelve puffs an engine at most. Drawn only.
+
+### 30. The lamp
+
+The tank engine's bake gains a brass lamp on its smokebox door
+(`rail_models.py`). From dusk to dawn (the town lamps' switch), an engine
+that has fire lights the ground ahead of it: a moving light in the short
+list the field-lit shaders add per pixel, as the raft's lantern is
+(`vehicles::lamps`), with the post lantern's level, tint and falloff from
+`pbd_core::light::carried_light`. It casts no shadow, as no carried light
+does, and nothing is saved. Decision 7's baked cell field cannot hold a
+light that moves every frame; this is the game's one way for one.
+
+### 31. Sound
+
+By the `sound-effects` skill: recorded CC0 first, each original named in
+`assets/audio/sfx/SOURCES.md` and `AUDIO_SOURCES.md`, mono, placed at the
+car in the body's frame.
+
+| cue | heard | from |
+| --- | --- | --- |
+| `train_chuff` | one exhaust beat | the chimney, four to a turn of the driving wheels (a beat every 0.66 m), never more than eight a second |
+| `train_wheels` (loops) | wheels on rail | each train that moves, louder and higher with speed |
+| `train_whistle` | the whistle | the place button on the footplate, with steam |
+| `shovel_coal` | a shovel of coal | each stroke that lands |
+
+Their levels and distances are `assets/config/audio/cues.ron` rows. A
+whistle blown by one player is not sent to the others yet.
+
+### 32. The Rail missions
+
+A `rail` branch of the infrastructure tree, after the Steam branch's
+`steel`, six missions, config and locale only. `Missions::knows` learns
+the events the railway already raises (`Place` with `rail-track` and each
+car's code, `Travel` and `Haul` with `train`, and decision 27's `Drive`
+with `tank-engine`). No recipe is locked behind a mission: the railway's
+recipes stay offered as they were, so no save loses one.
+
+| id | title | objectives | needs | coins |
+| --- | --- | --- | --- | ---: |
+| `track` | Lay a line | place 12 `rail-track` | `steel` | 20 |
+| `freight` | A freight car | place 1 `wagon` | `track` | 20 |
+| `engine` | A tank engine | place 1 `tank-engine` | `freight` | 40 |
+| `coal-cart` | The coal cart | drive `tank-engine` 4 (four strokes) | `engine` | 30 |
+| `run` | Under steam | travel 200 m by `train` | `coal-cart` | 30 |
+| `passengers` | Passengers and freight | place 1 `coach`, haul 200 m by `train` | `run` | 40 |
+
+### 33. A train seen by a joined player
+
+The host is the authority, as `multiplayer` design 8 has it: the host's
+game steps every train and writes every rail record, and a joined game
+draws what it is told.
+
+- **Records.** The host's in-process server publishes the world's
+  `rail-track` and `train` records to everyone joined, each one that is
+  new or changed since it was last sent (`Server::publish_rail`, four
+  times a second), and all of them to a player who joins
+  (`Server::send_rail`), as `ToClient::Record`. Until now a record the
+  host's own game wrote was never sent, so a joined player saw no track
+  at all.
+- **Motion.** While a train moves, and once more when it stands, the host
+  sends `ToClient::Train { train, track, u, speed }` ten times a second:
+  its place on its track and its speed along its facing. The joined game
+  sets the train there and runs it on at that speed between messages, on
+  its own copy of the track's line; the stopped message sets it down
+  exactly. Nothing in it is an `f32` position: a place is a cell index on
+  a track both games hold.
+- **Protocol 13**, and the oldest spoken is 13: a version 12 game cannot
+  read `Train`.
+- **A joined player rides, and no more yet.** F boards any car as a
+  passenger and steps down again. Laying and taking up track, setting cars
+  down, driving, shovelling, filling, coupling and uncoupling are the
+  host's: a joined player who tries is told "Only the host can do that".
+  Those become requests the server decides when the railway's rules move
+  into `pbd-server`, with the carts'. A dedicated server with no host
+  game steps no trains; its tracks and standing trains are still sent.
+- A joined game's smoke, lamp and sounds come from the same drawing code
+  on what it was sent.
+
+### 34. Saves, and what is still not built
+
+- **No record kind, schema or field is added**; no generation change. A
+  joined track is a `rail-track` record as before, the one that went is
+  the `gone` record the format already had. A save from before this round
+  opens with every record as it was; tests hold a pre-join save, a train
+  with fire in its tender and a save with no rail record.
+- **Still not built:** switches, sidings off one track and signals (task
+  3.11, a mockup first); a joined player's own rail requests (decision
+  33); the whistle heard by other players; a stroke animation and a
+  heaped look for the coal cart (decision 27); a water crane and coaling
+  stage (decision 20); cars and trucks.
+
 ## Risks / Trade-offs
 
 - **One-cell roads jam.** Two carts meeting on a one-cell road cannot pass.

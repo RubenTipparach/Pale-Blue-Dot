@@ -71,14 +71,49 @@ pieces, cut and fill, platforms, the three cars).
       with no rail record reads the same records after the rail systems
       have run. 3.5 to 3.9 proven: `rail::tests` in `pbd-app` (7).
       How the span, the cars and the platform edges look is 3.12's.
-- [ ] 3.10 A Rail branch of the infrastructure missions (design 24),
-      after the Steam branch lands.
 - [ ] 3.11 Switches and sidings off one track; signals. Not designed
       (design 16); wait for a mockup.
 - [ ] 3.12 How it looks and plays: the track's span, the three cars, the
       wheels turning, a train driven round a loop and up a grade, a
       platform's edge, by day and at night; a train seen moving by a
       joined player. For the desktop session's playtest.
+
+### The rest of the railway (owner, 2026-12-05: "Build the rest of train stuff.")
+
+Design 26 to 34.
+
+- [x] 3.13 The write-up: design 26 to 34, the spec deltas, these tasks.
+      Verify: `openspec validate --all`.
+- [ ] 3.14 Design 26: the cars read "Freight car", "Passenger car" and
+      "Tank engine". Verify: the locale test, and a test that the three
+      kinds are all there are.
+- [ ] 3.15 Design 27: the coal cart. Verify: core and app tests of a
+      stroke from the freight car behind and the one ahead, each refusal,
+      and a saved engine keeping its fire.
+- [ ] 3.16 Design 28: two tracks join. Verify: core tests of a join in
+      line, turned round, refused, and of a join cut short read back; an
+      app test that a train on the joined track is where it was after a
+      reload.
+- [ ] 3.17 Design 29 and 30: smoke and the lamp, the lamp baked on the
+      engine. Verify: `rail_models.py --check`, tests of the puff's
+      timing and of the lamp lit only at night with fire.
+- [ ] 3.18 Design 31: the four cues, cut from CC0 recordings, with their
+      rows and sources. Verify: the cue book test, `inspect_sfx.py check`.
+- [ ] 3.10 Design 32: the Rail branch (this was the task left open on
+      2026-12-04). Verify: the tree's count test and a test that each
+      mission is done by its events.
+- [ ] 3.19 Design 33: rail records and a moving train sent to a joined
+      player, protocol 13. Verify: protocol round trips, server tests of
+      what is published and to whom, app tests of a joined game following
+      a train and refusing to write.
+- [ ] 3.20 Design 34: old saves. Verify: an app test that a save from
+      before this round reads the same records after the rail systems
+      have run.
+- [ ] 3.21 How the rest looks, sounds and plays: a join laid, the coal
+      cart shovelled from, smoke trailing, the lamp at night, the four
+      sounds heard, the Rail missions played through, a train driven past
+      a joined player (the Mac hosting, the laptop joining). For the
+      desktop session's playtest.
 
 ## 4. Verification (waits for phase 5)
 
