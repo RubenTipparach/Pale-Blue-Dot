@@ -154,11 +154,20 @@ pub struct Music {
 
 /// Start, keep or fade the music [`Music`] asks for. A new cue (another
 /// name) starts from its offset; the old one fades over its own fade.
-fn play_music(music: Res<Music>, mut mixer: NonSendMut<Mixer>) {
+fn play_music(music: Res<Music>, env: Res<Environment>, mut mixer: NonSendMut<Mixer>) {
     let mixer = &mut *mixer;
     let Some(engine) = mixer.engine.as_mut() else {
         return;
     };
+    // A pause holds the music where it is, and lets it go on after.
+    if env.paused != mixer.music_paused {
+        mixer.music_paused = env.paused;
+        if env.paused {
+            engine.music.pause(tween(0.1));
+        } else {
+            engine.music.resume(tween(0.1));
+        }
+    }
     let same = match (&mixer.music, &music.want) {
         (Some((now, _)), Some(want)) => now.name == want.name,
         (None, None) => true,
@@ -469,6 +478,9 @@ pub struct Mixer {
     dropped: u64,
     /// The music playing on the music bus ([`Music`]): its cue and voice.
     music: Option<(MusicCue, VoiceSound)>,
+    /// The music bus paused with the world's, under the pause menu
+    /// (`intro-cutscene` design 59).
+    music_paused: bool,
 }
 
 pub fn volume_db(percent: u32) -> f32 {
@@ -519,6 +531,7 @@ impl Plugin for AudioPlugin {
             started: 0,
             dropped: 0,
             music: None,
+            music_paused: false,
         };
         if launch.off {
             info!("AUDIO off: --no-audio");

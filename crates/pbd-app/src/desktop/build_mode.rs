@@ -1437,7 +1437,7 @@ pub fn spawn_ui(
                 margin: UiRect::left(px(-250.0)),
                 width: px(500),
                 flex_wrap: FlexWrap::Wrap,
-                padding: UiRect::all(px(8)),
+                padding: kit.panel_padding(Set::Stone),
                 column_gap: px(4),
                 row_gap: px(4),
                 display: Display::None,

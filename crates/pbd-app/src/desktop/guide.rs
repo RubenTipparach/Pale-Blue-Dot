@@ -848,7 +848,7 @@ fn thumbnail(entry: &mut ChildSpawnerCommands) {
                 ..default()
             },
             BorderColor::all(ui_kit::WELL),
-            BackgroundColor(Color::srgb(0.03, 0.07, 0.13)),
+            BackgroundColor(ui_kit::BACKDROP),
         ))
         .with_children(|thumb| {
             let full = || Node {

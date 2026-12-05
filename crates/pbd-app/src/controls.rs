@@ -713,6 +713,40 @@ pub fn slots() -> impl Iterator<Item = Slot> {
     })
 }
 
+/// The name of the key bound to each act, the first key of its first row in
+/// the table: a rebind's key, or the fixed one. What `{key:<act>}` in a
+/// locale line reads (`ui-cleanup` design 4.5).
+pub fn key_names(binds: &KeyBinds) -> BTreeMap<String, String> {
+    let mut names = BTreeMap::new();
+    for group in BINDINGS.iter() {
+        for row in group.rows.iter() {
+            if names.contains_key(row.act) {
+                continue;
+            }
+            let Some(first) = row.keys.first() else {
+                continue;
+            };
+            let label = match slot_at(group, row, 0) {
+                Some(slot) => key_label(binds.key(&slot)),
+                None => first.label(),
+            };
+            if !label.is_empty() {
+                names.insert(row.act.to_string(), label.to_string());
+            }
+        }
+    }
+    names
+}
+
+/// Publish [`key_names`] to the locale whenever the bindings change.
+pub fn publish_key_names(binds: Option<Res<KeyBinds>>) {
+    if let Some(binds) = binds
+        && binds.is_changed()
+    {
+        pbd_core::locale::set_key_names(key_names(&binds));
+    }
+}
+
 /// The slot of a group's row at a key, if it is one.
 pub fn slot_at(group: &'static Group, row: &'static Binding, index: usize) -> Option<Slot> {
     is_slot(row, *row.keys.get(index)?).map(|default| Slot {

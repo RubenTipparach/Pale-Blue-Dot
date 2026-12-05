@@ -33,9 +33,12 @@ pub struct BreedingBody;
 const INK: Color = ui_kit::TEXT;
 const DIM: Color = ui_kit::TEXT_DIM;
 const AMBER: Color = ui_kit::TITLE;
-const SIRE: Color = Color::srgb(0.48, 0.74, 0.88);
-const DAM: Color = Color::srgb(0.90, 0.52, 0.62);
-const WARN: Color = Color::srgb(0.93, 0.42, 0.36);
+const SIRE: Color = ui_kit::SIRE;
+const DAM: Color = ui_kit::DAM;
+const WARN: Color = ui_kit::WARN;
+/// The body's tallest before it scrolls, native px: a 450 px window less the
+/// frame, its lintel's row and a margin.
+const BODY_H: f32 = 360.0;
 /// A gene bar's width, native pixels.
 const BAR: f32 = 150.0;
 
@@ -59,12 +62,18 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                 .spawn(menu::framed(&kit, Set::Stone, 600.0))
                 .with_children(|panel| {
                     menu::lintel(panel, &kit, tr("breeding.breeding"));
+                    // Fits a 450 px window; a long herd scrolls with the
+                    // wheel (`ui-cleanup` design 4.7).
                     panel.spawn((
                         Node {
                             flex_direction: FlexDirection::Column,
                             row_gap: px(4),
+                            max_height: px(BODY_H),
+                            overflow: Overflow::scroll_y(),
                             ..default()
                         },
+                        ScrollPosition::default(),
+                        menu::WheelScrolls,
                         BreedingBody,
                     ));
                 });

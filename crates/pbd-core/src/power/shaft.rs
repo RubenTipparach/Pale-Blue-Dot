@@ -101,10 +101,15 @@ impl Piece {
                 layer.saturating_add(1),
                 layer.saturating_add(1),
             ),
-            M::WaterWheel | M::WaterMill => Self::new(cell, layer, PieceKind::Source),
-            M::Grinder | M::Mixer | M::SawBench | M::BeltDrive => {
-                Self::new(cell, layer, PieceKind::Consumer)
+            M::WaterWheel | M::WaterMill | M::SteamEngine => {
+                Self::new(cell, layer, PieceKind::Source)
             }
+            M::Grinder
+            | M::Mixer
+            | M::SawBench
+            | M::BeltDrive
+            | M::RollingMill
+            | M::AdvancedBlastFurnace => Self::new(cell, layer, PieceKind::Consumer),
             _ => return None,
         })
     }
@@ -584,6 +589,8 @@ pub fn shaft_code(material: Material) -> Option<&'static str> {
         Material::Mixer => Some(super::SHAFT_MIXER),
         Material::SawBench => Some(super::SHAFT_SAW),
         Material::Windmill => Some(super::MILLSTONES),
+        Material::RollingMill => Some(super::SHAFT_ROLLING_MILL),
+        Material::AdvancedBlastFurnace => Some(super::SHAFT_BLAST_FURNACE),
         _ => None,
     }
 }
@@ -594,6 +601,8 @@ pub fn drive_name(material: Material) -> Option<&'static str> {
         Material::Grinder => Some("shaft-grinder"),
         Material::Mixer => Some("shaft-mixer"),
         Material::SawBench => Some("saw"),
+        Material::RollingMill => Some("rolling-mill"),
+        Material::AdvancedBlastFurnace => Some("shaft-furnace"),
         _ => None,
     }
 }

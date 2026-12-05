@@ -167,6 +167,9 @@ pub struct VehiclePlugin;
 impl Plugin for VehiclePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(carts::CartsPlugin);
+        // The railway shares the fleet's ids and the carts' buttons
+        // (`land-transport` design 15 to 24).
+        app.add_plugins(crate::rail::RailPlugin);
         app.add_systems(PreStartup, init_fleet)
             .init_resource::<Aboard>()
             .init_resource::<VehicleControls>()

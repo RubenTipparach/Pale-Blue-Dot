@@ -84,4 +84,6 @@ The viewer turns it by dragging across it; it never turns on its own.
 ## 6. A still
 
 `--menu ship-builder` opens the builder with no yard and the first preset in
-hand, for a capture; Lay finds no yard there and does nothing.
+hand, for a capture; Lay finds no yard there and does nothing. It needs
+`--walk`: a still with no walking leaves the ships out, and the builder's
+systems wait for `Ships`.

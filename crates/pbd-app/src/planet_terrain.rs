@@ -451,6 +451,8 @@ pub fn render_code(material: Material) -> u32 {
         | Material::BlastFurnace
         | Material::AdvancedBlastFurnace
         | Material::RollingMill
+        | Material::SteamBoiler
+        | Material::SteamEngine
         | Material::GlassKiln
         | Material::TarKiln => 5,
         Material::Loom => WOOD,

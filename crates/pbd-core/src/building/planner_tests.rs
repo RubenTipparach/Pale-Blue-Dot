@@ -612,9 +612,9 @@ fn a_missing_setting_reads_free() {
 fn every_preset_passes_at_every_size() {
     let t = tun();
     let p = presets();
-    assert_eq!(p.presets.len(), 13);
+    assert_eq!(p.presets.len(), 14);
     let ids: BTreeSet<&str> = p.presets.iter().map(|x| x.id.as_str()).collect();
-    assert_eq!(ids.len(), 13, "preset ids are unique");
+    assert_eq!(ids.len(), 14, "preset ids are unique");
     let costs = CostTable::shipped();
     for preset in &p.presets {
         assert!(costs.kit(&preset.kit).is_ok(), "{}", preset.id);

@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use pbd_app::planet::{PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{self, KitText, UiKit};
+use pbd_app::ui_kit::{self, KitPiece, KitText, Set, UiKit};
 use pbd_app::ui_kit::{Localized, tr};
 use pbd_app::walking::WalkingReadout;
 use pbd_core::accept::PackMove;
@@ -247,11 +247,13 @@ pub fn find_hold(
     mut view: ResMut<HoldView>,
     frame: Option<Res<pbd_app::planet::PlanetRenderFrame>>,
     mut panels: Query<&mut Node, (With<HoldPanel>, Without<PackCell>, Without<ChestPanel>)>,
-    (carts, cart_state, fleet, mut squares): (
+    (carts, cart_state, fleet, mut squares, wagons): (
         Query<(Entity, &pbd_app::vehicles::carts::CartThing)>,
         Option<Res<pbd_app::vehicles::carts::Carts>>,
         Option<Res<pbd_app::vehicles::Fleet>>,
         Query<(&PackCell, &mut Node), (Without<HoldPanel>, Without<ChestPanel>)>,
+        // A rail wagon's hold (`land-transport` design 19).
+        Query<(Entity, &pbd_app::rail::CarThing)>,
     ),
     (fine, mut open_chest, mut chest_panels): (
         Option<Res<PlanetFine>>,
@@ -310,7 +312,21 @@ pub fn find_hold(
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|(e, t, _)| (e, t))
         })
-        .map(|(e, t)| (e, t.cart.id, cart_size(t.cart.kind)));
+        .map(|(e, t)| (e, t.cart.id, cart_size(t.cart.kind)))
+        // Else a rail wagon in reach, at its own size.
+        .or_else(|| {
+            let feet = walkers
+                .iter()
+                .next()
+                .map(|p| p.0.as_dvec3() - frame_now.physics_center())?;
+            wagons
+                .iter()
+                .filter(|(_, car)| car.hold > 0)
+                .map(|(e, car)| (e, car, car.at.distance(feet)))
+                .filter(|(_, _, d)| *d <= HOLD_REACH_M)
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(e, car, _)| (e, car.id, car.hold))
+        });
     let found_cart = with_cart.filter(|_| *screen == Screen::Pack);
     // An open chest comes first (`storage-chests` design 3).
     let found = if chest.is_some() {
@@ -503,8 +519,10 @@ pub const PACK_COLUMN: f32 = 10.0 * slots::SLOT;
 // 2026-11-20: "why so much empty space on inventory?").
 pub const PACK_PANEL: (f32, f32) = (PACK_COLUMN + 2.0 * RIM, 160.0);
 pub const CRAFT_PANEL: (f32, f32) = (super::craft::CRAFT_COLUMN + 2.0 * RIM, 214.0);
-/// The rock's rim, inside which everything stands.
-pub const RIM: f32 = 14.0;
+/// A frame's padding: the stone frame's content inset (13, `slices.json`)
+/// plus one spacing step (`ui-cleanup` design 1.3), inside which everything
+/// stands. Pinned to the kit by `the_rim_is_the_frames_inset_and_a_step`.
+pub const RIM: f32 = 15.0;
 
 /// The pack's panel: the approved base rock baked at the pack's own size
 /// (`rock_panels.pack-wide`, 464 x 200 native px), in two columns
@@ -512,8 +530,9 @@ pub const RIM: f32 = 14.0;
 /// wider", "I expect craft to be a menu on the side not on the bottom").
 /// Left, under the PACK lintel: the thirty slots, and the hotbar's ten at
 /// the column's foot. Right, under the CRAFT lintel: the hands' recipes and
-/// the chosen one's row. No close button (owner, 2026-11-14: "In desktop esc
-/// will do just fine"; I shuts it too) and no line of instructions.
+/// the chosen one's row. One square close in the rightmost panel's corner
+/// (`ui-cleanup` design 1.1); Esc and I shut it too. No line of
+/// instructions.
 pub fn spawn(
     mut commands: Commands,
     icons: Res<ItemIcons>,
@@ -526,7 +545,9 @@ pub fn spawn(
     // crafting box sepereate", the pack on the left, a taller craft panel on
     // the right), each on the kit's stone frame at the size it holds: no
     // baked rock is the pack's own size alone.
-    let (hold_rock, (hold_w, _)) = kit.rock("pack");
+    // The hold grows with its rows: the stone frame, never a rock
+    // stretched (`ui-cleanup` design 1.2 D), as wide as the pack's rock was.
+    let (hold_w, _) = kit.slices.rock_panels["pack"];
     commands
         .spawn((
             Node {
@@ -564,6 +585,7 @@ pub fn spawn(
                         },
                     ))
                     .with_children(|panel| {
+                        menu::close_x(panel, kit, Set::Stone);
                         panel
                             .spawn(Node {
                                 width: px(PACK_COLUMN),
@@ -579,7 +601,12 @@ pub fn spawn(
                                         ..default()
                                     })
                                     .with_children(|top| {
-                                        menu::lintel(top, kit, tr("pack.pack"));
+                                        menu::title_board(
+                                            top,
+                                            kit,
+                                            pbd_app::ui_kit::Set::Stone,
+                                            tr("pack.pack"),
+                                        );
                                         for row in 0..PACK / SLOTS {
                                             slot_line(top, kit, &atlas, SLOTS + row * SLOTS);
                                         }
@@ -638,6 +665,7 @@ pub fn spawn(
                         },
                     ))
                     .with_children(|panel| {
+                        menu::close_x(panel, kit, Set::Stone);
                         super::craft::spawn_pack_craft(panel, kit, &atlas, &recipes);
                     });
                 });
@@ -656,9 +684,10 @@ pub fn spawn(
                 .with_children(|layer| {
                     layer
                         .spawn((
-                            hold_rock,
+                            kit.nine(Set::Stone, "frame"),
+                            KitPiece(Set::Stone.key("frame")),
                             Node {
-                                width: px(hold_w),
+                                width: px(hold_w as f32),
                                 padding: UiRect::all(px(RIM)),
                                 flex_direction: FlexDirection::Column,
                                 display: Display::None,
@@ -1119,6 +1148,38 @@ mod tests {
             5,
             "an oak lintel over each column, STATS, PACK and CRAFT, over a raft's HOLD and over a chest"
         );
+        // One square close per lintelled panel, on its frame's corner
+        // (`ui-cleanup` design 12; `one_close_x` shows the rightmost).
+        let mut xs = world.query_filtered::<(&ChildOf, &Node, &ImageNode), With<menu::CloseX>>();
+        let xs: Vec<(Entity, Node, Handle<Image>)> = xs
+            .iter(world)
+            .map(|(p, n, i)| (p.parent(), n.clone(), i.image.clone()))
+            .collect();
+        assert_eq!(xs.len(), 5, "STATS, PACK, CRAFT, HOLD and CHEST");
+        let close = world.resource::<UiKit>().image("close-idle");
+        for (parent, node, image) in xs {
+            assert_eq!(image, close, "the kit's square close");
+            assert_eq!(
+                world.get::<ImageNode>(parent).map(|i| i.image.clone()),
+                Some(rock.clone()),
+                "its parent is the frame"
+            );
+            assert_eq!(
+                (node.top, node.right),
+                (
+                    px(-pbd_app::ui_kit::CLOSE_OUT),
+                    px(-pbd_app::ui_kit::CLOSE_OUT)
+                )
+            );
+            assert_eq!((node.width, node.height), (px(16), px(16)));
+        }
+        // No rock is stretched: the hold and a container grow on the stone
+        // frame (`ui-cleanup` design 1.2 D).
+        let pack_rock = world.resource::<UiKit>().image("rock/pack");
+        assert_eq!(
+            images.iter(world).filter(|i| i.image == pack_rock).count(),
+            0
+        );
         let mut cells = world.query_filtered::<&ImageNode, With<PackCell>>();
         let n = cells.iter(world).count();
         assert_eq!(
@@ -1136,6 +1197,16 @@ mod tests {
             rows.iter(world).count(),
             1 + pbd_core::inventory::Tool::ALL.len()
         );
+    }
+
+    /// The pack's frame pads by the frame's inset and a step, so `RIM` is
+    /// the kit's (`ui-cleanup` design 1.3).
+    #[test]
+    fn the_rim_is_the_frames_inset_and_a_step() {
+        let mut app = App::new();
+        pbd_app::ui_kit::install_bare(&mut app);
+        let kit = app.world().resource::<UiKit>();
+        assert_eq!(RIM, kit.inset(Set::Stone) + pbd_app::ui_kit::S1);
     }
 
     fn kit() -> Slots {

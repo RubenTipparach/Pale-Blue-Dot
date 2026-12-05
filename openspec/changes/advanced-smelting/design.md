@@ -27,6 +27,15 @@ This replaces the single steel furnace of the first draft.
   steel ingot. Small batches, a slow melt. Enough for fittings, tools,
   boilers and a first small craft, not for hulls.
 
+> **Changed 2026-12-04 (`steam-and-coal-power` design 7).** The owner:
+> "no electrical stuff yet, still mechanical, but steam adds a layer of
+> efficiency to that which is dependent of water or wind". Rung 2 is driven
+> by a shaft now (a water wheel, a windmill or a steam engine turning it),
+> not by a motor on a power line, and neither station's recipe takes a
+> motor. A rolling mill or an advanced blast furnace a save already has on
+> a line keeps running from it. Where this design says "hydro power",
+> "power line" or "motor" below, read it with that change.
+
 **Rung 2: advanced blast furnace and rolling mill (hydro power).**
 - An **advanced blast furnace** (taller, brick-lined, with hot-blast stoves
   beside it) takes a full charge at once: 8 iron ingot and 3 coke give 8

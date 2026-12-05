@@ -42,6 +42,8 @@ pub(crate) mod tier_gpu;
 pub(crate) mod topology;
 #[path = "planet_trees.rs"]
 pub(crate) mod trees;
+/// The detailed trees' kit, for the far canopy's bake (`intro-cutscene` 58).
+pub use trees::kit as tree_kit;
 /// The tree kit's tiles, for the planted trees' draw (`regrow-everything` 4).
 pub use trees::read_textures as tree_textures;
 #[cfg(test)]
@@ -369,6 +371,94 @@ pub(crate) fn flora_world_tables(roster: &pbd_core::flora_kit::Roster) -> ([UVec
         0,
     );
     (mix, world)
+}
+
+/// The far canopy's tables (`intro-cutscene` design 58): per biome its
+/// crown colour and the cells a tree covers from above, and from the side
+/// four biomes a lane; nought where a biome grows no tree.
+pub(crate) fn canopy_tables() -> ([Vec4; 8], [Vec4; 2]) {
+    let cfg = terrain_config();
+    let w = cfg.cell_width_m();
+    let cell_m2 = 0.5 * 3f32.sqrt() * w * w;
+    let roster = cfg.flora.roster();
+    let kit = trees::kit();
+    let mut top = [Vec4::ZERO; 8];
+    let mut side = [0.0f32; 8];
+    for b in 0..8 {
+        let density = cfg.trees.density[b] as f32;
+        if let Some(c) = pbd_core::tree_kit::canopy(kit, roster, b, density, cell_m2) {
+            top[b] = Vec4::new(c.colour[0], c.colour[1], c.colour[2], c.top_m2 / cell_m2);
+            side[b] = c.side_m2 / cell_m2;
+        }
+    }
+    static LOGGED: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+    if let Ok(mut logged) = LOGGED.lock()
+        && *logged != Some(terrain::generator_version())
+    {
+        *logged = Some(terrain::generator_version());
+        info!(
+            "CANOPY generator {}: per biome colour and cells from above, from the side {:?} {:?}",
+            terrain::generator_version(),
+            top.map(|v| v.to_array().map(|x| (x * 1000.0).round() / 1000.0)),
+            side.map(|x| (x * 100.0).round() / 100.0)
+        );
+    }
+    (
+        top,
+        [
+            Vec4::new(side[0], side[1], side[2], side[3]),
+            Vec4::new(side[4], side[5], side[6], side[7]),
+        ],
+    )
+}
+
+/// MEASUREMENT (`intro-cutscene` design 58): `PBD_CANOPY_OFF=1` draws as
+/// before the far canopy: no canopy on the ground or the far sphere, and the
+/// trees' reach coming on at once, so the change can be shot before and
+/// after from one build.
+pub fn canopy_off() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PBD_CANOPY_OFF").is_ok_and(|v| v.trim() == "1"))
+}
+
+/// The trees' reach by time (`intro-cutscene` design 58; owner, 2026-12-04:
+/// "Just make sure the transition from no trees to trees is seamless"):
+/// above the cutoff altitude no tree is drawn, and crossing it the trees
+/// dissolve in, or out, over the trees' fade time instead of all at once.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TreeReach {
+    /// How far on, 0..1.
+    pub on: f32,
+    /// Whether it is coming on (else going off).
+    pub coming: bool,
+    last_s: f32,
+}
+
+impl TreeReach {
+    pub fn new(within: bool) -> Self {
+        Self {
+            on: if within { 1.0 } else { 0.0 },
+            coming: within,
+            last_s: f32::NAN,
+        }
+    }
+
+    /// One frame at `now_s`, `within` the cutoff or not.
+    pub fn step(&mut self, within: bool, now_s: f32, fade_s: f32) {
+        let dt = if self.last_s.is_finite() {
+            (now_s - self.last_s).clamp(0.0, 0.25)
+        } else {
+            0.0
+        };
+        self.last_s = now_s;
+        self.coming = within;
+        let rate = if fade_s > 1e-3 { dt / fade_s } else { 1.0 };
+        self.on = if within {
+            (self.on + rate).min(1.0)
+        } else {
+            (self.on - rate).max(0.0)
+        };
+    }
 }
 
 /// `flora_world.w`: a garden world's meadows' strength, f32 bits, nought
@@ -1145,6 +1235,14 @@ struct PlanetParams {
     // (w its spread), then the second's. After `sun_tint`, for the same
     // reason.
     moons: [Vec4; 4],
+    // `intro-cutscene` design 58, the far canopy: per biome its trees'
+    // crown colour (linear) and the cells a tree covers from above
+    // (`pbd_core::tree_kit::canopy`); then the cells it covers from the
+    // side, four biomes a lane, and the trees' reach's timed fade: x how
+    // far it has come 0..1, y one while it comes in, z one to draw the
+    // canopy on the ground. After `moons`, for the same reason.
+    canopy: [Vec4; 8],
+    canopy_more: [Vec4; 3],
 }
 
 /// Words of one half of the light buffer: a level per cell, four to a word,
@@ -1636,6 +1734,8 @@ struct PlanetViewGpu {
     ssr_eye: Vec4,
     /// The trees' cross-fade by time (`flora-v2` 13.3).
     tree_fade: TreeFade,
+    /// The trees' reach coming on and going off by time (design 58).
+    tree_reach: TreeReach,
     /// Whether the capture runs this frame, so the next frame's traces have
     /// a history of the frame before them (`reflection-quality` 4).
     captured: bool,
@@ -2314,15 +2414,35 @@ fn prepare_views(
             view.clip_from_view,
             view.clip_from_world,
         );
-        let foliage_range =
-            if camera_position.length() - planet_radius() > foliage_draw_cutoff_altitude() {
-                0.
+        // The trees' reach comes on and goes off by time (`intro-cutscene`
+        // design 58): drawn while it is not wholly off, dissolving over the
+        // trees' fade time as the cutoff is crossed.
+        let mut tree_reach = existing.as_ref().map_or_else(
+            || {
+                TreeReach::new(
+                    camera_position.length() - planet_radius() <= foliage_draw_cutoff_altitude(),
+                )
+            },
+            |gpu| gpu.tree_reach,
+        );
+        tree_reach.step(
+            camera_position.length() - planet_radius() <= foliage_draw_cutoff_altitude(),
+            clock.0,
+            if canopy_off() {
+                0.0
             } else {
-                foliage_draw_distance()
-            };
+                scatter.tree_fade_s
+            },
+        );
+        let foliage_range = if tree_reach.on > 0.0 {
+            foliage_draw_distance()
+        } else {
+            0.
+        };
         let w = &weather_settings;
         let (flora_biome, tuft_ramps, plant_means) = flora_tables();
         let (tree_mix, mut flora_world) = flora_world_tables(terrain_config().flora.roster());
+        let (canopy, canopy_side) = canopy_tables();
         flora_world.w = meadow_word(terrain_config().meadows);
         let (felled, picked) = tunables
             .taken
@@ -2663,6 +2783,17 @@ fn prepare_views(
             moons: moonlight
                 .as_deref()
                 .map_or([Vec4::ZERO; 4], crate::moonlight::Moonlight::packed),
+            canopy,
+            canopy_more: [
+                canopy_side[0],
+                canopy_side[1],
+                Vec4::new(
+                    tree_reach.on,
+                    if tree_reach.coming { 1.0 } else { 0.0 },
+                    if canopy_off() { 0.0 } else { 1.0 },
+                    0.0,
+                ),
+            ],
             // w: there is a history to read, so not while the capture is off,
             // nor the frame it comes back on (REFLECTIONS raised from OFF):
             // the history is then of a frame from before (`reflection-quality`
@@ -2821,6 +2952,7 @@ fn prepare_views(
             ssr_clip,
             ssr_eye,
             tree_fade,
+            tree_reach,
             captured: capture_on,
         });
     }
@@ -3555,3 +3687,23 @@ fn terrain_off_defs() -> Vec<bevy::shader::ShaderDefVal> {
         .map(|p| format!("TERRAIN_OFF_{}", p.to_uppercase()).into())
         .collect()
 }
+
+/// The sky's light on level ground under a clear sky and under a full deck,
+/// at nine heights of the sun over it (`FAR_SKY_E`), rgb (`intro-cutscene`
+/// design 58): the terrain's `sh_irradiance` on a cap, for the far sphere,
+/// which is lit as the ground under it is. Clear first, then the deck.
+pub fn far_sky_fill() -> [Vec4; 18] {
+    std::array::from_fn(|i| {
+        let (half, k) = (i / 9, i % 9);
+        let e = FAR_SKY_E.0 + (FAR_SKY_E.1 - FAR_SKY_E.0) * k as f32 / 8.0;
+        let pair = sky_sh_pair(e);
+        let c: [[f32; 3]; 9] = std::array::from_fn(|j| pair[half * 9 + j].truncate().to_array());
+        Vec3::from_array(pbd_core::sky_light::sh_irradiance(&c, [0.0, 1.0, 0.0]))
+            .max(Vec3::ZERO)
+            .extend(e)
+    })
+}
+
+/// The sun heights [`far_sky_fill`] is taken at, its first and its last
+/// (sines; `far_body.wgsl`'s `FAR_SKY_E`).
+pub const FAR_SKY_E: (f32, f32) = (-0.25, 1.0);

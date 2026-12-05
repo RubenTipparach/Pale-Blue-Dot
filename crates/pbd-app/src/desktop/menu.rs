@@ -72,7 +72,8 @@ pub enum Screen {
     /// A town's plan (`town-growth` 4.1), from its board or the map.
     TownPlan,
     /// The intro cutscene playing (`intro-cutscene` design 23g): every input
-    /// held; only Escape, which skips it, is read.
+    /// held; Space held skips it and Escape opens the pause menu over it,
+    /// which steps back to it (design 59).
     Cutscene,
     /// A finished shipyard's pump house or gantry crane, opened with F on
     /// it (`vehicle-yards` design 11).
@@ -126,8 +127,8 @@ impl Screen {
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,
-            // The cutscene's own skip answers Escape (`intro::skip`).
-            Screen::Cutscene => Screen::Cutscene,
+            // The pause menu over the cutscene, paused (`intro-cutscene` 59).
+            Screen::Cutscene => Screen::Pause,
             Screen::Settings | Screen::Saves | Screen::Multiplayer => Screen::Pause,
         }
     }
@@ -1045,8 +1046,11 @@ pub fn hide_hud_on_title(
     screen: Res<Screen>,
     front: Res<FrontDoor>,
     mut hud: Query<&mut Visibility, With<InPlayHud>>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
-    let want = if on_front_door(*screen, *front) || *screen == Screen::Cutscene {
+    // and under the pause menu over it (`intro-cutscene` design 59)
+    let under = intro.is_some_and(|i| i.paused(*screen));
+    let want = if on_front_door(*screen, *front) || *screen == Screen::Cutscene || under {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -1068,16 +1072,17 @@ pub(super) fn timber_layer(screen: Screen) -> impl Bundle {
     )
 }
 
-/// A panel's frame and layout: `width` native pixels, the frame's 14 px
-/// margin as its padding, children in a column. Oak out of play, the stone
-/// moulding (`frame`) for an in-play panel with no baked rock of its size.
+/// A panel's frame and layout: `width` native pixels, the frame's content
+/// inset plus one step as its padding (`ui-cleanup` design 1.3), children in
+/// a column. Oak out of play, the stone moulding (`frame`) for an in-play
+/// panel with no baked rock of its size.
 pub(super) fn framed(kit: &UiKit, set: Set, width: f32) -> impl Bundle {
     (
         kit.nine(set, "frame"),
         KitPiece(set.key("frame")),
         Node {
             width: px(width),
-            padding: UiRect::all(px(14)),
+            padding: kit.panel_padding(set),
             flex_direction: FlexDirection::Column,
             row_gap: px(3),
             ..default()
@@ -1086,55 +1091,71 @@ pub(super) fn framed(kit: &UiKit, set: Set, width: f32) -> impl Bundle {
 }
 
 /// The carved oak lintel over a panel, its title cut into it (design 3,
-/// accent 1): pegged on the frame's top edge. With it, the panel's X.
+/// accent 1): pegged on the frame's top edge. With it, the panel's X, so
+/// `parent` is the frame itself.
 pub(super) fn lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
-    lintel_in(parent, kit, text, Set::Stone);
+    close_x(parent, kit, Set::Stone);
+    title_board(parent, kit, Set::Stone, text);
 }
 
 /// [`lintel`] on a timber menu (pause, settings, worlds): its X is oak, as
 /// every plaque out of play is.
 pub(super) fn timber_lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
-    lintel_in(parent, kit, text, Set::Oak);
+    close_x(parent, kit, Set::Oak);
+    title_board(parent, kit, Set::Oak, text);
 }
 
-fn lintel_in(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, set: Set) {
-    lintel_with(parent, kit, text, set, false, ());
+/// The lintel alone, for a panel whose title stands in a column inside the
+/// frame (the pack, its craft panel), which puts its X on the frame with
+/// [`close_x`]. Its row holds the X's height under it, so the first line
+/// below starts clear of the X (`ui-cleanup` design 1.1). The board is the
+/// panel's own set: stone over a stone panel, oak over a timber menu
+/// (`ui-cleanup` design 11).
+pub(super) fn title_board(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    set: Set,
+    text: Localized,
+) {
+    title_board_with(parent, kit, set, text, ());
 }
 
-/// [`lintel`] whose title can be changed (`title` marks its text) and
-/// whose X sits inside the frame's top-right corner, clear of its edge: the
-/// pump house's (owner, 2026-12-04: "fix this horrendous ui").
+/// [`lintel`] whose title can be changed (`title` marks its text), its X
+/// inside the frame as every panel's is: the pump house's (owner,
+/// 2026-12-04: "fix this horrendous ui").
 pub(super) fn lintel_inside(
     parent: &mut ChildSpawnerCommands,
     kit: &UiKit,
     text: Localized,
     title: impl Bundle,
 ) {
-    lintel_with(parent, kit, text, Set::Stone, true, title);
+    close_x(parent, kit, Set::Stone);
+    title_board_with(parent, kit, Set::Stone, text, title);
 }
 
-fn lintel_with(
+/// [`title_board`] with `title` on its text.
+fn title_board_with(
     parent: &mut ChildSpawnerCommands,
     kit: &UiKit,
-    text: Localized,
     set: Set,
-    inside: bool,
+    text: Localized,
     title: impl Bundle,
 ) {
-    close_x(parent, kit, set, inside);
+    let board = TITLE_BOARD;
+    let (above, below) = title_row_margins(kit.inset(Set::Stone));
     parent
         .spawn(Node {
             justify_content: JustifyContent::Center,
-            margin: UiRect::new(px(0), px(0), px(-15), px(4)),
+            margin: UiRect::new(px(0), px(0), px(above), px(below)),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|row| {
             row.spawn((
-                kit.nine(Set::Stone, "lintel"),
-                KitPiece("lintel".into()),
+                kit.nine(set, "lintel"),
+                KitPiece(set.key("lintel")),
                 Node {
-                    min_height: px(16),
+                    min_height: px(board),
                     min_width: px(40),
                     padding: UiRect::new(px(11), px(11), px(5), px(4)),
                     justify_content: JustifyContent::Center,
@@ -1147,28 +1168,34 @@ fn lintel_with(
         });
 }
 
-/// The little X in a stone panel's top-right corner (`stone-and-wood-ui`,
-/// "an X on every stone panel"): Esc's step back, pressed. Placed on the
-/// lintel's parent, so every panel with a lintel has one.
-fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set, inside: bool) {
-    // On the corner, or inside it by the frame's rim.
-    let at = if inside { px(4) } else { px(-10) };
-    parent
-        .spawn((plaque(kit, set, 18.0), MenuAction::Back, CloseX))
-        .insert(Node {
-            position_type: PositionType::Absolute,
-            top: at,
-            right: at,
-            min_width: px(18),
-            height: px(22),
-            padding: UiRect::new(px(6), px(6), px(8), px(0)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::FlexStart,
-            ..default()
-        })
-        .with_children(|p| {
-            p.spawn(plaque_label(set, tr("menu.close")));
-        });
+/// The title board's height, native px (its piece's 16).
+pub(super) const TITLE_BOARD: f32 = 16.0;
+
+/// The height the title board's row takes in its column, native px: the
+/// board pegged a pixel above the frame, and the X's height reserved under
+/// it, which comes to the X's own height whatever the inset. A column that
+/// places things under its title by hand (the pack's craft foot) counts it.
+pub(super) const TITLE_ROW: f32 = ui_kit::CLOSE;
+
+/// The title board's row margins (above, below), native px, in a frame whose
+/// face starts `inset` in: the board's top one native px above the frame,
+/// as it was pegged, and the first line under it clear of the X.
+pub(super) fn title_row_margins(inset: f32) -> (f32, f32) {
+    let pad = inset + ui_kit::S1;
+    let top = -1.0;
+    let clear = inset + ui_kit::CLOSE + ui_kit::S1;
+    (top - pad, clear - (top + TITLE_BOARD))
+}
+
+/// The X in a panel's top-right corner, inside the frame (`stone-and-wood-ui`,
+/// "an X on every stone panel"; `ui-cleanup` design 1.1): the kit's square
+/// close, Esc's step back when pressed. `parent` is the frame.
+pub(super) fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set) {
+    parent.spawn((
+        ui_kit::close_button(kit, set, ui_kit::close_corner(kit, set)),
+        MenuAction::Back,
+        CloseX,
+    ));
 }
 
 /// A panel's X (see [`close_x`]).
@@ -1747,7 +1774,13 @@ pub fn rebuild_input(
                                                 };
                                                 rebind_cap(caps, kit, label, name, &waiting);
                                             }
-                                            None => key_cap(caps, kit, key.label()),
+                                            None => ui_kit::key_cap_in(
+                                                caps,
+                                                kit,
+                                                Set::Oak,
+                                                key.label(),
+                                                (),
+                                            ),
                                         }
                                     }
                                 });
@@ -1776,35 +1809,19 @@ pub fn rebuild_input(
     }
 }
 
-/// A key cap that can be changed: a small oak plaque, focused with the rune
-/// while it waits for a key.
+/// A key cap that can be changed: the kit's one key cap in oak, pressed to
+/// rebind; while it waits for a key it reads so (`ui-cleanup` design 4.5).
 fn rebind_cap(
     parent: &mut ChildSpawnerCommands,
     kit: &UiKit,
     label: Localized,
     slot: String,
-    waiting: &Rebinding,
+    _waiting: &Rebinding,
 ) {
-    let focus = waiting.0.as_ref() == Some(&slot);
     parent
-        .spawn((plaque(kit, Set::Oak, 18.0), RebindCap(slot)))
-        .insert((
-            Plaque {
-                focus,
-                ..Plaque::new(Set::Oak)
-            },
-            Node {
-                min_width: px(18),
-                height: px(18),
-                padding: UiRect::new(px(6), px(6), px(6), px(0)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexStart,
-                flex_shrink: 0.0,
-                ..default()
-            },
-        ))
+        .spawn((Button, ui_kit::key_cap_node(kit, Set::Oak), RebindCap(slot)))
         .with_children(|cap| {
-            cap.spawn(plaque_label(Set::Oak, label));
+            cap.spawn(ui_kit::key_cap_label(Set::Oak, label));
         });
 }
 
@@ -1934,26 +1951,6 @@ pub fn capture_rebind(
         file.keep(&player, &binds);
     }
     waiting.0 = None;
-}
-
-/// A key in a cap: the oak-rimmed tooltip with the key cut in the kit's font.
-fn key_cap(parent: &mut ChildSpawnerCommands, kit: &UiKit, key: Localized) {
-    parent
-        .spawn((
-            kit.nine(Set::Oak, "tooltip"),
-            KitPiece(Set::Oak.key("tooltip")),
-            Node {
-                min_width: px(18),
-                height: px(18),
-                padding: UiRect::new(px(6), px(6), px(5), px(0)),
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-        ))
-        .with_children(|cap| {
-            cap.spawn(KitText::new(key, ui_kit::TEXT));
-        });
 }
 
 /// The saves panel: a title, the worlds in a scroll area with its groove on
@@ -2274,6 +2271,16 @@ pub(super) fn small(
         .id()
 }
 
+/// Back to play is back to the cutscene while one is paused under the menu
+/// (`intro-cutscene` design 59).
+pub(super) fn under_cutscene(next: Screen, intro: Option<&super::intro::IntroCutscene>) -> Screen {
+    if next == Screen::Playing && intro.is_some_and(super::intro::IntroCutscene::driving) {
+        Screen::Cutscene
+    } else {
+        next
+    }
+}
+
 /// `Escape` steps back one screen, and is CONSUMED.
 ///
 /// It runs in `PreUpdate` after the input systems and before
@@ -2286,13 +2293,14 @@ pub fn toggle(
     mut screen: ResMut<Screen>,
     front: Res<FrontDoor>,
     save: Option<Res<WorldSave>>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
     keys.clear_just_pressed(KeyCode::Escape);
     let has_world = save.as_ref().is_some_and(|save| save.slot().is_some());
-    let next = screen.back(front.0, has_world);
+    let next = under_cutscene(screen.back(front.0, has_world), intro.as_deref());
     if next != *screen {
         *screen = next;
     }
@@ -2338,6 +2346,7 @@ pub fn name_input(
 /// `LoadRequest` rather than acting here, because a press cannot borrow the
 /// planet, the tier, the walker and the hotbar at once - and because a list
 /// that is read to draw and read again to act is two lists.
+#[allow(clippy::too_many_arguments)]
 pub fn press(
     mut screen: ResMut<Screen>,
     mut exit: MessageWriter<AppExit>,
@@ -2346,6 +2355,7 @@ pub fn press(
     rows: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
     mut forcing: ResMut<pbd_app::weather::StormForcing>,
     mut overlay: ResMut<pbd_app::overlay::OverlayMode>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
     let SavesPage {
         index,
@@ -2382,7 +2392,7 @@ pub fn press(
             MenuAction::Overlay(row) => overlay.0 = super::overlay_ui::mode_for(row),
             MenuAction::Resume => {
                 front.0 = false;
-                *screen = Screen::Playing;
+                *screen = under_cutscene(Screen::Playing, intro.as_deref());
             }
             MenuAction::Settings => *screen = Screen::Settings,
             MenuAction::Multiplayer => *screen = Screen::Multiplayer,
@@ -2407,7 +2417,7 @@ pub fn press(
             }
             MenuAction::Back => {
                 let has_world = save.as_ref().is_some_and(|s| s.slot().is_some());
-                *screen = screen.back(front.0, has_world);
+                *screen = under_cutscene(screen.back(front.0, has_world), intro.as_deref());
             }
             MenuAction::Quit => {
                 exit.write(AppExit::Success);
@@ -2576,6 +2586,20 @@ pub fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The title board's row takes the X's height in its column on every
+    /// frame, so a column that places its foot by hand under the title
+    /// (the pack's craft row) can count it as [`TITLE_ROW`]: counted as 5,
+    /// the craft row was drawn over the last recipe.
+    #[test]
+    fn the_title_row_takes_the_close_height() {
+        for inset in [6.0, 13.0, 22.0] {
+            let (above, below) = title_row_margins(inset);
+            assert_eq!(above + TITLE_BOARD + below, TITLE_ROW, "inset {inset}");
+            // The board's top a pixel above the frame, inside its padding.
+            assert_eq!(inset + ui_kit::S1 + above, -1.0);
+        }
+    }
 
     /// Three panels open side by side show one X, the rightmost; one open
     /// alone shows its own.

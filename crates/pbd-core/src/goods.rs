@@ -416,6 +416,14 @@ pub const GOODS: &[GoodRow] = &[
     row("part-mooring-cone", 16, "items/goods/part-mooring-cone.png"),
     row("rubber", 32, "items/goods/rubber.png"),
     row("control-board", 32, "items/goods/control-board.png"),
+    // ---- land-transport design 22: track, a rail wheel, and the three
+    // cars, carried until they are set down on a track; icons by
+    // `tools/art/rail_icons.py`.
+    row("rail-track", 64, "items/goods/rail-track.png"),
+    row("rail-wheel", 16, "items/goods/rail-wheel.png"),
+    row("wagon", 1, "items/goods/wagon.png"),
+    row("coach", 1, "items/goods/coach.png"),
+    row("tank-engine", 1, "items/goods/tank-engine.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -556,6 +564,8 @@ impl Good {
     pub const GLASS: Good = by_code_const("glass");
     pub const CLOTH: Good = by_code_const("cloth");
     pub const TAR: Good = by_code_const("tar");
+    // land-transport design 22: the railway.
+    pub const RAIL_TRACK: Good = by_code_const("rail-track");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {

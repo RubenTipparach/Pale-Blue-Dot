@@ -83,6 +83,12 @@ struct Params {
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
     moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
+    // `intro-cutscene` design 58, the far canopy: per biome the crowns'
+    // colour (linear) and the cells a tree covers from above; the cells it
+    // covers from the side, four biomes a lane; and the trees' reach's
+    // timed fade (x how far 0..1, y one coming in, z one to draw the canopy).
+    canopy: array<vec4<f32>,8>,
+    canopy_more: array<vec4<f32>,3>,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(3) var atlas: texture_2d<f32>;

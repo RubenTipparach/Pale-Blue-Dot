@@ -424,7 +424,7 @@ pub fn rezoom(pan: Vec2, at: Vec2, from: &Level, to: &Level) -> Vec2 {
 }
 
 /// The branches in M33's order, with the keys of the names drawn over them.
-pub const BRANCHES: [(&str, &str); 27] = [
+pub const BRANCHES: [(&str, &str); 28] = [
     ("trunk", "mission_tree.branch.hands_tools"),
     // Survival's paths (`survival-mode` design 18), in the picker's order
     // among the starter tree's; an Explorer tree has none of them.
@@ -458,6 +458,8 @@ pub const BRANCHES: [(&str, &str); 27] = [
     ("town_works", "mission_tree.branch.town_works"),
     ("power", "mission_tree.branch.power"),
     ("automation", "mission_tree.branch.automation"),
+    // `steam-and-coal-power` design 8.
+    ("steam", "mission_tree.branch.steam"),
 ];
 
 fn branch_rank(key: &str) -> usize {
@@ -971,7 +973,7 @@ fn spawn_side(layer: &mut ChildSpawnerCommands, kit: &UiKit) {
                 top: px(34),
                 width: px(SIDE_W),
                 max_height: percent(88),
-                padding: UiRect::all(px(14)),
+                padding: kit.panel_padding(Set::Stone),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(3),
                 display: Display::None,
@@ -988,10 +990,10 @@ fn spawn_side(layer: &mut ChildSpawnerCommands, kit: &UiKit) {
             })
             .with_children(|head| {
                 head.spawn((body("", 13.0, ui_kit::TITLE), SideText::Title));
-                head.spawn((ui_kit::plaque(kit, Set::Stone, 18.0), SideClose))
-                    .with_children(|p| {
-                        p.spawn(ui_kit::plaque_label(Set::Stone, tr("mission_tree.close")));
-                    });
+                head.spawn((
+                    ui_kit::close_button(kit, Set::Stone, Node::default()),
+                    SideClose,
+                ));
             });
             side.spawn((body("", 9.0, ui_kit::LABEL_DIM), SideText::Sub));
             for (heading, text) in [
@@ -2011,6 +2013,7 @@ mod tests {
                     focus: false,
                     disabled: false,
                     latched: false,
+                    close: false,
                 },
                 Node::default(),
             ))

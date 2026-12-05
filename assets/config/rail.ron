@@ -1,0 +1,53 @@
+// Track and steam trains (pbd_core::rail; `land-transport` design 16 to
+// 19). Recommendations taken (ask only with screenshots).
+//
+// Validated at load: every length, speed and share positive and finite,
+// `bend_gap` at least twice 2, `max_fillet` 2 or 3, a share at most 1.
+//
+// The code defaults written out; a test holds the two together.
+(
+    // The rail climbs a layer (1 m) over this many cells at the steepest.
+    grade_cells: 8.0,
+    // The most the ballast bed banks up over the ground, m.
+    max_bank_m: 3.0,
+    // Cells between two bends, at the least.
+    bend_gap: 4,
+    // The most cells a bend's arc reaches to each side.
+    max_fillet: 3,
+    // The rail's running face over the bed's ground, m.
+    rail_over_m: 0.3,
+    // The two rails, centre to centre, m; the bed's and a sleeper's width.
+    gauge_m: 1.0,
+    bed_m: 2.2,
+    sleeper_m: 1.8,
+    sleeper_every_m: 0.7,
+    // A cell beside a straight whose top stands this far over the rail is
+    // a platform, m; its timber edge stands this far from the line.
+    platform_low_m: 0.6,
+    platform_high_m: 1.4,
+    platform_edge_m: 1.1,
+    // A train's speed on the level with the regulator wide open, m/s.
+    top_mps: 12.0,
+    // Backing, as a share of that.
+    reverse_share: 0.5,
+    // Coming up to speed, braking, and rolling with no steam, m/s^2.
+    accel_mps2: 0.8,
+    brake_mps2: 2.0,
+    coast_mps2: 0.5,
+    // Each car behind the first takes this share off the top speed, never
+    // to under `min_share`.
+    car_drag: 0.04,
+    min_share: 0.5,
+    // The share of its speed a train keeps up the steepest grade.
+    grade_share: 0.6,
+    // Each car over its buffers, m, its axles' spacing, its wheels' radius.
+    engine: (length_m: 5.1, axles_m: 2.6, wheel_m: 0.42, hold: 0),
+    coach: (length_m: 4.6, axles_m: 2.8, wheel_m: 0.3, hold: 0),
+    wagon: (length_m: 4.0, axles_m: 2.2, wheel_m: 0.3, hold: 24),
+    // The gap between two coupled cars, m, and how near a train's end a
+    // car set down couples to it.
+    coupling_m: 0.3,
+    couple_reach_m: 2.5,
+    // A buffer stop stands this far in from an open track's end, m.
+    buffer_m: 0.6,
+)

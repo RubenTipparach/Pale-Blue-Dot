@@ -1,0 +1,10 @@
+frame: 10193 texels changed of 147456, rows 0..383, columns 0..383
+lintel: 568 texels changed of 40960, rows 88..91, columns 0..319
+button-idle: 964 texels changed of 67584, rows 0..175, columns 0..383
+button-hover: 1202 texels changed of 67584, rows 0..175, columns 0..383
+button-pressed: 972 texels changed of 67584, rows 0..175, columns 0..383
+button-disabled: 244 texels changed of 67584, rows 112..115, columns 320..383
+button-focus: 958 texels changed of 67584, rows 0..175, columns 0..383
+tooltip: 353 texels changed of 27648, rows 96..99, columns 0..191
+compass: 279 texels changed of 92160, rows 0..71, columns 560..563
+oak/tab-shut: 435 texels changed of 46080, rows 52..55, columns 0..319

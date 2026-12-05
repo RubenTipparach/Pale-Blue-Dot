@@ -65,6 +65,10 @@ block:
     name: trestle
   water_wheel:
     name: water wheel
+  steam_boiler:
+    name: steam boiler
+  steam_engine:
+    name: steam engine
   hopper:
     name: hopper
   bin:
@@ -194,6 +198,7 @@ blueprint:
     palisade: Palisade
     shop: Shop
     stable: Stable
+    station: Station
     stone-wall: Stone wall
     stone-wall-towers: Stone wall with towers
     tower: Tower
@@ -238,13 +243,13 @@ breed:
   incubator_needs_lamp_beside: Incubator - needs a lamp beside it
   incubator_set_beside_lamp: Incubator set beside a lamp
   incubator_set_fertile_eggs: Incubator - set fertile eggs in it
-  incubator_set_needs_lamp_beside: "Incubator set: it needs a lamp beside it"
+  incubator_set_needs_lamp_beside: Needs a lamp beside it
   incubator_taken_up: Incubator taken up
   needs_lamp_beside: It needs a lamp beside it
   no_room_carry: No room to carry it
   no_such_dam: No such dam
   only_hen_sits_eggs: Only a hen sits on eggs
-  paired_they_will_mate_next: "Paired: they will mate at the next morning check"
+  paired_they_will_mate_next: Will mate at dawn
   save_refused: The save refused it
   she_already_sitting: She is already sitting
   she_too_young_sit: She is too young to sit
@@ -254,7 +259,7 @@ breed:
 breeding:
   animal: "{adult} {id}"
   breeding: BREEDING
-  close_kin: "F {f}  close kin: hardiness -{hardiness}%, litters -{litters}%"
+  close_kin: "Close kin, F {f}: hardiness -{hardiness}%, litters -{litters}%"
   coat: "COAT  {odds}"
   ended: ", ended"
   generation: "gen {generation}"
@@ -443,7 +448,7 @@ controls:
     build_place: "place the piece, or remove with the remove slot"
     build_remove: "remove the aimed piece"
     build_turn: "turn a stair or blueprint; with shift, the next blueprint"
-    build_view: "architecture mode: a camera over the plot, panned with the move keys and turned with a right drag; double-click to walk there"
+    build_view: architecture view
     build_zoom: "with ctrl, zoom the architecture camera"
     bot_takeover: "in a bot run, take the controls or give them back"
     camera: change the camera
@@ -467,7 +472,7 @@ controls:
     pack: "the pack: thirty more slots"
     paddle: paddle forward or back
     paddle_steer: steer with the paddle
-    place: "place or use the hotbar item, wind the line in; with two items held, the right hand's tool"
+    place: place or use
     pour_water: pour water
     repro: copy the location for a bug report
     road_menu: "with survey stakes, hold for the road planner; the wheel picks"
@@ -623,6 +628,7 @@ craft:
   loom: LOOM
   tar_kiln: TAR KILN
   hangar_bench: HANGAR BENCH
+  steam_boiler: STEAM BOILER
   assemble: Assemble
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
@@ -783,10 +789,10 @@ farming:
     temperate: temperate
 fauna:
   refusal:
-    fish_wild: "wild only: fish are kept in tanks, not pens"
+    fish_wild: "Can't be kept"
     no_line: it is not taken on a line
     protected: "protected: it may not be caught"
-    wild: "wild only: it cannot be tamed"
+    wild: "Can't be tamed"
   water:
     deep: deep
     rivers: rivers
@@ -1214,6 +1220,36 @@ infra_mission:
     objective:
       "0": "Drive a machine"
     title: "Put it to work"
+  steel:
+    help: "Bake coke, then smelt steel at a blast furnace."
+    objective:
+      "0": "Bake coke"
+      "1": "Smelt steel"
+    title: "Make steel"
+  fire:
+    help: "Fire a steam boiler with fuel and a bucket of water."
+    objective:
+      "0": "Make a steam boiler"
+      "1": "Fire it"
+    title: "Fire a boiler"
+  steam:
+    help: "Set a steam engine beside a fired boiler and run a shaft from it."
+    objective:
+      "0": "Make a steam engine"
+      "1": "Turn a shaft with steam"
+    title: "Raise steam"
+  roll:
+    help: "Set a rolling mill beside a turning shaft."
+    objective:
+      "0": "Drive a rolling mill"
+      "1": "Roll steel plate"
+    title: "Roll steel"
+  charge:
+    help: "Set an advanced blast furnace beside a turning shaft."
+    objective:
+      "0": "Drive the furnace"
+      "1": "Smelt a full charge"
+    title: "A full charge"
   sluice:
     help: "Shut the sluice at night."
     objective:
@@ -1327,6 +1363,9 @@ interact:
     talk: "Talk to {thing}"
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
+    uncouple: "Uncouple {thing}"
+    stoke: "Stoke {thing}"
+    fill_tender: "Fill {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
     shut_sluice: "Shut the {thing} sluice"
@@ -1356,7 +1395,9 @@ intro:
     mall: "Not one shopping mall. Tragic."
     question: "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"
     goodbye: "We'll be keeping an eye on you!"
-  hint: "Press O to open missions at any time, and pick any available missions you like to unlock new gear!"
+  hint: "Press {key:missions} to open missions at any time, and pick any available missions you like to unlock new gear!"
+  # The skip hint under the cutscene (`intro-cutscene` design 59).
+  skip_hint: "Hold Space to skip"
 inventory:
   fish: fish
 item:
@@ -1773,6 +1814,16 @@ item:
     name: hand cart
   horse-cart:
     name: horse cart
+  rail-track:
+    name: rail track
+  rail-wheel:
+    name: rail wheel
+  wagon:
+    name: wagon
+  coach:
+    name: coach
+  tank-engine:
+    name: tank engine
   incubator:
     name: incubator
   inner-tube:
@@ -1966,13 +2017,12 @@ map:
   clouds_and_rain: Clouds and rain
   east: E
   fish_key: Can spawn now
-  fish_note: "{species}: where a school can spawn now, over the grayed base."
-  help: M close  Esc close  wheel zoom  drag pan  right-click mark  Home find me
+  fish_note: "Where {species} spawn now"
   herds: Herds
   lat_lon: "{lat}{ns} {lon}{ew}"
   layer:
     biomes: Biomes
-    biomes_note: "Each place's biome over the grayed base (survey M3)."
+    biomes_note: Biomes
     places: Sea places
     places_note: Reefs, kelp forests, polar sea, vents and trenches.
   night_side: Night side
@@ -1980,18 +2030,18 @@ map:
   on_the_map: ON THE MAP
   overlay: OVERLAY
   plant_key: Can grow here
-  plant_note: "{crop}: where it can be grown, over the grayed base."
+  plant_note: "Where {crop} grows"
   scale: "{metres} m a pixel"
   show_on_globe: Show on globe
   snow: "{value} snow"
   south: S
   the_planet: The planet
-  the_planet_note: "The planet as it looks: each place its ground's top block, shaded by relief, the sea by its depth."
+  the_planet_note: The planet
   title: MAP
   under: "{place}   {scale}"
   waypoint: "W{number}"
   weather_at_hour: WEATHER AT THE HOUR
-  weather_note: "{overlay} now, {low} to {high} {unit}, over the grayed base."
+  weather_note: "{overlay} from {low} to {high} {unit}"
   west: W
   you: "you {place}   {scale}"
 map_sites:
@@ -2006,10 +2056,10 @@ menu:
   bloom: Bloom
   cancel: CANCEL
   click_key_then_press_new: Click a key, then press the new one. Esc cancels.
-  close: X
+  close: Close
   continue: CONTINUE
-  could_not_delete: "could not delete {world}: {error}"
-  could_not_make_world: "could not make a world: {error}"
+  could_not_delete: "Could not delete {world}: {error}"
+  could_not_make_world: "Could not make a world: {error}"
   delete: DELETE
   delete_forever: DELETE FOREVER
   delete_world: "Delete '{world}'?"
@@ -2023,7 +2073,7 @@ menu:
   input:
     also: "also: {actions}"
     press_a_key: PRESS A KEY
-  just_now: just now
+  just_now: Just now
   load: LOAD
   made_with: "{world} was made with {why}"
   main_menu: MAIN MENU
@@ -2032,7 +2082,7 @@ menu:
   multiplayer: MULTIPLAYER
   name: NAME
   new_world: NEW WORLD
-  no_worlds_yet: no worlds yet
+  no_worlds_yet: No worlds yet
   options: OPTIONS
   other_world: "{world} was made in another world (seed {seed})"
   paused: PAUSED
@@ -2072,13 +2122,13 @@ menu:
     weather: WEATHER
     world: WORLD
   time_controls: Time controls
-  that_world_open_load_another: "that world is open; load another first"
+  that_world_open_load_another: That world is open
   world_name: "World {number}"
   world_open: "{world} (open)"
   worlds: WORLDS
 mission:
   axe:
-    help: "Punch a tree for logs, then make a stone axe in the pack's Craft row (I)."
+    help: "Punch a tree for logs, then make a stone axe in the pack's Craft row ({key:pack})."
     objective:
       "0": Make a stone axe
     title: Craft an axe
@@ -2089,7 +2139,7 @@ mission:
       "1": Catch fish on bait
     title: Dig for bait
   boat:
-    help: "Board a boat at a town's quay (F) and head out."
+    help: "Board a boat at a town's quay ({key:interact}) and head out."
     objective:
       "0": Board a boat
       "1": Travel by boat
@@ -2169,7 +2219,7 @@ mission:
       "0": Wear a hat or cloak
     title: Dress for the weather
   drink:
-    help: Press F at a river or lake from a low bank. Sea water is salt. The map (M) shows lakes.
+    help: "Press {key:interact} at a river or lake from a low bank. Sea water is salt. The map ({key:map}) shows lakes."
     objective:
       "0": Drink fresh water
     title: Drink water
@@ -2202,7 +2252,7 @@ mission:
       "0": Drive one off
     title: Drive off a predator
   find-seeds:
-    help: "Seeds turn up when you dig grass, and wild plants give them when picked (F)."
+    help: "Seeds turn up when you dig grass, and wild plants give them when picked ({key:interact})."
     objective:
       "0": Find seeds
     title: Find seeds
@@ -2249,7 +2299,7 @@ mission:
       "2": Dig soil
     title: Gather by hand
   go-fishing:
-    help: "Dig dirt for bait worms first: a cast needs one. Hold the rod (G), hold the left button and let go to cast. When the float goes under, click and reel."
+    help: "Dig dirt for bait worms first: a cast needs one. Hold the rod ({key:tool_wheel}), hold the left button and let go to cast. When the float goes under, click and reel."
     objective:
       "0": Catch fish
     title: Go fishing
@@ -2291,9 +2341,9 @@ mission:
       "0": Swim
     title: A long swim
   map:
-    help: "Open the map (M), right-click a place at least 200 m away to mark it, and walk there."
+    help: "Open the map ({key:map}), right-click a place at least 200 m away to mark it, and walk there."
     objective:
-      "0": "Open the map (M)"
+      "0": "Open the map ({key:map})"
       "1": Reach a waypoint
     title: Read the map
   ore:
@@ -2303,9 +2353,9 @@ mission:
       "1": Dig coal
     title: Find ore
   pack:
-    help: "Press I or Tab to open your pack and craft with what you gathered."
+    help: "Press {key:pack} to open your pack and craft with what you gathered."
     objective:
-      "0": "Open the pack (I)"
+      "0": "Open the pack ({key:pack})"
     title: Open your pack
   pen:
     help: Set fences on the cell edges round a yard, close it with a gate, and lead your animal in.
@@ -2314,7 +2364,7 @@ mission:
       "1": Pen a tamed animal
     title: Build a pen
   planks-rope:
-    help: "In the pack (I), the Craft row makes planks from a log and rope from three fiber."
+    help: "In the pack ({key:pack}), the Craft row makes planks from a log and rope from three fiber."
     objective:
       "0": Saw planks
       "1": Twist rope
@@ -2351,7 +2401,7 @@ mission:
       "1": Fish a river or lake
     title: Off the shore
   smelt:
-    help: "Put ore and coal in the forge (F) and smelt bronze."
+    help: "Put ore and coal in the forge ({key:interact}) and smelt bronze."
     objective:
       "0": Smelt bronze ingots
     title: Smelt bronze
@@ -2372,13 +2422,13 @@ mission:
       "1": Drink from it
     title: Water from the sea
   stone-tools:
-    help: "At the workbench (F), make a stone pickaxe and a stone shovel."
+    help: "At the workbench ({key:interact}), make a stone pickaxe and a stone shovel."
     objective:
       "0": Make a stone pickaxe
       "1": Make a stone shovel
     title: Stone tools
   storage:
-    help: "At the workbench (F), make a chest from eight planks. Set it down, open it with F and put a stack in it."
+    help: "At the workbench ({key:interact}), make a chest from eight planks. Set it down, open it with {key:interact} and put a stack in it."
     objective:
       "0": Make a chest
       "1": Set it down
@@ -2417,7 +2467,7 @@ mission:
       "2": Harvest frost kale
     title: A mixed field
   three-kinds:
-    help: "Fish in other water and at other hours; the field guide (J) fills in each new kind."
+    help: "Fish in other water and at other hours; the field guide ({key:guide}) fills in each new kind."
     objective:
       "0": Catch different kinds
     title: Three kinds of fish
@@ -2521,6 +2571,7 @@ mission_tree:
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
     stone: STONE PATH
+    steam: STEAM
     stoneworks: STONEWORKS
     tools: CARPENTRY TOOLS
     town: TOWN
@@ -2529,7 +2580,6 @@ mission_tree:
     walls: "TOWN WALLS"
     wood: WOOD PATH
   branch_label: "{number} · {name}"
-  close: X
   done: DONE
   help: HELP
   needs: NEEDS
@@ -2663,7 +2713,6 @@ planner:
     storeys: Too many storeys
     way_in: No way in
   checks: Checks
-  close: Close
   default_name: "My plan {n}"
   floor: "Floor {n}"
   ground: Ground
@@ -2808,8 +2857,8 @@ aircraft:
       one: "{count} float: lands on water"
       other: "{count} floats: lands on water"
     nothing-to-stand-on: Needs two wheels or floats
-    hovers: "Hovers: lifts {margin} of its weight"
-    runway: "Stalls at {speed} m/s: takes off from a runway"
+    hovers: "Lifts {margin} of its weight"
+    runway: "Takes off from a runway at {speed} m/s"
     vertical-only: "Stalls at {speed} m/s, over {limit}: takes off straight up"
     cannot-take-off: "Stalls at {speed} m/s, over {limit}: can't take off"
     rotors-too-weak: "Rotors lift {margin} of its weight: too weak"
@@ -2988,6 +3037,7 @@ power:
   needs_support: Needs a support
   shaft_share: Turning {percent}%
   shaft_still: Still
+  no_steam: No steam
   facing: Facing {percent}%
   side_on: Side on
   pump: Pump {percent}%
@@ -3199,6 +3249,18 @@ recipe:
     name: GEARBOX
   water-wheel:
     name: WATER WHEEL
+  steam-boiler:
+    name: STEAM BOILER
+  steam-engine:
+    name: STEAM ENGINE
+  fire-wood:
+    name: WOOD FIRE
+  fire-charcoal:
+    name: CHARCOAL FIRE
+  fire-coal:
+    name: COAL FIRE
+  fire-coke:
+    name: COKE FIRE
   power-pole:
     name: POWER POLE
   electric-lamp:
@@ -3359,6 +3421,16 @@ recipe:
     name: HAND CART
   horse-cart:
     name: HORSE CART
+  rail-track:
+    name: RAIL TRACK
+  rail-wheel:
+    name: RAIL WHEEL
+  wagon:
+    name: WAGON
+  coach:
+    name: COACH
+  tank-engine:
+    name: TANK ENGINE
   incubator:
     name: INCUBATOR
   inner-tube:
@@ -3409,6 +3481,44 @@ recipe:
     name: CHEST
   workbench:
     name: WORKBENCH
+rail:
+  car:
+    tank_engine: tank engine
+    coach: coach
+    wagon: wagon
+  refused:
+    not_beside: Not at the end of a track
+    taken: Track is laid here
+    pentagon: Track cannot be laid here
+    sharp: Too sharp a turn
+    bend_too_soon: Too soon after a bend
+    bank_too_high: Too steep here
+    too_long: This track is full
+    short: The track is too short
+    car_there: No room on the track
+    train_there: A train is on it
+    moving: The train is in use
+    wet: Needs dry ground
+  no_ground: Too far
+  no_track: No track in hand
+  no_track_here: Needs track
+  laid: Track laid
+  taken_up: Track taken up
+  set_down: "Set down the {car}"
+  car_taken_up: "Took up the {car}"
+  empty_first: Empty the wagon first
+  uncouple_first: Uncouple it first
+  coupled: Coupled
+  uncoupled: Uncoupled
+  stoked: Stoked
+  filled: Filled
+  firebox_full: The firebox is full
+  tank_full: The tank is full
+  no_fuel: No fuel in hand
+  no_water: No water in hand
+  no_steam: No steam
+  tender: "Fire {fire} min  Water {water} min"
+  unsaved: Not saved
 roads:
   bill:
     line: "Stakes {stakes}  Gravel {gravel}  {left} of {cells} left  Turns {turns}"
@@ -3661,6 +3771,8 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  steam-boiler:
+    name: steam boiler
   coke-oven:
     name: coke oven
   blast-furnace:
@@ -3721,7 +3833,7 @@ survival:
     hypothermia: Hypothermia
     temp_c: "{temp} C"
     temp_f: "{temp} F"
-    pack_left: "Your pack is where you fell. The map (M) shows it."
+    pack_left: "Your pack is where you fell. The map ({key:map}) shows it."
     wake_up: Wake up
     you_died: You died
   mode:
@@ -3958,7 +4070,7 @@ town_mission:
       "0": Light lamps
     title: Light the lamps
   lie:
-    help: Press F at a bed to lie down.
+    help: "Press {key:interact} at a bed to lie down."
     objective:
       "0": Lie down in a bed
     title: Lie in a bed
@@ -3998,7 +4110,7 @@ town_mission:
       "0": Travel the road
     title: On the road
   sit:
-    help: "Press F at a chair, stool or bench to sit."
+    help: "Press {key:interact} at a chair, stool or bench to sit."
     objective:
       "0": Sit down
     title: Take a seat
@@ -4226,7 +4338,6 @@ town_growth:
     placed: "{placed}/{pieces} built"
     gives: "Gives: {gives}"
     pick: Pick a building
-    close: CLOSE
   req:
     parent: "Needs the {name}"
     people: "Needs {need} people ({have} now)"

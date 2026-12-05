@@ -204,6 +204,7 @@ struct Job {
 
 /// The far clouds' maps by generator, and the bake under way.
 #[derive(Resource, Default)]
+#[allow(clippy::type_complexity)]
 pub struct FarClouds {
     maps: BTreeMap<u32, Handle<Image>>,
     looks: BTreeMap<u32, SkyLook>,

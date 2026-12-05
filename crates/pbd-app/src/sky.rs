@@ -307,9 +307,21 @@ struct PlanetAtmosphere;
 fn position_atmosphere(
     frame: Res<PlanetRenderFrame>,
     water: Res<WaterSettings>,
+    time: Option<Res<Time>>,
+    cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
+    mut band: Local<HandoverBand>,
     mut shells: Query<(&mut Transform, &MeshMaterial3d<SkyMaterial>), With<PlanetAtmosphere>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
 ) {
+    // The veil's hand-over climb (`intro-cutscene` design 58): at least a
+    // second's worth of the eye's rate up or down.
+    if let Some((camera, _)) = cameras.iter().find(|(_, c)| c.is_active) {
+        let altitude =
+            (camera.translation().as_dvec3() - frame.center).length() as f32 - planet_radius();
+        if !handover_old() {
+            band.step(altitude, time.as_ref().map_or(0.0, |t| t.delta_secs()));
+        }
+    }
     // This is already bounded by the f64 system-origin subtraction shared with
     // the terrain. Mesh positions and the shader's body centre must move as one.
     let center = frame.center.as_vec3();
@@ -332,6 +344,47 @@ fn position_atmosphere(
             sky.parameters.center_radius = center.extend(solid);
             sky.parameters.atmosphere.x = atmosphere_radius();
         }
+        if materials
+            .get(&material.0)
+            .is_some_and(|sky| sky.parameters.city.w != band.metres)
+            && let Some(sky) = materials.get_mut(&material.0)
+        {
+            sky.parameters.city.w = band.metres;
+        }
+    }
+}
+
+/// How long the veil over the ground takes to come in or go out across the
+/// shell's top at the least, s (`intro-cutscene` design 58).
+pub const HANDOVER_S: f32 = 1.0;
+
+/// The climb the veil's hand-over takes (`intro-cutscene` design 58): what
+/// the eye covers in [`HANDOVER_S`] at its rate up or down, held while it is
+/// crossing and let back down slowly, so it never shrinks under a fall.
+#[derive(Default, Debug, Clone, Copy)]
+pub struct HandoverBand {
+    last: Option<f32>,
+    pub metres: f32,
+}
+
+impl HandoverBand {
+    pub fn step(&mut self, altitude_m: f32, dt: f32) {
+        if !altitude_m.is_finite() {
+            return;
+        }
+        let rate = match self.last {
+            Some(last) if dt > 1e-4 => (altitude_m - last).abs() / dt,
+            _ => 0.0,
+        };
+        self.last = Some(altitude_m);
+        // A jump (a world's swap, a teleport) is not a rate.
+        let rate = if rate > 20_000.0 { 0.0 } else { rate };
+        let want = rate * HANDOVER_S;
+        self.metres = if want > self.metres {
+            want
+        } else {
+            self.metres + (want - self.metres) * (dt / 3.0).clamp(0.0, 1.0)
+        };
     }
 }
 
@@ -676,7 +729,7 @@ pub fn dome_air(
     sky.atmosphere.w = mie * look.mie;
     sky.scatter = look.scatter;
     sky.sun = sun.extend(radiance);
-    sky.city = look.city_air.extend(0.0);
+    sky.city = look.city_air.extend(sky.city.w);
 }
 
 /// The dome's normalized scale height (the air's density falls by e over
@@ -948,4 +1001,54 @@ mod tests {
         // Cover outside the field's range is clamped, never extrapolated.
         assert_eq!(overcast_scatter(&s, 3.0), overcast_scatter(&s, 1.0));
     }
+}
+
+#[cfg(test)]
+mod handover_tests {
+    use super::*;
+
+    /// `intro-cutscene` design 58: the veil's hand-over takes at least a
+    /// second of the eye's climb or fall, and the owner's 200 m at rest; it
+    /// never shrinks under a fall, and a jump is not a rate.
+    #[test]
+    fn the_veil_hands_over_in_time_not_in_one_frame() {
+        let mut band = HandoverBand::default();
+        band.step(5_000.0, 1.0 / 60.0);
+        assert_eq!(band.metres, 0.0);
+        // falling at 600 m/s
+        let mut h = 5_000.0;
+        for _ in 0..60 {
+            h -= 10.0;
+            band.step(h, 1.0 / 60.0);
+        }
+        assert!(
+            (band.metres - 600.0 * HANDOVER_S).abs() < 1.0,
+            "{}",
+            band.metres
+        );
+        // a world's swap
+        band.step(900_000.0, 1.0 / 60.0);
+        assert!(band.metres > 500.0, "{}", band.metres);
+        // at rest it eases back down
+        for _ in 0..1200 {
+            band.step(900_000.0, 1.0 / 60.0);
+        }
+        assert!(band.metres < 5.0, "{}", band.metres);
+        let shader = include_str!("../../../assets/shaders/sky_atmosphere.wgsl");
+        assert!(
+            shader
+                .contains("fn handover_m() -> f32 { return max(GROUND_HANDOVER_M, sky.city.w); }")
+        );
+        assert_eq!(shader.matches("smoothstep(0.0,handover_m(),").count(), 2);
+    }
+}
+
+/// MEASUREMENT (`intro-cutscene` design 58): `PBD_HANDOVER_OLD=1` draws the
+/// hand-overs as before: the cover under the camera over the whole frame
+/// however high it is, the veil's 200 m over the shell at any speed, and
+/// the far sphere lit by its star alone, so before and after can be shot
+/// from one build.
+pub fn handover_old() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PBD_HANDOVER_OLD").is_ok_and(|v| v.trim() == "1"))
 }

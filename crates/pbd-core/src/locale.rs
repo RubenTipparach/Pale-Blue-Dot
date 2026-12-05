@@ -261,7 +261,36 @@ fn leaf_text(v: &serde_yaml_ng::Value) -> Option<String> {
     }
 }
 
-/// The `{name}` placeholders in `text`. `{{` and `}}` are literal braces.
+/// The prefix of a key placeholder, `{key:<act>}` (`ui-cleanup` design 4.5):
+/// filled from the key bound to that act, not from the call's arguments, so
+/// a rebind shows wherever a line names the key.
+pub const KEY_PLACEHOLDER: &str = "key:";
+
+/// The name of the key bound to each act, as the game last published it
+/// ([`set_key_names`]).
+fn key_names() -> &'static RwLock<BTreeMap<String, String>> {
+    static NAMES: OnceLock<RwLock<BTreeMap<String, String>>> = OnceLock::new();
+    NAMES.get_or_init(|| RwLock::new(BTreeMap::new()))
+}
+
+/// Publish the name of the key bound to each act (`interact` to `F`), for
+/// `{key:<act>}` in any line. The game calls it when the bindings change.
+pub fn set_key_names(names: BTreeMap<String, String>) {
+    *key_names().write().unwrap_or_else(|e| e.into_inner()) = names;
+}
+
+/// The key bound to `act`, if one is published.
+pub fn key_name(act: &str) -> Option<String> {
+    key_names()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(act)
+        .cloned()
+}
+
+/// The `{name}` placeholders in `text` that a caller fills: every one but
+/// the `{key:<act>}` ones, which the bindings fill. `{{` and `}}` are
+/// literal braces.
 pub fn placeholders(text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut rest = text;
@@ -274,7 +303,10 @@ pub fn placeholders(text: &str) -> BTreeSet<String> {
         if tail.starts_with('{')
             && let Some(end) = tail.find('}')
         {
-            out.insert(tail[1..end].trim().to_owned());
+            let name = tail[1..end].trim();
+            if !name.starts_with(KEY_PLACEHOLDER) {
+                out.insert(name.to_owned());
+            }
             rest = &tail[end + 1..];
             continue;
         }
@@ -301,9 +333,11 @@ pub fn fill(text: &str, args: &[(&str, &dyn fmt::Display)]) -> String {
             && let Some(end) = tail.find('}')
         {
             let name = tail[1..end].trim();
-            match args.iter().find(|(n, _)| *n == name) {
-                Some((_, v)) => out.push_str(&v.to_string()),
-                None => out.push_str(&tail[..=end]),
+            let bound = name.strip_prefix(KEY_PLACEHOLDER).and_then(key_name);
+            match (bound, args.iter().find(|(n, _)| *n == name)) {
+                (Some(key), _) => out.push_str(&key),
+                (None, Some((_, v))) => out.push_str(&v.to_string()),
+                (None, None) => out.push_str(&tail[..=end]),
             }
             rest = &tail[end + 1..];
         } else {
@@ -437,6 +471,30 @@ pub fn tr_with(key: &str, args: &[(&str, &dyn fmt::Display)]) -> Localized {
 
 #[cfg(test)]
 mod tests {
+
+    /// A `{key:<act>}` placeholder is filled from the published bindings,
+    /// not from the call's arguments, and is not one a caller must pass
+    /// (`ui-cleanup` design 4.5).
+    #[test]
+    fn a_key_placeholder_names_the_bound_key() {
+        let line = "At the workbench ({key:test_act_bench}), make {count} planks.";
+        assert_eq!(
+            placeholders(line),
+            ["count".to_string()].into_iter().collect::<BTreeSet<_>>()
+        );
+        assert_eq!(
+            fill(line, &[("count", &4)]),
+            "At the workbench ({key:test_act_bench}), make 4 planks.",
+            "unpublished: left as written"
+        );
+        set_key_names([("test_act_bench".to_string(), "K".to_string())].into());
+        assert_eq!(
+            fill(line, &[("count", &4)]),
+            "At the workbench (K), make 4 planks."
+        );
+        set_key_names(BTreeMap::new());
+    }
+
     use super::*;
 
     const SAMPLE: &str = r#"

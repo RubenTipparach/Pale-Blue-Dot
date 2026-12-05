@@ -19,7 +19,8 @@
 
 ## 4. Panel fit
 - [x] 4.1 Native-size wells, the palette in rows of twelve, the frame fitted.
-- [ ] 4.2 The frame crisp: waits on the shared nine-slice fix.
+- [x] 4.2 The frame crisp: the shared nine-slice re-slice on a rescale and
+      main's `ui-cleanup` panel rules (merged 2026-12-05).
 
 ## 5. Preview
 - [x] 5.1 `ships::design_meshes` shared by a ship afloat and the preview.
@@ -27,4 +28,8 @@
       `ship_preview::tests::a_mesh_draws_and_nothing_draws_nothing`.
 
 ## 6. Proof
-- [ ] 6.1 Before and after GPU stills of the builder (`--menu ship-builder`).
+- [x] 6.1 The after still on the RTX 3070:
+      `docs/screenshots/debug-mode/ship-builder-after.png`
+      (`--capture <abs path> --walk --menu ship-builder --frames 240`). No
+      before still: the old build had no way to open the builder without a
+      finished yard; the owner's own screenshot stands for it.

@@ -189,6 +189,58 @@ fn edge(
     })
 }
 
+/// A forested texel's colour from afar (`intro-cutscene` design 58, the
+/// far canopy): its trees' crown colour over the share of the ground they
+/// cover seen from above, as the terrain draws it where its trees are not
+/// drawn (`planet_surface.wgsl`'s `canopy_ground`), in linear light.
+fn canopy(
+    cfg: &TerrainConfig,
+    direction: Vec3,
+    t: &pbd_core::map::Texel,
+    canopies: &[Option<pbd_core::tree_kit::Canopy>; 8],
+    c: [f32; 3],
+) -> [f32; 3] {
+    use pbd_core::terrain::Material;
+    if pbd_app::planet::canopy_off() {
+        return c;
+    }
+    let b = t.biome as usize;
+    let Some(canopy) = canopies[b] else {
+        return c;
+    };
+    let ground = cfg.trees.ground[b];
+    let stands = match t.top {
+        Material::Grass | Material::DryGrass | Material::JungleGrass => true,
+        Material::Sand => ground & 1 << 1 != 0,
+        Material::Snow => ground & 1 << 6 != 0,
+        _ => false,
+    };
+    if !stands || t.altitude_m < 0.0 {
+        return c;
+    }
+    let surface = t.altitude_m + cfg.sea_level_m;
+    let d = direction.normalize();
+    // The record's density: the band's level, or the table's (as thinned
+    // by a tree line).
+    let mut density = cfg.trees.density[b] as f32;
+    if let Some(band) = pbd_core::forest_edge::band(cfg, d, surface, t.biome) {
+        density =
+            pbd_core::flora::EDGE_LEVELS[pbd_core::flora::edge_level(band.density) as usize] as f32;
+    } else if let (thin, _) = pbd_core::mountain::tree_line(cfg, surface, t.biome)
+        && thin > 0
+    {
+        density = density * (15 - thin) as f32 / 15.0;
+    }
+    let w = cfg.cell_width_m();
+    let cell_m2 = 0.5 * 3f32.sqrt() * w * w;
+    let cover = pbd_core::tree_kit::canopy_cover(density, &canopy, cell_m2, 0.0);
+    let shade = pbd_core::meadows::shade_for(cfg.meadows, d * cfg.radius_m, surface, t.biome);
+    let crown: [f32; 3] = std::array::from_fn(|k| {
+        canopy.colour[k] * (1.0 + (shade[k] - 1.0) * pbd_core::meadows::CROWN)
+    });
+    pbd_core::tree_kit::canopy_over(c.map(to_linear), crown, cover).map(to_srgb)
+}
+
 /// A world's far map, `w` by `h`, RGBA sRGB, row by row from the north.
 pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
     let cfg = TerrainConfig::for_generator(generator)
@@ -203,10 +255,18 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
         .map_or(4, |n| n.get())
         .clamp(1, 8) as u32;
     let rows_each = h.div_ceil(threads);
+    // The far canopy (design 58): each biome's trees' crowns, from the kit.
+    let kit = pbd_app::planet::tree_kit();
+    let cell_m2 = 0.5 * 3f32.sqrt() * cfg.cell_width_m() * cfg.cell_width_m();
+    let canopies: [Option<pbd_core::tree_kit::Canopy>; 8] = std::array::from_fn(|b| {
+        let density = cfg.trees.density[b] as f32;
+        pbd_core::tree_kit::canopy(kit, cfg.flora.roster(), b, density, cell_m2)
+    });
     let mut out = vec![0u8; (w * h * 4) as usize];
     std::thread::scope(|scope| {
         for (k, part) in out.chunks_mut((rows_each * w * 4) as usize).enumerate() {
             let (cfg, src, palette) = (&cfg, &src, &palette);
+            let canopies = &canopies;
             scope.spawn(move || {
                 let first = k as u32 * rows_each;
                 for (i, px) in part.chunks_exact_mut(4).enumerate() {
@@ -221,7 +281,8 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
                         })
                     } else {
                         let c = meadow(cfg, direction, &t, palette.ground_colour(&t));
-                        edge(cfg, direction, &t, palette, c)
+                        let c = edge(cfg, direction, &t, palette, c);
+                        canopy(cfg, direction, &t, canopies, c)
                     };
                     px[..3].copy_from_slice(&c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     px[3] = 255;
@@ -318,6 +379,16 @@ pub struct FarBody {
     pub fog: Vec4,
     #[uniform(106)]
     pub fog_colour: Vec4,
+    /// The sky's light on level ground, clear then under a full deck, at
+    /// nine heights of the sun (`pbd_app::planet::far_sky_fill`), and how
+    /// the cloud takes the sun and the sky (x the cloud's shadow, y the
+    /// overcast's dimming of the sky, z one once set): the terrain's own
+    /// terms, so the far sphere is lit as the ground under it is
+    /// (`intro-cutscene` design 58).
+    #[uniform(107)]
+    pub sky: [Vec4; 18],
+    #[uniform(108)]
+    pub light: Vec4,
 }
 
 impl Default for FarBody {
@@ -329,6 +400,38 @@ impl Default for FarBody {
             city: Vec4::ZERO,
             fog: Vec4::ZERO,
             fog_colour: Vec4::ZERO,
+            sky: [Vec4::ZERO; 18],
+            light: Vec4::ZERO,
+        }
+    }
+}
+
+/// Every far sphere lit by the sky's light as the terrain is
+/// (`intro-cutscene` design 58): the live world's sky fill by the sun's
+/// height and the weather's cloud terms, set when they move.
+pub fn light_far_bodies(
+    weather: Res<pbd_app::config::WeatherSettings>,
+    mut materials: ResMut<Assets<FarBodyMaterial>>,
+    mut last: Local<Option<([Vec4; 18], Vec4)>>,
+) {
+    let sky = pbd_app::planet::far_sky_fill();
+    // z two under `PBD_HANDOVER_OLD`: lit by its star alone, as before.
+    let set = if pbd_app::sky::handover_old() {
+        2.0
+    } else {
+        1.0
+    };
+    let light = Vec4::new(weather.cloud_shadow, weather.overcast_amb_dim, set, 0.0);
+    let changed = *last != Some((sky, light));
+    *last = Some((sky, light));
+    let ids: Vec<_> = materials.iter().map(|(id, _)| id).collect();
+    for id in ids {
+        let stale = materials
+            .get(id)
+            .is_some_and(|m| changed || m.extension.light.z < 0.5);
+        if stale && let Some(m) = materials.get_mut(id) {
+            m.extension.sky = sky;
+            m.extension.light = light;
         }
     }
 }
@@ -640,5 +743,35 @@ mod tests {
         assert!(texel_direction(0, 31, 64, 32).y < -0.99);
         let seam = texel_direction(0, 16, 1024, 32);
         assert!(seam.x > 0.99, "{seam}");
+    }
+
+    /// `intro-cutscene` design 58: the far sphere's sun after its air and
+    /// its sky's light are the terrain's, line for line, and the sky's light
+    /// is the planet's table (`far_sky_fill`) at its sun heights.
+    #[test]
+    fn a_far_world_takes_the_terrains_sun_and_sky() {
+        let far = include_str!("../../../../assets/shaders/far_body.wgsl");
+        let terrain = include_str!("../../../../assets/shaders/planet_surface.wgsl");
+        for line in [
+            "const SKY_TAU = vec3<f32>(0.040, 0.100, 0.240);",
+            "const SKY_TAU_M = 0.07;",
+            "const SUN_NORM = vec3<f32>(0.880787, 0.821865, 0.699257);",
+            "    return 1.0/(sin(h) + 0.50572*pow(h*57.29578 + 6.07995, -1.6364));",
+            "    let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));",
+        ] {
+            assert!(far.contains(line) && terrain.contains(line), "{line}");
+        }
+        let (lo, hi) = pbd_app::planet::FAR_SKY_E;
+        assert!(far.contains(&format!("const FAR_SKY_E = vec2<f32>({lo:?}, {hi:?});")));
+        assert!(far.contains("var colour = albedo * (sun + fill + AMBIENT_FLOOR)"));
+        let table = pbd_app::planet::far_sky_fill();
+        for k in 0..9 {
+            let e = lo + (hi - lo) * k as f32 / 8.0;
+            assert!((table[k].w - e).abs() < 1e-5 && (table[9 + k].w - e).abs() < 1e-5);
+            assert!(table[k].truncate().min_element() >= 0.0);
+        }
+        // Day is brighter than dusk, under a clear sky as under the deck.
+        assert!(table[8].truncate().length() > table[2].truncate().length());
+        assert!(table[17].truncate().length() > table[11].truncate().length());
     }
 }

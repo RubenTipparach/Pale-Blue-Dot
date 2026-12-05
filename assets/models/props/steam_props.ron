@@ -1,0 +1,20 @@
+// Steam power's baked models (tools/art/steam_props.py): each mesh's
+// name in steam_props.glb, the part it is drawn as, its texture (a
+// settlement texture, or `smoke` for the fire's smoke sheet) and where
+// the game stands it in its block, metres. Written by the script; do
+// not edit.
+[
+    (model: "steam_boiler_firebox", part: "steam_boiler", texture: "brickdark", at: (0.000, 0.000, 0.000)),
+    (model: "steam_boiler_drum", part: "steam_boiler", texture: "iron", at: (0.000, 0.000, 0.000)),
+    (model: "steam_boiler_straps", part: "steam_boiler", texture: "iron", at: (0.000, 0.000, 0.000)),
+    (model: "steam_boiler_door", part: "steam_boiler", texture: "iron", at: (0.000, 0.000, 0.000)),
+    (model: "steam_boiler_chimney", part: "steam_boiler", texture: "brick", at: (0.000, 0.000, 0.000)),
+    (model: "steam_engine_footing", part: "steam_engine", texture: "fieldstone", at: (0.000, 0.000, 0.000)),
+    (model: "steam_engine_bed", part: "steam_engine", texture: "timber", at: (0.000, 0.000, 0.000)),
+    (model: "steam_engine_cylinder", part: "steam_engine", texture: "iron", at: (0.000, 0.000, 0.000)),
+    (model: "steam_flywheel", part: "flywheel", texture: "iron", at: (0.420, 0.720, 0.000)),
+    (model: "steam_smoke_0", part: "smoke", texture: "smoke", at: (-0.500, 2.620, -0.450)),
+    (model: "steam_smoke_1", part: "smoke", texture: "smoke", at: (-0.500, 2.620, -0.450)),
+    (model: "steam_smoke_2", part: "smoke", texture: "smoke", at: (-0.500, 2.620, -0.450)),
+    (model: "steam_smoke_3", part: "smoke", texture: "smoke", at: (-0.500, 2.620, -0.450)),
+]

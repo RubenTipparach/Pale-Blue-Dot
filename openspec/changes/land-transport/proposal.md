@@ -35,6 +35,12 @@ steam and the coal are `steam-and-coal-power`.
 
 ## What Changes
 
+- **The rest of the railway** (owner, 2026-12-05: "Build the rest of train
+  stuff.", "3 types of train cars: freight, passenger, locomotive",
+  "Locomotives require a coal cart to shovel fuel into the loco", "Tank
+  engine is a better name sorry"; design 26 to 34): tracks that join, a
+  coal cart the engine is fed from, smoke, a lamp and sound, the Rail
+  missions, and a moving train sent to a joined player (protocol 13).
 - **Track, stations and steam trains** (design 15 to 24): track laid cell
   by cell from the pack and drawn as a span, a station preset in the
   building planner and platforms beside the track, a tank engine, a coach

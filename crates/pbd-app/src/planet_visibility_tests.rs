@@ -396,6 +396,8 @@ fn params(count: usize, camera_height: f32, half_width: f32) -> PlanetParams {
         carried: [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
         sun_tint: Vec4::ONE,
         moons: [Vec4::ZERO; 4],
+        canopy: [Vec4::ZERO; 8],
+        canopy_more: [Vec4::ZERO; 3],
     }
 }
 
@@ -1147,4 +1149,45 @@ fn actual_gpu_lists_a_far_river_s_sheet_at_its_own_surface() {
         })
         .collect();
     assert_eq!(gpu.run(&dry, eye).water, 0);
+}
+
+/// `intro-cutscene` design 58: crossing the trees' cutoff, their reach comes
+/// on (and goes off) over the fade time, never in one frame.
+#[test]
+fn the_trees_reach_dissolves_by_time() {
+    let mut r = TreeReach::new(false);
+    assert_eq!(r.on, 0.0);
+    r.step(true, 10.0, 0.5);
+    assert_eq!(r.on, 0.0, "the first frame only starts the clock");
+    let mut seen = Vec::new();
+    for i in 1..=12 {
+        r.step(true, 10.0 + i as f32 / 60.0, 0.5);
+        seen.push(r.on);
+    }
+    assert!(seen.windows(2).all(|w| w[1] >= w[0]));
+    assert!(seen[0] > 0.0 && seen[0] < 0.1, "{seen:?}");
+    assert!(seen[11] < 1.0, "half a second has not passed: {seen:?}");
+    for i in 13..=40 {
+        r.step(true, 10.0 + i as f32 / 60.0, 0.5);
+    }
+    assert_eq!(r.on, 1.0);
+    assert!(r.coming);
+    r.step(false, 10.0 + 41.0 / 60.0, 0.5);
+    assert!(r.on < 1.0 && r.on > 0.9 && !r.coming);
+}
+
+/// The shader gates every tree representation by the reach, and the far
+/// canopy reads the same gate, so what the trees leave the canopy covers.
+#[test]
+fn the_canopy_and_the_trees_read_one_gate() {
+    let src = include_str!("../../../assets/shaders/planet_surface.wgsl");
+    for line in [
+        "fn tree_show(base: vec3<f32>, r: u32) -> f32 { return reach_gate(tree_show_at(base, r)); }",
+        "fn ring_show(base: vec3<f32>) -> f32 { return reach_gate(ring_show_at(base)); }",
+        "fn far_show(base: vec3<f32>) -> f32 { return reach_gate(far_show_at(base)); }",
+        "present = show_amount(far_show(input.position));",
+        "let k = cover*(1.0 - present);",
+    ] {
+        assert!(src.contains(line), "{line}");
+    }
 }

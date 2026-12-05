@@ -109,10 +109,32 @@ pub const STONE_MID: Color = hex(0x5d778d);
 /// Behind the loading slab.
 pub const NIGHT: Color = hex(0x010e1a);
 /// Over the world behind an out-of-play (timber) menu.
+/// The sire's side of the breeding screen, its genes and its bar.
+pub const SIRE: Color = Color::srgb(0.48, 0.74, 0.88);
+/// The dam's side.
+pub const DAM: Color = Color::srgb(0.90, 0.52, 0.62);
+/// A warning line: close kin, a lack.
+pub const WARN: Color = Color::srgb(0.93, 0.42, 0.36);
+/// Behind the map and the field guide: the night sea.
+pub const BACKDROP: Color = Color::srgb(0.03, 0.07, 0.13);
 /// The planet under a map overlay in a small map (the field guide's range
 /// thumbnail), dimmed as the map screen greys it.
 pub const MAP_DIM: Color = Color::srgb(0.55, 0.55, 0.58);
 pub const DIMMER: Color = Color::srgba(1.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.45);
+
+// ---------------------------------------------------------------- spacing
+//
+// One spacing scale (`ui-cleanup` design 4.3), native px: gaps, margins and a
+// panel's padding over its frame's inset are one of these.
+
+/// The smallest step: a frame's padding over its inset; a tight gap.
+pub const S1: f32 = 2.0;
+/// A row's gap.
+pub const S2: f32 = 4.0;
+/// A HUD piece's margin from the window's edge.
+pub const S3: f32 = 6.0;
+pub const S4: f32 = 8.0;
+pub const S5: f32 = 12.0;
 
 /// The shadow under a line of body text: one native pixel down and right,
 /// in ink. (Bevy's default is 4 px, which at a UI scale of 2 reads as a
@@ -143,6 +165,13 @@ pub struct Piece {
     pub w: u32,
     pub h: u32,
     pub slice: Option<[u32; 4]>,
+    /// Its side strips carry detail, so they are tiled at their own length
+    /// rather than stretched (`"sides": "tile"`; `ui-cleanup` design 1.2 C).
+    pub tile_sides: bool,
+    /// Where a frame's face starts inside its moulding, native px
+    /// (`"inset"`; `ui-cleanup` design 1.3). None for a piece text never
+    /// sits in.
+    pub inset: Option<u32>,
 }
 
 /// What the game reads from `assets/ui/slices.json`.
@@ -177,7 +206,18 @@ impl Slices {
                 }
                 other => return Err(format!("{name}: slice {other}")),
             };
-            pieces.insert(name.clone(), Piece { w, h, slice });
+            let tile_sides = p["sides"].as_str() == Some("tile");
+            let inset = int(&p["inset"]);
+            pieces.insert(
+                name.clone(),
+                Piece {
+                    w,
+                    h,
+                    slice,
+                    tile_sides,
+                    inset,
+                },
+            );
         }
         let mut rock_panels = HashMap::new();
         for (name, size) in v["rock_panels"].as_object().ok_or("no rock_panels")? {
@@ -213,7 +253,7 @@ impl Slices {
 
 /// The stone pieces the game draws, by their name in `slices.json` (the file
 /// is `assets/ui/stone/<name>.png`).
-pub const STONE: [&str; 26] = [
+pub const STONE: [&str; 31] = [
     "frame",
     "lintel",
     "slot-idle",
@@ -240,12 +280,18 @@ pub const STONE: [&str; 26] = [
     "slot-hex-idle",
     "slot-hex-hover",
     "slot-hex-filled",
+    "close-idle",
+    "close-hover",
+    "close-pressed",
+    "close-disabled",
+    "key",
 ];
 
 /// The oak pieces the timber menus draw (`assets/ui/oak/<name>.png`; named
 /// `oak/<name>` in `slices.json`).
-pub const OAK: [&str; 10] = [
+pub const OAK: [&str; 16] = [
     "frame",
+    "lintel",
     "button-idle",
     "button-hover",
     "button-pressed",
@@ -255,6 +301,11 @@ pub const OAK: [&str; 10] = [
     "tab-shut",
     "slider-knob",
     "tooltip",
+    "close-idle",
+    "close-hover",
+    "close-pressed",
+    "close-disabled",
+    "key",
 ];
 
 /// The rock panels the game draws, by their name in `rock_panels`
@@ -289,6 +340,9 @@ struct Source {
     /// A frame with no centre (the map's): the face inside its margins is
     /// cleared, since a slicer always draws one.
     hollow: Option<[u32; 4]>,
+    /// A 9-slice: its outermost native pixel, the render's background ring,
+    /// is cleared (`ui-cleanup` design 1.2 A).
+    trim: bool,
 }
 
 /// The kit's bitmap font (`assets/fonts/kit-font.png` + `.json`): 5 x 7
@@ -339,6 +393,9 @@ pub struct UiKit {
     /// Screen pixels a native pixel; what the pieces are baked for.
     pub scale: u32,
     images: HashMap<String, Handle<Image>>,
+    /// Each piece's key by its image, for the rules that hold every node
+    /// drawing it ([`hold_slice_minimums`]).
+    keys: HashMap<AssetId<Image>, String>,
     sources: Vec<Source>,
     pub font: KitFont,
     /// The body face, VT323 (OFL), installed as the default font so every
@@ -356,6 +413,23 @@ impl UiKit {
             .unwrap_or_else(|| panic!("the UI kit has no {key}"))
     }
 
+    /// The key of the piece an image draws, if it is one of the kit's.
+    pub fn key_of(&self, image: AssetId<Image>) -> Option<&str> {
+        self.keys.get(&image).map(String::as_str)
+    }
+
+    /// Where `set`'s frame's face starts, native px (`slices.json`).
+    pub fn inset(&self, set: Set) -> f32 {
+        self.slices.piece(&set.key("frame")).inset.unwrap_or(0) as f32
+    }
+
+    /// A framed panel's padding: the frame's content inset plus one spacing
+    /// step, on every side, so no line touches the moulding (`ui-cleanup`
+    /// design 1.3). Set here and nowhere else.
+    pub fn panel_padding(&self, set: Set) -> UiRect {
+        UiRect::all(px(self.inset(set) + S1))
+    }
+
     /// A piece of `set` drawn whole, stretched to its node (an unsliced
     /// piece: a slot, a knob, a checkbox).
     pub fn whole(&self, set: Set, piece: &str) -> ImageNode {
@@ -370,19 +444,16 @@ impl UiKit {
         ImageNode::new(self.image(&key)).with_mode(self.slicer(&key))
     }
 
-    /// The key of the kit piece `image` draws, if it is one.
-    pub fn key_of(&self, image: &Handle<Image>) -> Option<String> {
-        self.images
-            .iter()
-            .find(|(_, h)| *h == image)
-            .map(|(k, _)| k.clone())
-    }
-
     /// The slicer of a piece at the kit's current scale.
     pub fn slicer(&self, key: &str) -> NodeImageMode {
         let piece = self.slices.piece(key);
         let [top, right, bottom, left] = piece.slice.unwrap_or([0; 4]);
-        NodeImageMode::Sliced(slicer_at([top, right, bottom, left], self.scale))
+        let mut slicer = slicer_at([top, right, bottom, left], self.scale);
+        if piece.tile_sides {
+            // One texel a screen pixel: a period of the strip's own length.
+            slicer.sides_scale_mode = SliceScaleMode::Tile { stretch_value: 1.0 };
+        }
+        NodeImageMode::Sliced(slicer)
     }
 
     /// The baked rock of an in-play panel, at exactly that panel's size: no
@@ -400,7 +471,13 @@ impl UiKit {
     /// handles the nodes already hold.
     fn bake(&mut self, images: &mut Assets<Image>, scale: u32) {
         for source in &self.sources {
-            let image = bake(&source.pixels, source.per_native, scale, source.hollow);
+            let image = bake(
+                &source.pixels,
+                source.per_native,
+                scale,
+                source.hollow,
+                source.trim,
+            );
             let _ = images.insert(&source.handle, image);
         }
         self.scale = scale;
@@ -427,8 +504,17 @@ pub fn slicer_at([top, right, bottom, left]: [u32; 4], scale: u32) -> TextureSli
 
 /// A smooth render resampled to `scale` texels a native pixel, sampled
 /// linear (the owner's UI exception). Premultiplied while it is filtered, so
-/// the transparent margin does not darken the edge.
-pub fn bake(pixels: &RgbaImage, per_native: u32, scale: u32, hollow: Option<[u32; 4]>) -> Image {
+/// the transparent margin does not darken the edge. With `trim`, the
+/// outermost native pixel is cleared after: the Blender render's slate
+/// background ring round every sliced piece, which a stretched side drew as a
+/// line the length of every panel (`ui-cleanup` design 1.2 A).
+pub fn bake(
+    pixels: &RgbaImage,
+    per_native: u32,
+    scale: u32,
+    hollow: Option<[u32; 4]>,
+    trim: bool,
+) -> Image {
     let (w, h) = (
         pixels.width() / per_native * scale,
         pixels.height() / per_native * scale,
@@ -465,6 +551,16 @@ pub fn bake(pixels: &RgbaImage, per_native: u32, scale: u32, hollow: Option<[u32
             ])
         })
     };
+    if trim {
+        let (w, h) = (out.width(), out.height());
+        for y in 0..h {
+            for x in 0..w {
+                if x < scale || y < scale || x + scale >= w || y + scale >= h {
+                    out.put_pixel(x, y, Rgba([0, 0, 0, 0]));
+                }
+            }
+        }
+    }
     if let Some([top, right, bottom, left]) = hollow {
         let (x0, y0) = (left * scale, top * scale);
         let (x1, y1) = (
@@ -551,7 +647,8 @@ pub fn install(world: &mut World) {
     let mut images_by_key = HashMap::new();
     let mut add = |key: String, path: PathBuf, per_native: u32, hollow: Option<[u32; 4]>| {
         let pixels = Arc::new(decode(&path));
-        sources.push((key, pixels, per_native, hollow));
+        let trim = slices.pieces.get(&key).is_some_and(|p| p.slice.is_some());
+        sources.push((key, pixels, per_native, hollow, trim));
     };
     for name in STONE {
         let hollow = (name == "map-frame")
@@ -582,16 +679,19 @@ pub fn install(world: &mut World) {
         );
     }
     let mut kept = Vec::new();
+    let mut keys = HashMap::new();
     {
         let mut images = world.resource_mut::<Assets<Image>>();
-        for (key, pixels, per_native, hollow) in sources {
-            let handle = images.add(bake(&pixels, per_native, scale, hollow));
+        for (key, pixels, per_native, hollow, trim) in sources {
+            let handle = images.add(bake(&pixels, per_native, scale, hollow, trim));
+            keys.insert(handle.id(), key.clone());
             images_by_key.insert(key, handle.clone());
             kept.push(Source {
                 handle,
                 pixels,
                 per_native,
                 hollow,
+                trim,
             });
         }
     }
@@ -623,6 +723,7 @@ pub fn install(world: &mut World) {
         slices,
         scale,
         images: images_by_key,
+        keys,
         sources: kept,
         font: KitFont {
             image: sheet,
@@ -686,7 +787,7 @@ pub fn follow_window(
             }
             let key = piece
                 .map(|p| p.0.clone())
-                .or_else(|| kit.key_of(&node.image));
+                .or_else(|| kit.key_of(node.image.id()).map(str::to_string));
             if let Some(key) = key {
                 node.image_mode = kit.slicer(&key);
             }
@@ -704,32 +805,102 @@ pub struct KitPiece(pub String);
 /// ... to go with the controls prompt"): the kit's own stone button, 9-sliced
 /// to the key's name and with it carved in, as a stone plaque's label is.
 /// The interact prompt and a boat's panel draw every key this way.
+///
+/// Drawn from the kit's `key` piece at its own 16 x 16, grown along x in
+/// whole native px with the name, never a wide plaque squeezed small
+/// (`ui-cleanup` design 1.2 B, 4.5).
 pub fn key_cap(
     parent: &mut ChildSpawnerCommands,
     kit: &UiKit,
     label: Localized,
     extra: impl Bundle,
 ) {
-    parent
-        .spawn((
-            kit.nine(Set::Stone, "button-idle"),
-            KitPiece(Set::Stone.key("button-idle")),
-            Node {
-                min_width: px(KEY_CAP),
-                height: px(KEY_CAP),
-                padding: UiRect::new(px(5), px(5), px(6), px(0)),
-                justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
-                ..default()
-            },
-        ))
-        .with_children(|cap| {
-            cap.spawn((KitText::new(label, LABEL).shadow(WELL), extra));
-        });
+    key_cap_in(parent, kit, Set::Stone, label, extra);
 }
 
-/// A key glyph's side, native px.
-pub const KEY_CAP: f32 = 19.0;
+/// [`key_cap`] of either set: oak on the timber menus (the Input page).
+pub fn key_cap_in(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    set: Set,
+    label: Localized,
+    extra: impl Bundle,
+) {
+    parent.spawn(key_cap_node(kit, set)).with_children(|cap| {
+        cap.spawn((key_cap_label(set, label), extra));
+    });
+}
+
+/// A key cap's node: the `key` piece at its native height.
+pub fn key_cap_node(kit: &UiKit, set: Set) -> impl Bundle {
+    (
+        kit.nine(set, "key"),
+        KitPiece(set.key("key")),
+        Node {
+            min_width: px(KEY_CAP),
+            height: px(KEY_CAP),
+            padding: UiRect::new(px(4), px(3), px(4), px(0)),
+            justify_content: JustifyContent::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+    )
+}
+
+/// A key cap's name: chalk on stone, cut dark in oak.
+pub fn key_cap_label(set: Set, label: Localized) -> KitText {
+    match set {
+        Set::Stone => KitText::new(label, LABEL).shadow(WELL),
+        Set::Oak => KitText::new(label, OAK_LABEL),
+    }
+}
+
+/// A key glyph's side, native px: the `key` piece's.
+pub const KEY_CAP: f32 = 16.0;
+
+/// The square close's side, native px: its piece's (`close-idle`).
+pub const CLOSE: f32 = 16.0;
+
+/// The one close button (`ui-cleanup` design 1.1): a square stone or oak
+/// plaque of its own size with the kit's close icon inlaid, in its idle,
+/// hovered, pressed and disabled states, standing where `at` puts it
+/// ([`close_corner`] on a panel). The caller adds what it does.
+pub fn close_button(kit: &UiKit, set: Set, at: Node) -> impl Bundle {
+    (
+        Button,
+        kit.whole(set, "close-idle"),
+        KitPiece(set.key("close-idle")),
+        Plaque {
+            close: true,
+            ..Plaque::new(set)
+        },
+        Tooltip(tr("menu.close")),
+        Node {
+            width: px(CLOSE),
+            height: px(CLOSE),
+            flex_shrink: 0.0,
+            ..at
+        },
+    )
+}
+
+/// How far a panel's close stands out past the frame's top and right edges,
+/// native px: it sits on the frame's corner (`ui-cleanup` design 12).
+pub const CLOSE_OUT: f32 = 1.0;
+
+/// Where a panel's close stands: on the frame's top-right corner, over the
+/// moulding, standing [`CLOSE_OUT`] past its edges (owner, 2026-12-05: "Why
+/// not just put the x on the corner?"; `ui-cleanup` design 12).
+pub fn close_corner(_kit: &UiKit, _set: Set) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        top: px(-CLOSE_OUT),
+        right: px(-CLOSE_OUT),
+        width: px(CLOSE),
+        height: px(CLOSE),
+        ..default()
+    }
+}
 
 // ---------------------------------------------------------------- kit text
 
@@ -751,6 +922,9 @@ pub struct KitText {
     /// count laid over an icon.
     pub outline: bool,
     pub size: u32,
+    /// Wrap at this width, native px: lines break at spaces, and a word too
+    /// long for a line is cut with an ellipsis (`ui-cleanup` design 1.3).
+    pub wrap: Option<f32>,
     /// Only the first this many characters drawn, the rest laid out and
     /// clear: a line typed out (`intro-cutscene` design 30). Changing it
     /// recolours the glyphs and never builds them again, so the words do
@@ -766,8 +940,15 @@ impl KitText {
             shadow: None,
             outline: false,
             size: 1,
+            wrap: None,
             typed: None,
         }
+    }
+
+    /// Wrap at `width` native px.
+    pub fn wrap(mut self, width: f32) -> Self {
+        self.wrap = Some(width);
+        self
     }
 
     /// Draw only the first `n` characters ([`KitText::typed`]).
@@ -806,6 +987,48 @@ pub struct KitTextBuilt {
     shadow: bool,
     outline: bool,
     size: u32,
+    wrap: Option<f32>,
+}
+
+/// `text` broken into lines no wider than `width` native px in `font` at
+/// `size`: at spaces, and a word wider than a line cut to fit with "...".
+pub fn wrap_words(font: &KitFont, text: &str, width: f32, size: u32) -> Vec<String> {
+    let s = size.max(1) as f32;
+    let fits = |line: &str| font.width(line) as f32 * s <= width;
+    let cut = |word: &str| {
+        let mut out = String::new();
+        for c in word.chars() {
+            let next = format!("{out}{c}...");
+            if !fits(&next) {
+                break;
+            }
+            out.push(c);
+        }
+        format!("{out}...")
+    };
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split(' ').filter(|w| !w.is_empty()) {
+        let word = if fits(word) {
+            word.to_string()
+        } else {
+            cut(word)
+        };
+        let joined = if line.is_empty() {
+            word.clone()
+        } else {
+            format!("{line} {word}")
+        };
+        if fits(&joined) || line.is_empty() {
+            line = joined;
+        } else {
+            lines.push(std::mem::replace(&mut line, word));
+        }
+    }
+    if !line.is_empty() || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// One glyph's foreground (or shadow) node.
@@ -845,104 +1068,153 @@ pub fn draw_kit_text(
                 && b.shadow == text.shadow.is_some()
                 && b.outline == text.outline
                 && b.size == text.size
+                && b.wrap == text.wrap
         });
         if same {
-            // Only the colour moved.
-            for child in children.into_iter().flatten() {
-                for leaf in holders.get(*child).into_iter().flatten() {
-                    if let Ok((glyph, mut image)) = glyphs.get_mut(*leaf) {
-                        let want = if !text.shows(glyph.index) {
-                            Color::NONE
-                        } else if glyph.shadow {
-                            text.shadow.unwrap_or(Color::NONE)
-                        } else {
-                            text.colour
-                        };
-                        if image.color != want {
-                            image.color = want;
-                        }
+            // Only the colour moved: every glyph below, a line or two down.
+            let mut stack: Vec<Entity> = children.into_iter().flatten().copied().collect();
+            while let Some(e) = stack.pop() {
+                if let Ok((glyph, mut image)) = glyphs.get_mut(e) {
+                    let want = if !text.shows(glyph.index) {
+                        Color::NONE
+                    } else if glyph.shadow {
+                        text.shadow.unwrap_or(Color::NONE)
+                    } else {
+                        text.colour
+                    };
+                    if image.color != want {
+                        image.color = want;
                     }
+                    continue;
                 }
+                stack.extend(holders.get(e).into_iter().flatten().copied());
             }
             continue;
         }
         let s = text.size as f32;
-        node.flex_direction = FlexDirection::Row;
-        node.column_gap = px(font.spacing as f32 * s);
-        node.flex_shrink = 0.0;
         let tall = (font.height + u32::from(text.shadow.is_some() && !text.outline)) as f32 * s;
-        node.height = px(tall);
+        let lines = match text.wrap {
+            Some(width) => wrap_words(font, text.text.as_str(), width, text.size),
+            None => vec![text.text.to_string()],
+        };
+        node.flex_shrink = 0.0;
+        if lines.len() > 1 {
+            node.flex_direction = FlexDirection::Column;
+            node.row_gap = px(s);
+            node.column_gap = px(0);
+            node.height = Val::Auto;
+        } else {
+            node.flex_direction = FlexDirection::Row;
+            node.column_gap = px(font.spacing as f32 * s);
+            node.height = px(tall);
+        }
         commands.entity(entity).despawn_related::<Children>();
         commands.entity(entity).insert(KitTextBuilt {
             text: text.text.to_string(),
             shadow: text.shadow.is_some(),
             outline: text.outline,
             size: text.size,
+            wrap: text.wrap,
         });
-        commands.entity(entity).with_children(|row| {
-            for (at, c) in text.text.as_str().chars().enumerate() {
-                let shown = text.shows(at);
-                if c == ' ' {
-                    // A space is its own advance, less the gap either side.
-                    let w = (font.space as f32 - font.spacing as f32).max(0.0) * s;
-                    row.spawn(Node {
-                        width: px(w),
-                        height: px(tall),
-                        ..default()
-                    });
-                    continue;
+        commands.entity(entity).with_children(|parent| {
+            if lines.len() > 1 {
+                // Each line's first character's place in the text, so a
+                // typed line types across its wrap.
+                let mut at = 0;
+                for line in &lines {
+                    parent
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            column_gap: px(font.spacing as f32 * s),
+                            height: px(tall),
+                            flex_shrink: 0.0,
+                            ..default()
+                        })
+                        .with_children(|row| glyph_row(row, font, line, at, text, tall));
+                    at += line.chars().count() + 1;
                 }
-                let Some((index, w)) = font.glyph(c) else {
-                    continue;
+            } else {
+                glyph_row(parent, font, &lines[0], 0, text, tall);
+            }
+        });
+    }
+}
+
+/// One line's glyph cells into `row`.
+fn glyph_row(
+    row: &mut ChildSpawnerCommands,
+    font: &KitFont,
+    line: &str,
+    first: usize,
+    text: &KitText,
+    tall: f32,
+) {
+    let s = text.size as f32;
+    for (k, c) in line.chars().enumerate() {
+        let at = first + k;
+        let shown = text.shows(at);
+        if c == ' ' {
+            // A space is its own advance, less the gap either side.
+            let w = (font.space as f32 - font.spacing as f32).max(0.0) * s;
+            row.spawn(Node {
+                width: px(w),
+                height: px(tall),
+                ..default()
+            });
+            continue;
+        }
+        let Some((index, w)) = font.glyph(c) else {
+            continue;
+        };
+        let atlas = || TextureAtlas {
+            layout: font.layout.clone(),
+            index,
+        };
+        let leaf = |left: f32, top: f32| Node {
+            position_type: PositionType::Absolute,
+            left: px(left),
+            top: px(top),
+            width: px(w as f32 * s),
+            height: px(font.height as f32 * s),
+            ..default()
+        };
+        row.spawn(Node {
+            width: px(w as f32 * s),
+            height: px(tall),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|cell| {
+            if let Some(shadow) = text.shadow {
+                let offsets: &[(f32, f32)] = if text.outline {
+                    &[(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]
+                } else {
+                    &[(0.0, 1.0)]
                 };
-                let atlas = || TextureAtlas {
-                    layout: font.layout.clone(),
-                    index,
-                };
-                let leaf = |left: f32, top: f32| Node {
-                    position_type: PositionType::Absolute,
-                    left: px(left),
-                    top: px(top),
-                    width: px(w as f32 * s),
-                    height: px(font.height as f32 * s),
-                    ..default()
-                };
-                row.spawn(Node {
-                    width: px(w as f32 * s),
-                    height: px(tall),
-                    flex_shrink: 0.0,
-                    ..default()
-                })
-                .with_children(|cell| {
-                    if let Some(shadow) = text.shadow {
-                        let offsets: &[(f32, f32)] = if text.outline {
-                            &[(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]
-                        } else {
-                            &[(0.0, 1.0)]
-                        };
-                        for (dx, dy) in offsets {
-                            cell.spawn((
-                                ImageNode::from_atlas_image(font.image.clone(), atlas())
-                                    .with_color(if shown { shadow } else { Color::NONE }),
-                                leaf(dx * s, dy * s),
-                                KitGlyph {
-                                    shadow: true,
-                                    index: at,
-                                },
-                            ));
-                        }
-                    }
+                for (dx, dy) in offsets {
                     cell.spawn((
                         ImageNode::from_atlas_image(font.image.clone(), atlas())
-                            .with_color(if shown { text.colour } else { Color::NONE }),
-                        leaf(0.0, 0.0),
+                            .with_color(if shown { shadow } else { Color::NONE }),
+                        leaf(dx * s, dy * s),
                         KitGlyph {
-                            shadow: false,
+                            shadow: true,
                             index: at,
                         },
                     ));
-                });
+                }
             }
+            cell.spawn((
+                ImageNode::from_atlas_image(font.image.clone(), atlas()).with_color(if shown {
+                    text.colour
+                } else {
+                    Color::NONE
+                }),
+                leaf(0.0, 0.0),
+                KitGlyph {
+                    shadow: false,
+                    index: at,
+                },
+            ));
         });
     }
 }
@@ -960,6 +1232,8 @@ pub struct Plaque {
     pub disabled: bool,
     /// Held down: an on toggle, the open overlay, the chosen value.
     pub latched: bool,
+    /// The square close (`close-*`), not a wide plaque.
+    pub close: bool,
 }
 
 impl Plaque {
@@ -969,11 +1243,23 @@ impl Plaque {
             focus: false,
             disabled: false,
             latched: false,
+            close: false,
         }
     }
 
     /// The piece for this plaque in `interaction`.
     pub fn piece(&self, interaction: Interaction) -> &'static str {
+        if self.close {
+            return if self.disabled {
+                "close-disabled"
+            } else if self.latched || interaction == Interaction::Pressed {
+                "close-pressed"
+            } else if interaction == Interaction::Hovered {
+                "close-hover"
+            } else {
+                "close-idle"
+            };
+        }
         if self.disabled {
             "button-disabled"
         } else if self.latched || interaction == Interaction::Pressed {
@@ -984,6 +1270,61 @@ impl Plaque {
             "button-focus"
         } else {
             "button-idle"
+        }
+    }
+}
+
+/// A clickable slot (a builder's cell, a palette well): the kit's slot in
+/// its idle, hovered, selected and disabled pieces, never a bare button
+/// painted with a highlight of its own (`ui-cleanup` design 4.8).
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SlotState {
+    pub selected: bool,
+    pub disabled: bool,
+}
+
+impl SlotState {
+    /// The slot piece for this state in `interaction`.
+    pub fn piece(&self, interaction: Interaction) -> &'static str {
+        if self.disabled {
+            "slot-disabled"
+        } else if self.selected {
+            "slot-selected"
+        } else if interaction != Interaction::None {
+            "slot-hover"
+        } else {
+            "slot-idle"
+        }
+    }
+}
+
+/// The bundle of a clickable slot: a button on the idle slot, its state.
+pub fn slot_button(kit: &UiKit) -> impl Bundle {
+    (
+        Button,
+        kit.whole(Set::Stone, "slot-idle"),
+        KitPiece("slot-idle".into()),
+        SlotState::default(),
+    )
+}
+
+/// Repaint a slot whose interaction or state changed.
+#[allow(clippy::type_complexity)]
+pub fn paint_slots(
+    kit: Option<Res<UiKit>>,
+    mut slots: Query<
+        (&Interaction, &SlotState, &mut ImageNode, &mut KitPiece),
+        Or<(Changed<Interaction>, Changed<SlotState>)>,
+    >,
+) {
+    let Some(kit) = kit else {
+        return;
+    };
+    for (interaction, state, mut image, mut piece) in &mut slots {
+        let key = state.piece(*interaction);
+        if piece.0 != key {
+            image.image = kit.image(key);
+            piece.0 = key.to_string();
         }
     }
 }
@@ -1044,6 +1385,10 @@ pub fn paint_plaques(
         let key = plaque.set.key(plaque.piece(*interaction));
         if piece.0 != key {
             image.image = kit.image(&key);
+            // A plaque's states can tile or stretch their sides differently.
+            if matches!(image.image_mode, NodeImageMode::Sliced(_)) {
+                image.image_mode = kit.slicer(&key);
+            }
             piece.0 = key;
         }
         let sunk = plaque.latched || *interaction == Interaction::Pressed;
@@ -1062,6 +1407,43 @@ pub fn paint_plaques(
                     text.colour = colour;
                 }
             }
+        }
+    }
+}
+
+/// No 9-slice is drawn smaller than its piece (`ui-cleanup` design 1.2 B):
+/// Bevy shrinks a slice's corners below native for a node under the piece's
+/// size, so every node drawing a sliced kit piece is held at least that big.
+/// A node that must be smaller draws a piece of its own size (the close, the
+/// key cap).
+#[allow(clippy::type_complexity)]
+pub fn hold_slice_minimums(
+    kit: Option<Res<UiKit>>,
+    mut nodes: Query<(&ImageNode, &mut Node), Or<(Changed<ImageNode>, Added<Node>)>>,
+) {
+    let Some(kit) = kit else {
+        return;
+    };
+    for (image, mut node) in &mut nodes {
+        if !matches!(image.image_mode, NodeImageMode::Sliced(_)) {
+            continue;
+        }
+        let Some(piece) = kit.key_of(image.image.id()).map(|k| kit.slices.piece(k)) else {
+            continue;
+        };
+        if piece.slice.is_none() {
+            continue;
+        }
+        let raise = |v: Val, to: u32| match v {
+            Val::Px(n) if n >= to as f32 => None,
+            Val::Px(_) | Val::Auto => Some(px(to)),
+            _ => None,
+        };
+        if let Some(v) = raise(node.min_width, piece.w) {
+            node.min_width = v;
+        }
+        if let Some(v) = raise(node.min_height, piece.h) {
+            node.min_height = v;
         }
     }
 }
@@ -1195,7 +1577,14 @@ impl Plugin for UiKitPlugin {
         app.add_systems(Startup, spawn_tooltip.run_if(resource_exists::<UiKit>))
             .add_systems(
                 PostUpdate,
-                (follow_window, paint_plaques, show_tooltip, draw_kit_text)
+                (
+                    follow_window,
+                    paint_plaques,
+                    paint_slots,
+                    show_tooltip,
+                    draw_kit_text,
+                    hold_slice_minimums,
+                )
                     .chain()
                     .before(UiSystems::Prepare)
                     .run_if(resource_exists::<UiKit>),
@@ -1311,6 +1700,212 @@ mod tests {
         assert!(missing.is_empty(), "pieces not in slices.json: {missing:?}");
     }
 
+    /// No sliced piece keeps the render's background ring
+    /// (`ui-cleanup` design 1.2 A, 5.1): after the bake its outermost native
+    /// pixel is transparent at every UI scale, so no slate line runs round
+    /// a lintel or a plaque. Measured first: before the trim it was opaque.
+    #[test]
+    fn no_sliced_piece_keeps_the_renders_background_ring() {
+        let slices = slices();
+        let dir = assets_dir();
+        let mut checked = 0;
+        for (set, names) in [(Set::Stone, &STONE[..]), (Set::Oak, &OAK[..])] {
+            for name in names {
+                let key = set.key(name);
+                if slices.piece(&key).slice.is_none() {
+                    continue;
+                }
+                let file = match set {
+                    Set::Stone => format!("ui/stone/{name}.png"),
+                    Set::Oak => format!("ui/oak/{name}.png"),
+                };
+                let pixels = decode(&dir.join(&file));
+                for scale in [1, 2, 3, 4] {
+                    let image = bake(&pixels, slices.render_px, scale, None, true);
+                    let (w, h) = (image.width(), image.height());
+                    for y in 0..h {
+                        for x in 0..w {
+                            if x < scale || y < scale || x + scale >= w || y + scale >= h {
+                                let a = image.get_color_at(x, y).unwrap().alpha();
+                                assert_eq!(a, 0.0, "{key} at {scale}: ({x},{y}) is opaque");
+                            }
+                        }
+                    }
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked >= 15, "{checked} sliced pieces");
+        // The ring was there to trim.
+        let lintel = decode(&dir.join("ui/stone/lintel.png"));
+        let raw = bake(&lintel, slices.render_px, 2, None, false);
+        assert!(raw.get_color_at(0, 16).unwrap().alpha() > 0.9);
+    }
+
+    /// The close and the key cap are pieces of their own 16 x 16, never a
+    /// wide plaque squeezed (`ui-cleanup` design 1.1, 1.2 B): their rims are
+    /// native at every size they are drawn, and the close has every state.
+    #[test]
+    fn the_close_and_the_key_are_pieces_of_their_own_size() {
+        let slices = slices();
+        for set in [Set::Stone, Set::Oak] {
+            for state in [
+                "close-idle",
+                "close-hover",
+                "close-pressed",
+                "close-disabled",
+            ] {
+                let p = slices.piece(&set.key(state));
+                assert_eq!((p.w, p.h), (CLOSE as u32, CLOSE as u32), "{state}");
+                assert_eq!(p.slice, None, "the close is drawn whole");
+            }
+            let key = slices.piece(&set.key("key"));
+            assert_eq!((key.w, key.h), (KEY_CAP as u32, KEY_CAP as u32));
+            assert!(key.slice.is_some(), "the key cap grows with its name");
+        }
+        let mut close = Plaque {
+            close: true,
+            ..Plaque::new(Set::Stone)
+        };
+        assert_eq!(close.piece(Interaction::None), "close-idle");
+        assert_eq!(close.piece(Interaction::Hovered), "close-hover");
+        assert_eq!(close.piece(Interaction::Pressed), "close-pressed");
+        close.disabled = true;
+        assert_eq!(close.piece(Interaction::Pressed), "close-disabled");
+    }
+
+    /// A piece whose side strips carry detail tiles them at one texel a
+    /// screen pixel; a plain one stretches (`ui-cleanup` design 1.2 C).
+    #[test]
+    fn detailed_sides_tile_and_plain_sides_stretch() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        let kit = app.world().resource::<UiKit>();
+        let mode = |key: &str| match kit.slicer(key) {
+            NodeImageMode::Sliced(s) => s.sides_scale_mode,
+            _ => unreachable!(),
+        };
+        for key in ["frame", "lintel", "map-frame", "button-hover"] {
+            assert!(kit.slices.piece(key).tile_sides, "{key}");
+            assert_eq!(
+                mode(key),
+                SliceScaleMode::Tile { stretch_value: 1.0 },
+                "{key}"
+            );
+        }
+        for key in ["button-idle", "tooltip", "key"] {
+            assert_eq!(mode(key), SliceScaleMode::Stretch, "{key}");
+        }
+    }
+
+    /// No node draws a 9-slice smaller than its piece (`ui-cleanup` design
+    /// 1.2 B, 5.2): a squeezed node is held at the piece's native size, so
+    /// its corners are never shrunk below native.
+    #[test]
+    fn no_slice_is_drawn_smaller_than_its_piece() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        app.add_systems(Update, hold_slice_minimums);
+        let (plaque, frame, close) = {
+            let kit = app.world().resource::<UiKit>();
+            (
+                kit.nine(Set::Stone, "button-idle"),
+                kit.nine(Set::Oak, "frame"),
+                kit.whole(Set::Stone, "close-idle"),
+            )
+        };
+        let squeezed = app
+            .world_mut()
+            .spawn((
+                plaque,
+                Node {
+                    width: px(18),
+                    height: px(18),
+                    ..default()
+                },
+            ))
+            .id();
+        let grown = app.world_mut().spawn((frame, Node::default())).id();
+        let roomy = app
+            .world_mut()
+            .spawn((
+                close,
+                Node {
+                    width: px(16),
+                    height: px(16),
+                    ..default()
+                },
+            ))
+            .id();
+        app.update();
+        let node = |e| app.world().get::<Node>(e).unwrap().clone();
+        assert_eq!(
+            (node(squeezed).min_width, node(squeezed).min_height),
+            (px(48), px(22))
+        );
+        assert_eq!(
+            (node(grown).min_width, node(grown).min_height),
+            (px(48), px(48))
+        );
+        // A whole piece is its own size already: left alone.
+        assert_eq!(node(roomy).min_width, Val::Auto);
+    }
+
+    /// A frame's content inset comes from `slices.json`, and a panel pads by
+    /// it plus one step (`ui-cleanup` design 1.3).
+    #[test]
+    fn a_panel_pads_by_its_frames_inset_and_a_step() {
+        let slices = slices();
+        assert_eq!(slices.piece("frame").inset, Some(13));
+        assert_eq!(slices.piece("oak/frame").inset, Some(13));
+        let mut app = App::new();
+        install_bare(&mut app);
+        let kit = app.world().resource::<UiKit>();
+        assert_eq!(kit.panel_padding(Set::Stone), UiRect::all(px(15)));
+        assert_eq!(kit.panel_padding(Set::Oak), UiRect::all(px(15)));
+    }
+
+    /// Kit text wraps at a width by words, and a word too long for a line is
+    /// cut with an ellipsis inside it (`ui-cleanup` design 1.3).
+    #[test]
+    fn kit_text_wraps_by_words() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        let font = app.world().resource::<UiKit>().font.clone();
+        let line = "TAKE A PARCEL TO NORTHBROOK";
+        let full = font.width(line) as f32;
+        assert_eq!(wrap_words(&font, line, full, 1), vec![line.to_string()]);
+        let lines = wrap_words(&font, line, full - 1.0, 1);
+        assert_eq!(
+            lines,
+            vec!["TAKE A PARCEL TO".to_string(), "NORTHBROOK".into()]
+        );
+        for width in [40.0, 60.0, 90.0] {
+            for l in wrap_words(&font, line, width, 1) {
+                assert!(font.width(&l) as f32 <= width, "{l} in {width}");
+            }
+        }
+        let cut = wrap_words(&font, "WORKBENCHWORKBENCH", 40.0, 1);
+        assert_eq!(cut.len(), 1);
+        assert!(cut[0].ends_with("...") && font.width(&cut[0]) <= 40);
+        // Twice the size wraps at half the letters.
+        assert!(wrap_words(&font, line, full, 2).len() > 1);
+
+        // Drawn: one row of glyphs a line.
+        app.add_systems(Update, draw_kit_text);
+        let text = app
+            .world_mut()
+            .spawn(KitText::new(Localized::verbatim(line), TEXT).wrap(full - 1.0))
+            .id();
+        app.update();
+        let rows = app.world().get::<Children>(text).unwrap().len();
+        assert_eq!(rows, 2, "two lines");
+        assert_eq!(
+            app.world().get::<Node>(text).unwrap().flex_direction,
+            FlexDirection::Column
+        );
+    }
+
     /// The window height picks a whole number: 2 at 900 and 1080, 3 at
     /// 1440, 4 at 2160, never below 1 (design 6).
     #[test]
@@ -1379,7 +1974,7 @@ mod tests {
         let dir = assets_dir();
         let px = decode(&dir.join("ui/stone/button-idle.png"));
         for scale in [1, 2, 3, 4] {
-            let image = bake(&px, slices.render_px, scale, None);
+            let image = bake(&px, slices.render_px, scale, None, true);
             assert_eq!(image.width(), 48 * scale);
             assert_eq!(image.height(), 22 * scale);
             assert_eq!(image.sampler, ImageSampler::linear(), "kit at {scale}");
@@ -1451,7 +2046,7 @@ mod tests {
         let slices = slices();
         let p = slices.piece("map-frame");
         let px = decode(&assets_dir().join("ui/stone/map-frame.png"));
-        let image = bake(&px, slices.render_px, 2, p.slice);
+        let image = bake(&px, slices.render_px, 2, p.slice, true);
         let at = |x: u32, y: u32| image.get_color_at(x, y).unwrap().alpha();
         assert_eq!(at(64, 64), 0.0, "the centre is cleared");
         assert!(at(64, 4) > 0.5, "the moulding stays");
@@ -1646,7 +2241,7 @@ mod tests {
             ("stone-frame", "ui/stone/frame.png"),
         ] {
             let pixels = decode(&assets_dir().join(path));
-            let image = bake(&pixels, slices.render_px, 2, None);
+            let image = bake(&pixels, slices.render_px, 2, None, true);
             let size = image.size();
             let data = image.data.clone().expect("baked on the CPU");
             let png = RgbaImage::from_raw(size.x, size.y, data).expect("rgba8");

@@ -596,12 +596,12 @@ fn run_sleep(
             survival.vitals = save.vitals();
         }
         // The world's first sleep plays the intro cutscene (`intro-cutscene`
-        // design 23g); it moves the clock on and counts the sleep when it ends.
+        // design 23g); it moves the clock on, counts the sleep and marks it
+        // played when it ends (design 59: left part way, it plays again).
         if !save.intro_played()
             && let Some(intro) = intro.as_deref_mut()
             && intro.can_start()
         {
-            save.mark_intro_played();
             intro.start_after_sleep(secs);
             info!("SLEEP at {hour:.2} plays the intro");
             continue;

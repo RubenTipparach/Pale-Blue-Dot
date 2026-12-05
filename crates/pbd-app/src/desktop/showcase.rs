@@ -12443,6 +12443,7 @@ mod tests {
                 focus: false,
                 disabled: false,
                 latched: false,
+                close: false,
             },
         ));
         for _ in 0..60 * 90 {

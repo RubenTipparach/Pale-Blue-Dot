@@ -848,13 +848,16 @@ pub fn dig_and_place(
         ),
     ),
     // A shipyard's dig pieces (`vehicle-yards` design 10).
-    (yard_sites, mut yard_builds, ship_claim, site_dig): (
+    (yard_sites, mut yard_builds, ship_claim, site_dig, rail_claim): (
         Option<Res<pbd_app::construction::Sites>>,
         Option<ResMut<pbd_app::builds::Builds>>,
         // The ray is on a laid ship (`vehicle-yards` design 14): its own.
         Option<Res<super::ship_breaking::ShipClaim>>,
         // F held on a site's dig piece: its tool, carried (design 10b).
         Option<Res<SiteDig>>,
+        // The ray is on a rail car, or on track with track in hand
+        // (`land-transport` design 16 and 19): the railway's.
+        Option<Res<pbd_app::rail::RailClaim>>,
     ),
 ) {
     let site_dig = site_dig.and_then(|d| d.0);
@@ -867,7 +870,10 @@ pub fn dig_and_place(
     let between = dig.0.between_s;
     // A click that is a strike's digs nothing, and the strike draws its
     // own stroke (`survival-mode` combat C1).
-    if claim.is_some_and(|c| c.0) || ship_claim.is_some_and(|c| c.0) {
+    if claim.is_some_and(|c| c.0)
+        || ship_claim.is_some_and(|c| c.0)
+        || rail_claim.is_some_and(|c| c.0)
+    {
         aimed.target = None;
         mining.breaking.step(dt, false, None, between);
         return;

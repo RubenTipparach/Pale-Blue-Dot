@@ -83,8 +83,8 @@ fn the_shipped_infrastructure_tree_is_a_strict_tree_of_its_own() {
     let town = town_chain();
     assert_eq!(
         chain.missions.len(),
-        48,
-        "with the four shaft missions (`early-power` design 16.5)"
+        53,
+        "with the four shaft missions (`early-power` design 16.5) and the Steam branch's five (`steam-and-coal-power` design 8)"
     );
     let roots: Vec<&str> = chain
         .missions

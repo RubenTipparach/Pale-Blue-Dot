@@ -164,7 +164,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, preview: Res<ShipPreview>)
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(6),
                         ..default()
@@ -323,8 +323,7 @@ fn palette(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
         .with_children(|p| {
             for block in Block::ALL {
                 p.spawn((
-                    Button,
-                    kit.whole(Set::Stone, "slot-idle"),
+                    ui_kit::slot_button(kit),
                     Node {
                         width: px(SLOT_PX),
                         height: px(SLOT_PX),
@@ -447,7 +446,7 @@ pub fn open(
 }
 
 /// A button pressed: the design changed, or laid down.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn press(
     screen: Res<Screen>,
     buttons: Query<(&Interaction, &BuilderButton), Changed<Interaction>>,
@@ -573,7 +572,7 @@ pub fn paint(
         Query<(&mut KitText, &PickCount)>,
     )>,
     mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility), Without<HexWell>>,
-    mut wells: Query<(&BuilderButton, &mut BackgroundColor)>,
+    mut wells: Query<(&BuilderButton, &mut ui_kit::SlotState)>,
     mut hexes: Query<(&HexWell, &mut ImageNode), Without<CellIcon>>,
     grid: Query<&RelativeCursorPosition, With<HexGrid>>,
     kit: Res<UiKit>,
@@ -702,30 +701,11 @@ pub fn paint(
             image.image = want;
         }
     }
-    for (well, mut image) in &mut hexes {
-        let filled = draft.design.at(cell_at(well.0, well.1, layer)).is_some();
-        let piece = if hover == Some((well.0, well.1)) {
-            "slot-hex-hover"
-        } else if filled {
-            "slot-hex-filled"
-        } else {
-            "slot-hex-idle"
-        };
-        let want = kit.image(&Set::Stone.key(piece));
-        if image.image != want {
-            image.image = want;
-        }
-    }
-    for (button, mut colour) in &mut wells {
+    for (button, mut state) in &mut wells {
         if let BuilderButton::Pick(b) = button {
             let lit = picked == Some(*b);
-            let want = if lit {
-                Color::srgba(1.0, 0.85, 0.4, 0.35)
-            } else {
-                Color::NONE
-            };
-            if colour.0 != want {
-                colour.0 = want;
+            if state.selected != lit {
+                state.selected = lit;
             }
         }
     }
@@ -744,7 +724,8 @@ pub fn plugin(app: &mut App) {
             )
                 .chain()
                 .run_if(resource_exists::<PlannerData>)
-                .run_if(resource_exists::<Sites>),
+                .run_if(resource_exists::<Sites>)
+                .run_if(resource_exists::<Ships>),
         );
 }
 

@@ -126,8 +126,7 @@ fn icon_well(
 ) {
     parent
         .spawn((
-            Button,
-            kit.nine(Set::Stone, "slot-idle"),
+            ui_kit::slot_button(kit),
             Node {
                 width: px(size),
                 height: px(size),
@@ -173,7 +172,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, panel: Res<HangarPanel>) {
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(5),
                         max_width: px(560),
@@ -443,7 +442,7 @@ pub fn paint(
         Query<(&mut KitText, &PickCount)>,
     )>,
     mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility)>,
-    mut wells: Query<(&HangarButton, &mut BackgroundColor)>,
+    mut wells: Query<(&HangarButton, &mut ui_kit::SlotState)>,
 ) {
     if *screen != Screen::Hangar {
         if *screen == Screen::Playing {
@@ -519,15 +518,11 @@ pub fn paint(
             None => *shown = Visibility::Hidden,
         }
     }
-    for (button, mut colour) in &mut wells {
+    for (button, mut state) in &mut wells {
         if let HangarButton::Pick(p) = button {
-            let want = if picked == Some(*p) {
-                Color::srgba(1.0, 0.85, 0.4, 0.35)
-            } else {
-                Color::NONE
-            };
-            if colour.0 != want {
-                colour.0 = want;
+            let lit = picked == Some(*p);
+            if state.selected != lit {
+                state.selected = lit;
             }
         }
     }

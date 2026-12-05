@@ -1,0 +1,29 @@
+// The railway's cars, wheelsets and buffer stop (tools/art/rail_models.py):
+// each mesh's name in rail_props.glb, its model, its settlement texture
+// and its top, m. Written by the script; do not edit.
+[
+    (model: "rail_engine__iron", part: "rail_engine", texture: "iron", glow: None, height_m: 0.860),
+    (model: "rail_engine__lt_black", part: "rail_engine", texture: "lt_black", glow: None, height_m: 2.800),
+    (model: "rail_engine__lt_brass", part: "rail_engine", texture: "lt_brass", glow: None, height_m: 2.400),
+    (model: "rail_engine__lt_coal", part: "rail_engine", texture: "lt_coal", glow: None, height_m: 1.500),
+    (model: "rail_engine__lt_glass", part: "rail_engine", texture: "lt_glass", glow: None, height_m: 2.350),
+    (model: "rail_engine__lt_green", part: "rail_engine", texture: "lt_green", glow: None, height_m: 2.500),
+    (model: "rail_engine__lt_red", part: "rail_engine", texture: "lt_red", glow: None, height_m: 0.955),
+    (model: "rail_engine__lt_roof", part: "rail_engine", texture: "lt_roof", glow: None, height_m: 2.660),
+    (model: "rail_coach__iron", part: "rail_coach", texture: "iron", glow: None, height_m: 0.700),
+    (model: "rail_coach__lt_black", part: "rail_coach", texture: "lt_black", glow: None, height_m: 0.700),
+    (model: "rail_coach__lt_canvas", part: "rail_coach", texture: "lt_canvas", glow: None, height_m: 1.770),
+    (model: "rail_coach__lt_glass", part: "rail_coach", texture: "lt_glass", glow: None, height_m: 2.200),
+    (model: "rail_coach__lt_oxide", part: "rail_coach", texture: "lt_oxide", glow: None, height_m: 2.245),
+    (model: "rail_coach__lt_roof", part: "rail_coach", texture: "lt_roof", glow: None, height_m: 2.560),
+    (model: "rail_wagon__boards", part: "rail_wagon", texture: "boards", glow: None, height_m: 1.550),
+    (model: "rail_wagon__iron", part: "rail_wagon", texture: "iron", glow: None, height_m: 1.570),
+    (model: "rail_wagon__lt_black", part: "rail_wagon", texture: "lt_black", glow: None, height_m: 0.700),
+    (model: "rail_wheel_drive__iron", part: "rail_wheel_drive", texture: "iron", glow: None, height_m: 0.420),
+    (model: "rail_wheel_drive__lt_trainwheel", part: "rail_wheel_drive", texture: "lt_trainwheel", glow: None, height_m: 0.416),
+    (model: "rail_wheel_carry__iron", part: "rail_wheel_carry", texture: "iron", glow: None, height_m: 0.300),
+    (model: "rail_wheel_carry__lt_trainwheel", part: "rail_wheel_carry", texture: "lt_trainwheel", glow: None, height_m: 0.297),
+    (model: "buffer_stop__iron", part: "buffer_stop", texture: "iron", glow: None, height_m: 0.045),
+    (model: "buffer_stop__lt_red", part: "buffer_stop", texture: "lt_red", glow: None, height_m: 0.880),
+    (model: "buffer_stop__timber", part: "buffer_stop", texture: "timber", glow: None, height_m: 1.050),
+]

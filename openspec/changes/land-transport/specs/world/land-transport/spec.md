@@ -124,29 +124,115 @@ station SHALL use no electricity.
 
 ### Requirement: A train is driven on steam
 
-A tank engine, a coach and a wagon SHALL each be made as a good and set
-on a track, coupling to a train's end within reach. A train SHALL be
-driven from the engine's footplate and SHALL move only while its tender
-has fire and water, by the fuel rule of `steam-and-coal-power`. It SHALL
-stop at an open track's end, and couple to a standing train it meets.
-Stepping down SHALL change who is aboard, never whether the train exists.
+There SHALL be exactly three kinds of car: the tank engine (the
+locomotive), the passenger car and the freight car. Each SHALL be made as
+a good and set on a track, coupling to a train's end within reach. A
+train SHALL be driven from the engine's footplate and SHALL move only
+while its tender has fire and water, by the fuel rule of
+`steam-and-coal-power`. It SHALL stop at an open track's end, and couple
+to a standing train it meets. Stepping down SHALL change who is aboard,
+never whether the train exists.
 
 #### Scenario: No steam
 
 - **WHEN** the regulator is opened on an engine whose tender has no fire
 - **THEN** the train does not move
 
-#### Scenario: A wagon left in a siding
+#### Scenario: A freight car left in a siding
 
-- **WHEN** the player uncouples a loaded wagon, drives off and reopens
-  the world
-- **THEN** the wagon stands where it was left with its load
+- **WHEN** the player uncouples a loaded freight car, drives off and
+  reopens the world
+- **THEN** the freight car stands where it was left with its load
+
+### Requirement: A tank engine is fed from a coal cart
+
+A tank engine's firebox SHALL take fuel only from the hold of a freight
+car coupled next to it, one piece a shovel stroke made from the
+footplate. With no freight car next to it, or none holding fuel, a stroke
+SHALL be refused with a short line and nothing SHALL change. A train
+already in a save SHALL keep the fire and water its record holds.
+
+#### Scenario: A stroke from the coal cart
+
+- **WHEN** the player on the footplate makes a shovel stroke with coal in
+  the freight car coupled behind the engine
+- **THEN** one coal leaves that hold and the firebox has its heat more
+
+#### Scenario: No coal cart
+
+- **WHEN** the player makes a shovel stroke on an engine with no freight
+  car coupled next to it
+- **THEN** the note reads "Needs a coal cart" and the fire is as it was
+
+#### Scenario: An engine saved with fire
+
+- **WHEN** a world saved before the coal cart holds a train whose engine
+  has fire and water
+- **THEN** on opening it the engine has the same fire and water and steams
+
+### Requirement: Two tracks whose ends meet join
+
+A cell of track laid from a track's end onto a cell across a side of
+another track's end SHALL make one track of the two, if the one chain
+keeps the track rules; otherwise the cell SHALL be laid and the tracks
+SHALL stay two. A train on either SHALL stand where it stood. A join
+SHALL be refused while a car stands near the meeting cells. A join cut
+short in the save SHALL read back with no track drawn twice and no train
+lost.
+
+#### Scenario: A gap closed
+
+- **WHEN** two straight tracks in one line stand one cell apart and the
+  player lays that cell
+- **THEN** there is one track, and a wagon that stood on the second
+  stands on the same cell of the one
+
+### Requirement: A steaming engine smokes, is heard and lights its way
+
+A tank engine with fire and water SHALL puff baked smoke cards from its
+chimney, left behind it as it runs and never appearing or vanishing
+whole. A moving train SHALL be heard (an exhaust beat by its wheels'
+turn, its wheels on the rail) from where it is, and its whistle from the
+footplate. From dusk to dawn an engine with fire SHALL light the ground
+ahead of it as a carried lantern does. None of it SHALL be read by a rule
+or saved.
+
+#### Scenario: Night on the line
+
+- **WHEN** an engine with fire stands on its track after dusk
+- **THEN** the ground before it is lit, and by day it is not
+
+### Requirement: A joined player sees the host's railway
+
+A hosted world SHALL send every track and train record to each joined
+player, on joining and when one changes, and a moving train's place and
+speed several times a second. A joined game SHALL draw the train moving
+from them and SHALL write no rail record of its own; its player MAY ride
+a car, and SHALL be told plainly that the rest is the host's.
+
+#### Scenario: A train driven past a guest
+
+- **WHEN** the host drives a train along its track
+- **THEN** the joined game's copy of the train moves along the same track
+  and stands where the host's stands when it stops
+
+### Requirement: The infrastructure tree has a Rail branch
+
+The infrastructure missions SHALL have a `rail` branch counted from the
+railway's own events: track laid, each kind of car set down, fuel
+shovelled from a coal cart, metres run and metres hauled by train. It
+SHALL lock no recipe.
+
+#### Scenario: A line laid
+
+- **WHEN** the player lays twelve cells of track
+- **THEN** the branch's first mission is done
 
 ### Requirement: Vehicles, trains and track are stored
 
 A road vehicle SHALL be a stored record with its ID, kind, pose in the body's
 frame (`WorldPos`, f64), cargo, damage, owner and the ID of the animal in its
-shafts. A train SHALL be an ordered list of its cars' IDs and its place on its
+shafts. A train SHALL be an ordered list of its cars and its place on its
 track. Track pieces SHALL be stored records. All of them SHALL be written on
 the durable path, and a save without them SHALL open unchanged.
 
@@ -161,7 +247,8 @@ the durable path, and a save without them SHALL open unchanged.
 
 Every vehicle, animal and piece of track in the world SHALL carry
 `LitByField` and `LitLikeTerrain`. Its lamps (a cart's lantern, headlamps, an
-engine's lamp, a coach's windows) SHALL be lights in the cell light field.
+engine's lamp, a coach's windows) SHALL light the ground near them as the
+field's lamps do.
 
 #### Scenario: A cart in a cutting at night
 
