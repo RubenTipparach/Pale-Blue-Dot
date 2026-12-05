@@ -663,3 +663,17 @@ Run notes for 9.10 (2026-12-04): to follow the plan's path the walk also
   to a waypoint over it in its own cell after a drop into the water.
 With these the caisson gate (step 2) was built on `yard-cp`: the first
 piece of the planned build.
+
+### 9.11 At the stand, hold F (2026-12-04)
+
+The game now does the strike's work itself: F on a site piece takes the
+tool its material needs from the pack (hammer, mallet, shovel or pickaxe)
+with nothing held, F on any site cell digs the nearest dig block in reach and
+turns the view to it, pieces are aimed by their drawn span, nobody is told to
+"stand clear" (the player is pushed out), and a piece takes half the strokes.
+So the Build act no longer lines up an exact aim and waits for F to name the
+planned piece before pressing it (9.6's gate, `aimed_is_planned`): at the
+plan's stand it looks toward the planned piece and holds F, as a player does.
+The watch's detectors are unchanged and still diagnose a piece struck off the
+plan, an unpredicted refusal, or a stand that does not reach. The dry run and
+the walk along the plan's own path (9.10) are unchanged.

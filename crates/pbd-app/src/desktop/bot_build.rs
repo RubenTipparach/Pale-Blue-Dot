@@ -293,13 +293,6 @@ fn bot_feet() -> Option<pbd_core::bot_plan::dry::Block> {
 /// The plan's piece in hand, by id (bot-pathfinding 9.6).
 static NEXT_PIECE: Mutex<Option<u64>> = Mutex::new(None);
 
-/// Whether F aims the plan's piece in hand, with no refusal.
-pub fn aimed_is_planned() -> bool {
-    let want = NEXT_PIECE.lock().ok().and_then(|n| *n);
-    let seen = AIMED.lock().ok().and_then(|a| *a);
-    matches!((want, seen), (Some(w), Some((p, _, None))) if w == p)
-}
-
 pub fn saw_target(t: Option<Aimed>) {
     if let Ok(mut x) = AIMED.lock() {
         *x = t;

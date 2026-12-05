@@ -118,7 +118,7 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     let Some(stand) = stand else {
         return Status::Running;
     };
-    let Some((at, dug)) = crate::desktop::bot_build::plan_next() else {
+    let Some((at, _dug)) = crate::desktop::bot_build::plan_next() else {
         return Status::Running;
     };
     // Held at the stand while striking (bot-pathfinding 9.10): a stand in
@@ -129,27 +129,15 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     {
         out.held.insert(bevy::prelude::KeyCode::Space);
     }
-    if dug {
-        // A dig piece is dug by holding F in reach, as a player does: F
-        // takes the shovel or pickaxe from the pack and turns the view to
-        // the block it digs (`building-planner`, "One rule"), so the bot
-        // neither switches tools nor waits on its aim. It still looks
-        // toward the planned piece, so F has a site piece to start from.
-        let _ = bot.aim_at(s, out, at);
-        crate::desktop::bot_build::at_stand(true);
-        out.held.insert(bevy::prelude::KeyCode::KeyF);
-        return Status::Running;
-    }
-    let lined_up = bot.aim_at(s, out, at);
-    // The reach detector's clock starts once the aim is on the planned
-    // piece's point: F read while the look is still turning names whatever
-    // it passes over (bot-pathfinding 9.9).
-    crate::desktop::bot_build::at_stand(lined_up);
-    // F must name the planned piece; the watch's reach detector stalls with
-    // both pieces when it names another (`bot_build`, design 4.0b).
-    if lined_up && crate::desktop::bot_build::aimed_is_planned() {
-        out.held.insert(bevy::prelude::KeyCode::KeyF);
-    }
+    // At the stand, hold F, as a player does (`building-planner`, "One
+    // rule"): F takes the tool the piece needs from the pack (hammer,
+    // mallet, shovel or pickaxe), aims a site piece by its drawn span and
+    // turns the view to a dig block, so the bot neither switches tools nor
+    // lines up an exact aim. It looks toward the planned piece so F starts
+    // from it; the watch's detectors still name any piece struck off plan.
+    let _ = bot.aim_at(s, out, at);
+    crate::desktop::bot_build::at_stand(true);
+    out.held.insert(bevy::prelude::KeyCode::KeyF);
     Status::Running
 }
 
