@@ -1221,8 +1221,10 @@ pub fn dig_and_place(
         let seed = was
             .filter(|m| pbd_core::farming::sprouts_seed(*m))
             .and_then(|_| {
-                let climate = super::farm::climate_at(&fine, cell, layer);
-                farm.0.grass_seed(cell, climate).or_else(|| {
+                let place = super::farm::place_at(&fine, cell, layer);
+                let climate = place.and_then(|p| p.biome);
+                let crop_seed = place.and_then(|p| farm.0.grass_seed(cell, p));
+                crop_seed.or_else(|| {
                     let ferns = super::farm::biome_at_cell(&fine, cell, layer)
                         .is_some_and(|b| pbd_core::flora::BIOME_FLORA[b as usize].fern > 0.0);
                     regrow_settings.dug_grass(cell, climate, ferns)

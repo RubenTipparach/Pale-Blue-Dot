@@ -1111,6 +1111,79 @@ fn a_guests_crop_is_sown_sent_and_harvested_through_the_server() {
     assert_eq!(bare.crop(), None);
 }
 
+/// `crop-climate`: the server's planting check is the one rule. Chili is
+/// refused on a place that is only temperate and sown on the owner's swamp
+/// in the jungle's band (2026-12-05, 13.910 7.611, by Huatzico).
+#[test]
+fn chili_is_sown_on_a_jungle_swamp_and_refused_in_the_fields() {
+    use pbd_core::farming::{Climate, Crop, Place};
+    use pbd_core::inventory::Stack;
+    let (mut s, mut st) = server();
+    let spot = pbd_core::geo::direction(pbd_core::geo::LatLon {
+        lat: 13.910f32.to_radians(),
+        lon: 7.611f32.to_radians(),
+    });
+    let swamp = key(pbd_core::cell_key::nearest(
+        spot,
+        s.world.terrain.finest_level,
+    ))
+    .unwrap();
+    let swamp_top = s.column(&Edits::new(), swamp).unwrap().surface().unwrap() as u16;
+    assert_eq!(
+        s.place_of(swamp, swamp_top),
+        Some(Place {
+            biome: Some(Climate::Temperate),
+            band: Some(Climate::Hot)
+        })
+    );
+    let fields = dry_cells(&s, 40)
+        .into_iter()
+        .find(|&(cell, top)| {
+            s.place_of(cell, top) == Some(Place::of_biome(pbd_core::planet_gen::Biome::Fields))
+        })
+        .expect("fields among the dry cells");
+    for (cell, top) in [(swamp, swamp_top), fields] {
+        st.edits.set(Edit {
+            cell,
+            layer: top,
+            material: Material::Tilled,
+        });
+    }
+    let mut carried = Slots::default();
+    carried.set(0, Some(Stack::new(Item::Good(Crop::CHILI.row().seed), 2)));
+    let players = joined(&mut s, &[1], carried);
+    let mut sow = |s: &mut Server, (cell, layer): (u32, u16), id| {
+        s.handle(
+            &mut st,
+            players[0],
+            ToServer::Request {
+                id,
+                request: Request::Plant {
+                    cell,
+                    layer,
+                    slot: 0,
+                },
+            },
+        );
+        s.drain()
+    };
+    let refused = sow(&mut s, fields, 1);
+    assert!(
+        refused.iter().any(|(_, m)| *m
+            == ToClient::Refused {
+                id: 1,
+                reason: Refusal::Climate
+            }),
+        "{refused:?}"
+    );
+    let sown = sow(&mut s, (swamp, swamp_top), 2);
+    assert!(
+        sown.iter()
+            .any(|(_, m)| matches!(m, ToClient::Accepted { id: 2, .. })),
+        "{sown:?}"
+    );
+}
+
 /// `crop-water` task 2.2: the world takes up the water rule once; a joined
 /// player's F with a water bucket is `Request::Water`, decided by the same
 /// rule as the host's own, so both plot records hold the same moisture; the

@@ -563,13 +563,15 @@ impl Server {
     }
 
     fn climate_of(&self, cell: u32, layer: u16) -> Option<pbd_core::farming::Climate> {
-        pbd_core::cell_key::key_direction(cell).and_then(|d| {
+        self.place_of(cell, layer).and_then(|p| p.biome)
+    }
+
+    /// What grows on `cell` with its ground at `layer` (`crop-climate`):
+    /// the one rule the planting check reads. `None` for a key no cell has.
+    fn place_of(&self, cell: u32, layer: u16) -> Option<pbd_core::farming::Place> {
+        pbd_core::cell_key::key_direction(cell).map(|d| {
             let height = column::layer_altitude(usize::from(layer)) + 1.0;
-            pbd_core::farming::Climate::of(pbd_core::planet_gen::biome_at(
-                &self.world.terrain,
-                d,
-                height,
-            ))
+            pbd_core::farming::Place::at(&self.world.terrain, d, height)
         })
     }
 
@@ -1423,9 +1425,11 @@ impl Server {
                 && column.material(pl) == Material::Tilled
                 && column.material(pl + 1) == Material::Air
         });
-        let climate = self.climate_of(cell, layer);
+        let place = self
+            .place_of(cell, layer)
+            .unwrap_or(pbd_core::farming::Place::NOWHERE);
         let (plot, after, _) = match pbd_core::farming::accept::plant(
-            ground, over, growing, climate, &slots, slot, layer, now_s,
+            ground, over, growing, place, &slots, slot, layer, now_s,
         ) {
             Ok(done) => done,
             Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),

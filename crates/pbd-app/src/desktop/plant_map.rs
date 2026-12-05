@@ -3,9 +3,9 @@
 //! draw the same mask.
 //!
 //! The map's base texels are pooled once per world into a ground raster of
-//! climates, `None` on the sea and on a top that does not till, and a crop's
-//! mask marks the pixels where `Crop::grows_in` holds, the rule planting
-//! checks. Nothing here moves with the weather, so the masks are made once,
+//! places, `None` on the sea and on a top that does not till, and a crop's
+//! mask marks the pixels where `Crop::grows_at` holds, the rule planting
+//! checks (`crop-climate`). Nothing here moves with the weather, so the masks are made once,
 //! as soon as the ground lands, and kept until the generator changes.
 
 use super::fish_map::POOL;
@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future};
 use pbd_app::world_map::{BASE, level_size};
-use pbd_core::farming::{Climate, Crop, tillable};
+use pbd_core::farming::{Climate, Crop, Place, tillable};
 use pbd_core::map::Texel;
 use pbd_core::regrow::{Ground, Plant};
 use pbd_core::terrain::Material;
@@ -26,37 +26,48 @@ use pbd_core::terrain::Material;
 /// A marked pixel: ground where the crop grows.
 pub const PLANT_MARK: [u8; 4] = [128, 214, 92, 235];
 
-/// The planet's ground, pooled from the base: each pixel's climate where a
+/// The planet's ground, pooled from the base: each pixel's place where a
 /// crop could be sown, `None` on the sea or where the top does not till.
 #[derive(Clone, Debug)]
 pub struct PlantGround {
     pub width: usize,
     pub height: usize,
-    pub climates: Vec<Option<Climate>>,
+    pub places: Vec<Option<Place>>,
     /// Each pixel's climate off the sea, whatever its top, and its top: the
     /// regrown plants' masks (`regrow-everything` design 10).
     pub tops: Vec<(Option<Climate>, Material)>,
 }
 
-/// What one base texel offers a crop: its biome's climate, where it tills.
-pub fn ground_of(texel: &Texel) -> Option<Climate> {
+/// What one base texel offers a crop: its place (its biome's climate and
+/// `band`, its band's), where it tills.
+pub fn ground_of(texel: &Texel, band: Option<Climate>) -> Option<Place> {
     if texel.sea || !tillable(texel.top) {
         return None;
     }
-    Climate::of(texel.biome)
+    Some(Place {
+        biome: Climate::of(texel.biome),
+        band,
+    })
 }
 
 /// Pool the base's texels (`width` across) into the ground raster, each
-/// block taking its centre texel.
-pub fn pool_ground(base: &[Texel], width: usize) -> PlantGround {
+/// block taking its centre texel. `band` is the band's climate at a pixel's
+/// direction and altitude (`Climate::band` on the world's terrain).
+pub fn pool_ground(
+    base: &[Texel],
+    width: usize,
+    band: impl Fn(Vec3, f32) -> Option<Climate>,
+) -> PlantGround {
     let height = base.len() / width.max(1);
     let (w, h) = (width / POOL, height / POOL);
-    let mut climates = Vec::with_capacity(w * h);
+    let mut places = Vec::with_capacity(w * h);
     let mut tops = Vec::with_capacity(w * h);
     for y in 0..h {
         for x in 0..w {
-            let centre = &base[(y * POOL + POOL / 2) * width + x * POOL + POOL / 2];
-            climates.push(ground_of(centre));
+            let (cx, cy) = (x * POOL + POOL / 2, y * POOL + POOL / 2);
+            let centre = &base[cy * width + cx];
+            let d = pbd_core::geo::pixel_direction(cx, cy, width, height);
+            places.push(ground_of(centre, band(d, centre.altitude_m)));
             tops.push(if centre.sea {
                 (None, Material::Water)
             } else {
@@ -67,7 +78,7 @@ pub fn pool_ground(base: &[Texel], width: usize) -> PlantGround {
     PlantGround {
         width: w,
         height: h,
-        climates,
+        places,
         tops,
     }
 }
@@ -96,10 +107,10 @@ pub fn plant_mask(ground: &PlantGround, plant: Plant) -> Vec<u8> {
 /// elsewhere.
 pub fn mask(ground: &PlantGround, crop: Crop) -> Vec<u8> {
     ground
-        .climates
+        .places
         .iter()
-        .flat_map(|c| {
-            if crop.grows_in(*c) {
+        .flat_map(|p| {
+            if p.is_some_and(|p| crop.grows_at(p)) {
                 PLANT_MARK
             } else {
                 [0; 4]
@@ -185,8 +196,11 @@ pub fn keep(
         }
     } else if let Some(texels) = raster.base_texels() {
         let (width, _) = level_size(BASE);
+        let cfg = pbd_app::planet::terrain_config();
         maps.task =
-            Some(AsyncComputeTaskPool::get().spawn(async move { pool_ground(&texels, width) }));
+            Some(AsyncComputeTaskPool::get().spawn(async move {
+                pool_ground(&texels, width, |d, h| Climate::band(cfg, d, h))
+            }));
     }
 }
 
@@ -238,19 +252,25 @@ mod tests {
                 ));
             }
         }
-        let ground = pool_ground(&base, width);
+        // A band that is the biome's own: the guide's old reading.
+        let ground = pool_ground(&base, width, |_, _| None);
         assert_eq!(ground.width, biomes.len());
         assert_eq!(ground.height, tops.len() * 2);
         let mut any = false;
         for crop in Crop::all() {
             let rgba = mask(&ground, crop);
-            assert_eq!(rgba.len(), ground.climates.len() * 4);
-            for (i, climate) in ground.climates.iter().enumerate() {
+            assert_eq!(rgba.len(), ground.places.len() * 4);
+            for (i, place) in ground.places.iter().enumerate() {
                 let (x, y) = (i % ground.width, i / ground.width);
                 let t = texel(biomes[x], tops[y % tops.len()], y >= tops.len());
                 let got = rgba[i * 4 + 3] != 0;
-                assert_eq!(got, crop.grows_in(*climate), "{} at {i}", crop.row().code);
-                assert_eq!(*climate, ground_of(&t));
+                assert_eq!(
+                    got,
+                    place.is_some_and(|p| crop.grows_at(p)),
+                    "{} at {i}",
+                    crop.row().code
+                );
+                assert_eq!(*place, ground_of(&t, None));
                 if t.sea || !tillable(t.top) {
                     assert!(!got, "{} marked on sea or rock", crop.row().code);
                 }
@@ -266,15 +286,36 @@ mod tests {
         let sand = PlantGround {
             width: 1,
             height: 1,
-            climates: vec![ground_of(&texel(
-                Biome::Desert,
-                Material::DesertSand,
-                false,
-            ))],
+            places: vec![ground_of(
+                &texel(Biome::Desert, Material::DesertSand, false),
+                Some(Climate::Hot),
+            )],
             tops: vec![],
         };
         assert_ne!(mask(&sand, Crop::CHILI)[3], 0);
         assert_eq!(mask(&sand, Crop::WHEAT)[3], 0);
+    }
+
+    /// A swamp in the jungle's band (`crop-climate`): chili and wheat are
+    /// both marked, as the planting check sows both there; a swamp in the
+    /// temperate band marks wheat and not chili.
+    #[test]
+    fn a_jungle_swamp_is_marked_for_chili() {
+        let swamp = texel(Biome::Swamp, Material::Grass, false);
+        let base = vec![swamp; POOL * POOL * 2];
+        // Two pooled pixels stacked: the upper in the jungle's band.
+        let ground = pool_ground(&base, POOL, |d, _| {
+            Some(if d.y > 0.0 {
+                Climate::Hot
+            } else {
+                Climate::Temperate
+            })
+        });
+        let (chili, wheat) = (mask(&ground, Crop::CHILI), mask(&ground, Crop::WHEAT));
+        assert_ne!(chili[3], 0, "chili on the jungle's swamp");
+        assert_eq!(chili[7], 0, "no chili on the temperate swamp");
+        assert_ne!(wheat[3], 0);
+        assert_ne!(wheat[7], 0);
     }
 
     /// A cactus is marked on the desert's sand and not on fields' grass; an
@@ -289,7 +330,7 @@ mod tests {
             ])
             .collect::<Vec<_>>();
         // Two pooled pixels stacked: desert above fields.
-        let ground = pool_ground(&base, POOL);
+        let ground = pool_ground(&base, POOL, |_, _| None);
         let cactus = Plant::of_good(pbd_core::goods::Good::CACTUS_CUTTING).unwrap();
         let oak = Plant::of_good(pbd_core::goods::Good::OAK_SAPLING).unwrap();
         let (c, o) = (plant_mask(&ground, cactus), plant_mask(&ground, oak));

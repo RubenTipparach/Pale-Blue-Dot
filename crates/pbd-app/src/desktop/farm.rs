@@ -75,14 +75,28 @@ fn direction_of(fine: &PlanetFine, record: usize) -> Option<Vec3> {
     Vec3::from_slice(&cell.direction_height[..3]).try_normalize()
 }
 
-/// The climate of a cell whose ground is at `layer`.
+/// The biome's climate of a cell whose ground is at `layer`: what the wild
+/// plants, the soil's drying and the regrown plants read.
 pub fn climate_at(fine: &PlanetFine, cell: u32, layer: usize) -> Option<Climate> {
+    place_at(fine, cell, layer).and_then(|p| p.biome)
+}
+
+/// What grows on a cell whose ground is at `layer` (`crop-climate`): the
+/// one rule the planting check and the seed finds read.
+pub fn place_at(fine: &PlanetFine, cell: u32, layer: usize) -> Option<farming::Place> {
     let record = digging::record_of(fine, cell)?;
     let direction = direction_of(fine, record)?;
     let height = column::layer_altitude(layer) + 1.0;
-    let biome =
-        pbd_core::planet_gen::biome_at(pbd_app::planet::terrain_config(), direction, height);
-    Climate::of(biome)
+    Some(farming::Place::at(
+        pbd_app::planet::terrain_config(),
+        direction,
+        height,
+    ))
+}
+
+/// A cell's place, or nowhere (nothing grows) off the fine set.
+fn place_or_none(fine: &PlanetFine, cell: u32, layer: usize) -> farming::Place {
+    place_at(fine, cell, layer).unwrap_or(farming::Place::NOWHERE)
 }
 
 /// What a plot on `cell` with its ground at `layer` is read with: its
@@ -1428,7 +1442,7 @@ pub fn use_key(
         } => (cell, layer, material),
     };
     let seed = farming::sprouts_seed(material)
-        .then(|| farming::seed_turned_up(cell, climate_at(&fine, cell, layer)))
+        .then(|| farming::seed_turned_up(cell, place_or_none(&fine, cell, layer)))
         .flatten();
     let tilled = apply_edit(
         &mut Edited {
@@ -2611,7 +2625,7 @@ pub fn scripted(
         Res<Time>,
         MessageWriter<Gained>,
     ),
-    mut done: Local<bool>,
+    (mut done, mut planted): (Local<bool>, MessageWriter<Planted>),
     (net, standing, roads_cfg, planner, pin): (
         Option<ResMut<pbd_app::roads::RoadNet>>,
         Option<ResMut<pbd_app::roads::RoadsStanding>>,
@@ -2724,7 +2738,7 @@ pub fn scripted(
                 && digging::material_of(&fine, &save, (cell, top))
                     .is_some_and(farming::sprouts_seed)
             {
-                let seed = farming::seed_turned_up(cell, climate_at(&fine, cell, top))
+                let seed = farming::seed_turned_up(cell, place_or_none(&fine, cell, top))
                     .unwrap_or(pbd_core::goods::Good::WHEAT_SEED);
                 apply_edit(
                     world!(),
@@ -2737,6 +2751,16 @@ pub fn scripted(
                     "scripted farm: tilled grass at cell {cell}, turned up a {}",
                     seed.name()
                 );
+                // A seed in hand (`--hold chili-seed`) is sown there through
+                // the planting rule, its note said (`crop-climate` 3.1).
+                if let Some(held) = held_seed(Some(&slots)) {
+                    let sown = plant(world!(), cell, top, held, &mut note, wall_s, &mut planted);
+                    info!(
+                        "scripted farm: sowing a held {} on cell {cell}: {}",
+                        held.name(),
+                        if sown { "sown" } else { "refused" }
+                    );
+                }
                 break;
             }
         }
