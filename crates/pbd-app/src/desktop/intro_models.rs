@@ -167,6 +167,21 @@ pub fn spawn_saucer(
         Transform::from_xyz(0.0, top + 6.0, 6.0),
         ChildOf(far),
     ));
+    // the warp's light on the hull, in its colours, off out of a warp
+    // (design 60): over and behind, so the faces the camera sees take it
+    commands.spawn((
+        super::intro_warp::HullWarpLight,
+        PointLight {
+            color: Color::WHITE,
+            intensity: 0.0,
+            range: 30.0,
+            radius: 4.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(0.0, top + 5.0, -7.0),
+        ChildOf(far),
+    ));
     for (group, shaded) in [(near, false), (far, true)] {
         let ring = commands
             .spawn((

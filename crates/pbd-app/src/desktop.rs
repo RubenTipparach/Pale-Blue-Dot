@@ -39,6 +39,7 @@ mod intro_shots;
 mod intro_talk;
 mod intro_trace;
 mod intro_vortex;
+mod intro_warp;
 mod intro_worlds;
 mod join_ui;
 mod kitchen;
@@ -2827,6 +2828,10 @@ pub fn run(args: &[String]) {
             intro_trace::trace_vortex.after(bevy::transform::TransformSystems::Propagate),
             intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
+                .after(intro::settle)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // the warp between the worlds (`intro-cutscene` design 60)
+            intro_warp::place
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
             // The far worlds in their own colours, and their fixed-time

@@ -459,6 +459,14 @@ pub fn start(
         &mut materials,
         &mut images,
     );
+    // the warp between the worlds (design 60)
+    super::intro_warp::spawn(
+        &mut commands,
+        &voyage,
+        &mut meshes,
+        &mut materials,
+        &mut images,
+    );
     intro.voyage = Some(Arc::new(voyage));
     intro.turn = turn;
     intro.t = 0.0;

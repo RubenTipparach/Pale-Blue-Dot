@@ -6352,9 +6352,9 @@ also needs Fire and is a trunk leaf.
          brightness by another (0.5 to 1), so the field has depth: dim
          streaks read as far. Six shared materials (three colours, two
          brightnesses), not one per streak.
-      4. **Soft glow.** A streak is two crossed quads with a painted
-         falloff (`warp_streak` texture, built at spawn): a bright core a
-         fifth of its width, a soft glow to its edges, brightest at the
+      4. **Soft glow.** A streak (240 of them, 1.3 m wide) is two crossed
+         quads with a painted falloff (a texture built at spawn): a bright
+         core a fifth of its width, a soft glow to its edges, brightest at the
          head and fading along the tail. Drawn additive and unlit, in HDR
          past 1, so the core reads near white and the glow in the
          palette's colour, as the vortex's streaks do (design 33); no new
@@ -6363,13 +6363,21 @@ also needs Fire and is a trunk leaf.
          inside the field and the saucer far behind none of it, so
          additive over the stars at infinity, design 53, which stay put):
          a lat-long tube along the travel direction with a tileable
-         nebula texture (fBm value noise, built at spawn) scrolling along
-         it with the field's phase (`uv_transform`), each shell in one of
-         the palette's colours, its vertex alpha nothing straight ahead
-         and behind and most on the walls round the saucer. Faint: at
-         most 0.22 at full jump, 0.08 in a cruise. And a glow ahead, the
-         stars' halo texture on a quad 500 m down the travel direction,
-         the palette's pale colour, where the streaks come from.
+         nebula texture (fBm value noise, built at spawn, five times
+         round and drawn out along the way so it reads as wisps streaming
+         past) scrolling along it with the field's phase
+         (`uv_transform`), each shell in one of the palette's colours,
+         its vertex alpha nothing within 11 degrees of straight ahead,
+         full past 58 degrees and nothing behind: a tunnel round the
+         edges of the screen with the middle left clear. Faint: 0.07 at
+         full jump, 0.025 in a cruise. And a glow ahead, a soft round
+         halo 55 m across 500 m down the travel direction in the
+         palette's pale colour, where the streaks come from (a quarter
+         as bright in a cruise, where the world ahead often stands).
+         *Tuned in the game:* the first cut (0.22 and 0.08, the wash full
+         from 40 degrees, rounder noise, a 140 m glow) filled the whole
+         screen with blotches and hid the saucer in its glow; the numbers
+         here are the second.
       6. **A colour bloom on entry, a fade on exit.** While the jump tier
          rises the wash and the glow ahead brighten and whiten by
          `4 f (1 - f)` (f the jump tier): a bloom that peaks halfway in
@@ -6399,6 +6407,42 @@ also needs Fire and is a trunk leaf.
       exit (`docs/screenshots/intro-engine/warp-before-after.jpg`), one
       clip of a leg after (`pale-blue-dot-warp-leg-1080p60.mp4`), and the
       frame cost on a jump before and after in one sitting.
+    - *As built* (`desktop/intro_warp.rs`; the dust and its boxes gone from
+      `intro_worlds`, the warp's light a child of the far saucer in
+      `intro_models`). Tests: `the_warp_never_steps_between_frames` (over
+      the whole voyage at 60 fps the strength moves under 0.02 a frame, the
+      bloom under 0.04, a palette channel under 0.03, the field never
+      flows backward or faster than its 1,400 m/s),
+      `the_jumps_are_full_and_the_worlds_quiet` (each jump full four
+      seconds in with its destination's palette, its rise blooming past
+      0.5, every world's low run at 0), `streaks_take_their_colours_from_the_palette`,
+      `a_streak_glows_from_its_core_and_fades_along_its_tail`, and
+      `no_streak_passes_through_the_eye` (design 43's test, moved here
+      and walked through the new travel-frame field).
+    - *Seen in the game* (the Mac, M4 Max, the `fast` build, 1600 x 900
+      point window; `PBD_INTRO_SHOTS`, `PBD_SHOTS_NO_UI=1`; stills
+      `docs/screenshots/intro-engine/warp-before-after.jpg`): each jump is
+      a tunnel in its destination's colours, the streaks stretching out of
+      the glow ahead, the glow blooming pale on entry and the tunnel
+      fading as the world comes up on exit; the cruise out to Sequoia is a
+      faint rust and teal tunnel round the world ahead; the climbs out of
+      each world stay black until the jump (the cruise tier is gated off
+      within 2.5 radii); the last leg out of Solaria is home's blue. The
+      clip (12 s, the jump to Metropoline from 139.5 s, renamed binary,
+      `--window-match`, OBS quit after) shows the streaks streaming
+      outward frame to frame, where before each frame was a new set.
+      No new `LATE_PIPELINE` (the same pre-existing ones before and after).
+    - *Frame cost* (the jump to Necromoria at full, 107.5 to 115.5 s,
+      `--frame-log`, before and after interleaved three times each in one
+      sitting): the frame is at the 60 Hz cap in every run (wall median
+      16.6 to 16.7 ms); the CPU's main schedule median 4.7 to 5.2 ms
+      before against 4.0 and 4.4 ms after (the third after run, 6.8 ms,
+      was taken as the machine's load rose to 22), render 3.0 to 3.3 ms
+      before against 3.1 to 3.4 ms. No cost shows. *Not a clean sitting*:
+      other sessions were building on the Mac (load average 12 to 22), and
+      the GPU pass times do not record on this Mac (`NaN`), so the GPU
+      side (two full-screen additive shells, 240 crossed quads) is not
+      measured; a `perf_suite` sitting on a quiet machine is owed.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
