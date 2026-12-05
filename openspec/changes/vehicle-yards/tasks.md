@@ -110,3 +110,9 @@ judged against what they would cost.
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
 - [ ] 6.2 Parts to foils through the Kestrel's model. Verify: core tests that wing cells change the stall by `sqrt(S / (S + 2))`, and that a helicopter with no tail rotor is refused.
 - [ ] 6.3 Frame cost of ships and aircraft with many cells. Verify: `tools/perf_suite.py` on the owner's hardware (not in a cloud session).
+
+## 17. The rail yard (design 17; the owner, 2026-12-05)
+
+- [ ] 17.1 Design 17: trains are built only at a finished rail yard, a
+      planner house preset with its own spur. Built and proved under
+      `land-transport` tasks 3.25 to 3.27.

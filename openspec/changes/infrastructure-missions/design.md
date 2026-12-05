@@ -416,6 +416,91 @@ posts, houses, Inns", "and churches".
   the multiplayer pass (`multiplayer` design 20's two-machine test proves
   it), recommendation taken (ask only with screenshots).
 
+### 13. Every recipe a mission leads to stays locked until it (owner, 2026-12-05)
+
+**The owner, 2026-12-05,** on the workbench in the game, where the steam
+boiler's makings, the cars, the smelters and the cast-iron goods stood in
+full colour beside the locked silhouettes: "a lot of this stuff should be
+locked until we've completed the mission to obtain the recipe".
+
+**What was wrong.** The lock rule (`missions::recipe_open_in`, the one
+rule every station, the recipe tree and the planner ask) opens a recipe
+that no mission of any tree names. Recipes added by later changes
+(advanced smelting, the shafts, steam, the railway, the hammers, the
+carpenter's bench) were appended to `recipes.ron` without an unlock, so
+they were open from a new world's first minute. `land-transport` design 32
+said so on purpose for the railway ("No recipe is locked behind a
+mission"); the owner has now said the opposite, and this decision replaces
+that line.
+
+**The rule does not change.** A recipe is open when no tree names it, when
+a mission naming it is done (or pending in this build), or when the world
+already holds what it makes. Only the data changes: each recipe below is
+named in the `unlocks` of the mission whose branch it belongs to, by its
+change's design. The one rule stays in `pbd-core`; the workbench, every
+station panel, the recipe tree and the planner already read it through
+`RecipeLocks` and draw a locked recipe as its silhouette with "opens with
+<mission>". The server has no craft request (crafting is the player's own
+game; `multiplayer` design 8 leaves it local), so there is nothing there to
+change; a recipe set as a standing order (`Server::order`) is a station's
+own and was already allowed only for what the station makes.
+
+**The audit.** Every recipe in `recipes.ron` that no mission named
+(2026-12-05, 159 of them), sorted by what it needed:
+
+- **Made at a station that is itself locked** (the coke oven's coke, the
+  blast furnace's steel, the rolling mill's bars and plate, the glass
+  kiln's glass, the loom's cloth, the tar kiln's tar and rubber, the steam
+  boiler's firings, the grinder's crushings and the mixer's cement, the
+  tanning rack's leather, the saw bench's planks, the hangar bench's
+  aircraft parts): left as they are. The station is the lock; a recipe
+  inside a station the player cannot build cannot be made.
+- **Basic starter recipes, kept open** (recommendation taken, ask only with
+  screenshots): `fence`, `gate`, `door`, `wood-chest`, `incubator`,
+  `inner-tube`, `raft`, `mallet`, `stone-hammer`, `stone-spear`,
+  `bedroll`, `fibre-hat`, `bone-meal`, `fish-trap` and the forge's
+  `iron-fittings`. Each is a starter mission's own ask (the bedroll, the
+  chest, the fence, the spear, the town tree's first hammer and mallet) or
+  the first loop's equipment, and the missions that ask for them must be
+  doable before anything is unlocked.
+- **Given an unlock** (recommendation taken, ask only with screenshots):
+
+| Recipe | Unlocked by | Tree, branch | Why there |
+| --- | --- | --- | --- |
+| `bronze-hammer` | `smelt` | starter, mining | beside the bronze tools it opens |
+| `iron-hammer` | `iron` | starter, mining | beside the iron axe and shovel |
+| `carpenter-bench` | `hammer` | town, tools | the parent of `carpenter`, which asks for one |
+| `wooden-gear`, `axle` | `grinder` | infrastructure, stoneworks | the parent of `gears`, which asks for both |
+| `noria` | `gears` | infrastructure, power | the parent of `noria` |
+| `hopper` | `windmill` | infrastructure, power | the parent of `hopper` |
+| `coke-oven`, `blast-furnace`, `glass-kiln`, `loom`, `tar-kiln` | `shafts` | infrastructure, power | the parent of `steel`, which asks for coke and steel; `steam-and-coal-power` design 7 puts the smelters after a turning shaft |
+| `rolling-mill`, `rail-track`, `rail-wheel` | `steel` | infrastructure, steam | the parent of `roll` and of the Rail branch's `track` |
+| `advanced-blast-furnace` | `roll` | infrastructure, steam | the parent of `charge` |
+| `wagon`, `bp-rail-yard` | `track` | infrastructure, rail | the parent of `freight` (`land-transport` design 38, 39) |
+| `tank-engine` | `freight` | infrastructure, rail | the parent of `engine` |
+| `coach` | `run` | infrastructure, rail | the parent of `passengers` |
+
+- **Electric, held for phase 5:** `control-board` takes copper wire and is
+  added to `phases.ron`'s phase 5 recipes with the other electric ones; no
+  phase 4 mission opens it.
+- **No branch exists yet, left open and named for the owner:** the
+  shipyard's parts at the carpenter's bench and the forge (`ship-*`).
+  `vehicle-yards` wrote no Ships branch, and a ship is only laid down at a
+  finished shipyard, which is the lock that holds today. A Ships branch is
+  a question for the owner with screenshots, not taken here.
+
+**Every mission can still be done.** A recipe a mission's objective asks
+for (or that one of its inputs needs) is unlocked by a mission before it in
+its own chain: a test walks every mission of the three trees and checks
+that each recipe its craft and place objectives name is open once its
+ancestors are done and nothing else is.
+
+**Saves.** Nothing saved changes: unlocks are config, and the rule already
+keeps open a recipe whose output the world holds (a placed coke oven, a
+wagon in the pack, a stack of rail track), so a world that made one of
+these before keeps making it. A world that reached the mission already has
+it done in its record and the recipe opens on load.
+
 ## Risks / Trade-offs
 
 - **Three trees to keep in step.** Counting, unlocks and focus are one

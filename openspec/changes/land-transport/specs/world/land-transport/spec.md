@@ -367,3 +367,29 @@ hitching.
 - **THEN** on reopening the world the player stands dismounted with the
   same plodder beside them
 
+
+### Requirement: Rolling stock is built only at a finished rail yard
+
+A tank engine, a passenger car or a freight car SHALL be made only at a
+rail yard: a building-planner house preset whose every piece is built, with
+a track running out of its door that the yard lays itself when it is
+finished. Building one SHALL take its goods from the pack and set the car on
+that track in one stored line. No workbench or other station SHALL make a
+car, and a car good a world already holds SHALL stay usable.
+
+#### Scenario: An unfinished yard
+
+- **WHEN** a player works a rail yard with a piece still to build
+- **THEN** no car can be built there, and nothing is taken
+
+#### Scenario: An engine built onto the spur
+
+- **WHEN** a player builds a tank engine at a finished rail yard with its
+  goods in the pack and its mission done
+- **THEN** the goods leave the pack and a tank engine stands on the yard's
+  track by its door, in the same stored line
+
+#### Scenario: An engine made before rail yards
+
+- **WHEN** a world saved with a tank engine good in the pack is opened
+- **THEN** the good is still there and can be set down on any track

@@ -69,6 +69,27 @@ tree's "The iron age".
 - **WHEN** "Build a grinder" is done and the starter tree's "The iron age" is not
 - **THEN** "Cut gears" is locked, and opens when "The iron age" is done
 
+### Requirement: A recipe a mission leads to is locked until that mission
+
+Every recipe made at the workbench or by hand that belongs to a mission
+branch SHALL be named in the unlocks of a mission of that branch, and SHALL
+NOT be craftable at any station until a mission naming it is done, unless
+the world already holds what it makes. Every recipe a mission asks for
+SHALL be open once the missions before it are done.
+
+#### Scenario: The tank engine before and after
+
+- **WHEN** a world has not done "A freight car" and holds no tank engine
+- **THEN** the tank engine shows as a locked silhouette naming that
+  mission, and it cannot be built
+- **AND WHEN** "A freight car" is done
+- **THEN** the tank engine can be built at a finished rail yard
+
+#### Scenario: A world that already made one
+
+- **WHEN** a world saved before this change has a coke oven placed
+- **THEN** the coke oven's recipe stays open, whatever its missions
+
 ### Requirement: Towns ask for structures and pay for them well
 
 A town SHALL post at most one asked structure at a time, chosen from the

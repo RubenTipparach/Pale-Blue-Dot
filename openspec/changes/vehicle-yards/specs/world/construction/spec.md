@@ -126,3 +126,14 @@ stages done.
 - **WHEN** the player digs a cell of the dig site with the pick
 - **THEN** the cell is dug as any cell is, its goods go to the pack, the
   panel's "Clear the dig site" count moves on, and both survive a reload
+
+### Requirement: A rail yard lays its own line out of its door
+
+A rail-yard site SHALL, once its every piece is built, have a track laid
+from the cell across its door's wall straight out by the track's own rules,
+once, and the cells of that spur SHALL NOT be taken up.
+
+#### Scenario: The yard finished
+
+- **WHEN** the last piece of a rail yard is built on open, level ground
+- **THEN** a track of up to eight cells runs straight out of its door

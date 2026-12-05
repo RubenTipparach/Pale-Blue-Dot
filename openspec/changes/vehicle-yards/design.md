@@ -1070,6 +1070,25 @@ author and the pump drains nothing alone, by hand at its rate and through a
 mill's share at its rate. How the fill and the pumping look and feel is the
 desktop session's playtest.
 
+### 17. The rail yard: trains built as ships are (the owner, 2026-12-05)
+
+The owner, 2026-12-05: "similar to ships, boats can only be constructed on
+rail yard buildings (which are just a house with a rail road sticking
+out)". Read as the trains (the message is about the tank engine, the
+passenger car and the freight car on the workbench); ships are already
+built only at a finished shipyard.
+
+A rail yard is the fourth place a vehicle is made, beside the shipyard,
+the hangar and the airship hangar, and it follows their one rule: the
+vehicle is made only once every piece of its building stands, and it
+appears in the building's own bay (here, on its own track). Unlike them
+it is not a fixed blueprint: it is a building-planner house preset
+(`rail-yard`), so it is built and changed mid-build as a house is, and its
+line out of the door is laid by the yard when it is finished. The whole of
+it, the spur, the panel and the saves, is `land-transport` design 38;
+recommendation taken (ask only with screenshots) for everything but the
+owner's words.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

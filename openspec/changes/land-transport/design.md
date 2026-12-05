@@ -1014,6 +1014,95 @@ The same still showed a cactus standing up through the rails.
   it is picked. Track laid before this round over a tree or a cactus
   stays, with the plant showing through; nothing is taken up for it.
 
+## Rail yards, and the railway behind its missions (owner, 2026-12-05)
+
+**The owner, 2026-12-05,** from the game: "similar to ships, boats can only
+be constructed on rail yard buildings (which are just a house with a rail
+road sticking out)", and on the workbench: "a lot of this stuff should be
+locked until we've completed the mission to obtain the recipe".
+
+**The reading taken.** "Boats" here are the trains: the message is about
+the workbench, where the tank engine, the passenger car and the freight car
+stood, and a rail yard builds rolling stock, not boats. Boats are already
+built only at a finished shipyard (`vehicle-yards` design 6 to 12). What is
+the owner's: rolling stock is built only at a rail yard; a rail yard is a
+house with a railway running out of it; recipes stay locked until their
+mission. **Everything else in decisions 38 and 39 is recommendation taken
+(ask only with screenshots)**: the preset's shape and sizes, the spur's
+length and how it is laid, where F works the yard, and which mission opens
+what.
+
+### 38. Cars are built at a rail yard
+
+- **The rail yard is a building-planner preset**, `rail-yard`: a timber
+  hall with a gable roof, one wide door on its front, two windows, a bench
+  and a chest slot, at the planner's three sizes (3 by 2, 4 by 2 and 5 by
+  2 cells, one storey). It is drawn, set out, built piece by piece and
+  changed mid-build as every house is (`building-planner`); it is not a
+  `vehicle-yards` fixed blueprint, because the owner's words are "just a
+  house". Its plan recipe `bp-rail-yard` is unlocked by the Rail branch's
+  `track` mission (decision 39), so the planner lists it once the first
+  line is laid.
+- **The spur.** When every piece of a rail-yard site is built, the yard
+  lays its own track out of its door: the first cell is the one across the
+  door's wall from the hall, and each next is straight on
+  (`track::straight_on`), up to `spur_cells` (8) cells. Each cell is laid
+  by the track's own rules (`Track::extended`: the grade, the bank under
+  `max_bank_m`, no pentagon) and stops at the first cell refused, a wet
+  cell, a tree or a cactus, or a cell that holds track already. It is a
+  plain `rail-track` record written through the durable path, authored by
+  the player, with no good taken: the yard comes with its line. It is laid
+  once: a spur is not laid again while any track holds the yard's door
+  cell, and a cell of a finished yard's spur cannot be taken up ("Part of
+  the rail yard"), so no track is had for free. The player lays on from the
+  spur's far end to join the yard to the network, as from any track's end.
+  Not covered: the spur is not drawn as a ghost while the yard is being
+  built; it appears on the frame the last piece stands.
+- **Its builder screen.** F aimed at a finished rail yard's door from
+  inside or outside it (within 5 m, "Rail yard") opens the yard's panel:
+  the station panel every bench has, under the lintel "RAIL YARD", with the
+  three cars' recipes (station `rail-yard`, no block: a row like the
+  hangar bench's, its place the door cell at `station::RAIL_YARD_LAYER`).
+  A locked car shows as its silhouette with the mission that opens it.
+  An unfinished yard says "Finish the rail yard first".
+- **Build** does not queue a job. It takes the recipe's inputs from the
+  pack and sets the car on the spur at the door end in one stored line,
+  the train record and the pack together, as setting a car down does
+  (decision 19): coupled to a standing train whose end is in reach there,
+  else a train of its own facing out of the yard. It raises `Place` with
+  the car's code, so "A freight car", "A tank engine" and "Passengers and
+  freight" count it. Refused with a short line, taking nothing: no track at
+  the door ("No track at the door"), no room on it ("No room on the
+  track"), short of goods (the bench's own "Not enough for ..."), locked.
+- **The workbench no longer makes cars.** `wagon`, `coach` and
+  `tank-engine` move from the workbench to the `rail-yard` station; their
+  codes, inputs and outputs are as they were. `rail-track` and
+  `rail-wheel` stay at the workbench.
+- **Saves.** A car good already in a pack (made at the workbench before
+  this change) stays a good, and setting it down on any track works as it
+  did, so nothing a player made is lost; a car taken up off a track is a
+  good again and is set down the same way. Trains in a save are unchanged.
+  No record kind, schema or field is added: the preset is a plan in a
+  `building-site` record as every house's is, the spur a `rail-track`
+  record. The station row is appended; a recipe's station is config, and a
+  saved job for a car at a workbench queue (none could be older than
+  yesterday's build) is finished and collected as the bench's code for it
+  is unchanged.
+- **Multiplayer.** As every rail change (decision 33): the host lays the
+  spur and builds the cars; a joined player is told "Only the host can do
+  that". The rules (the spur's cells, the yard working, the build's bill)
+  are `pbd_core::rail::yard`, one implementation.
+
+### 39. The Rail missions unlock the railway
+
+Decision 32's "No recipe is locked behind a mission" is replaced
+(`infrastructure-missions` design 13): `rail-track` and `rail-wheel` open
+with `steel` (the Rail branch's parent), the `wagon` and the rail yard with
+`track`, the `tank-engine` with `freight`, and the `coach` with `run`. Each
+mission's own ask (a wagon, an engine, a coach set on a track) is open by
+the time the mission is. A world that holds a car or track keeps its recipe
+open by the lock rule's own holding clause.
+
 ## Risks / Trade-offs
 
 - **One-cell roads jam.** Two carts meeting on a one-cell road cannot pass.

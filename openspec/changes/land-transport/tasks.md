@@ -127,6 +127,20 @@ Design 26 to 34.
       on a laid cell. Verify: app tests of the refusal keeping its good
       and of the bare cells. The refusal on a real cactus is for the
       desktop session's playtest.
+- [ ] 3.25 Design 38: the `rail-yard` preset and its plan recipe, the
+      spur laid when the yard is finished, the yard's panel at its door,
+      Build setting the car on the spur, the cars moved off the workbench.
+      Verify: core tests of the spur's cells and of the yard's build rule;
+      app tests that a car is built only at a finished yard (refused at an
+      unfinished one and with no track), that it stands on the spur with
+      the pack paid in one line, that the spur is laid once and cannot be
+      taken up, and that a save holding a car good from the workbench
+      keeps it and can still set it down.
+- [ ] 3.26 Design 39: the railway's recipes behind the Rail missions.
+      Verify: the lock tests of `infrastructure-missions` task 3.8.
+- [ ] 3.27 Stills of the rail yard: the preset in the planner, a finished
+      yard with its spur, its panel, an engine built onto the spur, and
+      the workbench before and after. For the desktop session's stills.
 
 ## 4. Verification (waits for phase 5)
 

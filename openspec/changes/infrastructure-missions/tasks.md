@@ -129,6 +129,15 @@ of this is done in this round.
       (`jobs.ron` `asked`): no growth record is needed, and a save with no
       ask taken loads as it was. The church is asked by a walled town or a
       harbour until towns grow by stage.
+- [ ] 3.8 Design 13: every recipe a mission leads to is locked until it
+      (owner, 2026-12-05). The unlocks of the table written into
+      `missions.ron`, `town_missions.ron` and `infrastructure_missions.ron`,
+      `control-board` held for phase 5. Verify: a pbd-core test that a
+      locked recipe cannot be made before its mission and can after, a test
+      that every mission's own asks are open once its ancestors are done,
+      a test that a world holding the output keeps the recipe open, and an
+      app test of the workbench's locks. The workbench's silhouettes
+      before and after are for the desktop session's stills.
 
 ## 4. Proof
 
