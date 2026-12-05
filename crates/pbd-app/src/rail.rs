@@ -215,6 +215,9 @@ struct PropRow {
     height_m: f32,
 }
 
+mod capture;
+pub use capture::CaptureRow;
+
 pub struct RailPlugin;
 
 impl Plugin for RailPlugin {
@@ -226,6 +229,13 @@ impl Plugin for RailPlugin {
                 (load, claim, use_rail, lay_and_take_up)
                     .chain()
                     .after(crate::vehicles::place::spawn_fleet)
+                    .run_if(crate::world_open),
+            )
+            .add_systems(
+                Update,
+                capture::lay_row
+                    .after(load)
+                    .run_if(resource_exists::<CaptureRow>)
                     .run_if(crate::world_open),
             )
             .add_systems(FixedUpdate, run)

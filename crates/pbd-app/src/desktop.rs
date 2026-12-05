@@ -438,6 +438,11 @@ pub struct Launch {
     /// stages, tills one grassy cell so its seed floats, and stands a street
     /// lantern by the field for a night shot.
     pub farm: Option<f32>,
+    /// `--lay-rail <cells> [metres]` (`land-transport` design 35, a capture
+    /// instrument): a straight track of that many cells laid that far ahead
+    /// (8 m when no distance follows) through the player's own laying, with
+    /// a tank engine, a freight car and a passenger car set on it coupled.
+    pub lay_rail: Option<(usize, f32)>,
     /// `--farm-harvest`: with `--farm`, harvests the ripe cells and picks the
     /// nearest wild plant, so the hotbar shows what came of it.
     pub farm_harvest: bool,
@@ -691,6 +696,7 @@ impl Launch {
             lamps_across: 0.0,
             place_row: Vec::new(),
             farm: None,
+            lay_rail: None,
             farm_harvest: false,
             hold_pointer: false,
             farm_ripe: false,
@@ -913,6 +919,24 @@ impl Launch {
                         result.lamps_at = metres;
                         i += 1;
                     }
+                }
+                "--lay-rail" => {
+                    i += 1;
+                    let cells = args
+                        .get(i)
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .expect("--lay-rail requires a number of cells");
+                    assert!(
+                        (2..=200).contains(&cells),
+                        "--lay-rail takes 2 to 200 cells"
+                    );
+                    let mut metres = 8.0;
+                    if let Some(m) = args.get(i + 1).and_then(|next| next.parse::<f32>().ok()) {
+                        assert!(m.is_finite() && m > 0.0, "--lay-rail takes metres ahead");
+                        metres = m;
+                        i += 1;
+                    }
+                    result.lay_rail = Some((cells, metres));
                 }
                 "--farm" | "--forge" => {
                     let farm = args[i] == "--farm";
@@ -2959,6 +2983,14 @@ pub fn run(args: &[String]) {
         });
     // `--no-shadows` in every run, a still as much as a walk: read only when
     // walking, a photo from above drew its shadows regardless.
+    // `--lay-rail`: only a capture launch lays it.
+    if let (Some((cells, metres)), true) = (launch.lay_rail, launch.capture.is_some()) {
+        app.insert_resource(pbd_app::rail::CaptureRow {
+            cells,
+            metres: f64::from(metres),
+            done: false,
+        });
+    }
     if launch.no_shadows {
         app.insert_resource(pbd_app::planet::shadow::ShadowSettings {
             enabled: false,

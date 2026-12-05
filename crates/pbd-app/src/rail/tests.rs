@@ -477,3 +477,33 @@ fn every_baked_part_reads_textured_with_whole_normals() {
         assert!(textures.join(format!("{name}.png")).is_file(), "{name}");
     }
 }
+
+/// `--lay-rail` (design 35): the capture instrument lays a straight track
+/// through the player's own laying and sets the three cars on it as one
+/// train, and leaves no good in the pack.
+#[test]
+fn the_capture_row_is_a_track_with_the_three_cars_coupled() {
+    let mut world = world_with(WorldSave::memory_only());
+    let (_, on) = a_cell(&world);
+    let up = on.normalize();
+    let eye = on + up * 1.7;
+    let flat = up.cross(DVec3::X).normalize();
+    let track = capture::place(&mut world, eye, flat, 12, 8.0).expect("a track is laid");
+    let rails = world.resource::<Rails>();
+    assert_eq!(rails.tracks[&track].track.len(), 12);
+    let on_it: Vec<&Running> = rails
+        .trains
+        .values()
+        .filter(|r| r.train.track == track)
+        .collect();
+    assert_eq!(on_it.len(), 1, "the three cars are one train");
+    let mut kinds: Vec<&str> = on_it[0].train.cars.iter().map(|c| c.kind.code()).collect();
+    assert_eq!(kinds[1], "wagon", "the freight car is next to the engine");
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["coach", "tank-engine", "wagon"]);
+    assert!(world.resource::<Hotbar>().0.iter().all(|s| s.is_none()));
+    // It is on the durable path, as a hand-laid track is.
+    let save = world.resource::<WorldSave>();
+    assert_eq!(track::tracks(&save.records).len(), 1);
+    assert_eq!(train::trains(&save.records).len(), 1);
+}

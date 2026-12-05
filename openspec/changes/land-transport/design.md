@@ -956,6 +956,18 @@ draws what it is told.
   heaped look for the coal cart (decision 27); a water crane and coaling
   stage (decision 20); cars and trucks.
 
+### 35. A capture instrument: `--lay-rail`
+
+The owner asked for stills of the trains (2026-12-05), and `--place-row`
+cannot make them: track and cars are records, not blocks. `--lay-rail
+<cells> [metres]` is a capture instrument beside it. In a capture launch
+only, it lays a straight track of that many cells starting that far ahead
+of the camera (8 m when no distance follows) and sets a tank engine, a
+freight car and a passenger car on it, coupled, the freight car next to
+the engine. It gives the pack the goods and calls the player's own `lay`
+and `set_down`, so the still shows what laying by hand leaves, and it logs
+what it placed. Normal play never runs it.
+
 ## Risks / Trade-offs
 
 - **One-cell roads jam.** Two carts meeting on a one-cell road cannot pass.

@@ -114,6 +114,10 @@ Design 26 to 34.
       sounds heard, the Rail missions played through, a train driven past
       a joined player (the Mac hosting, the laptop joining). For the
       desktop session's playtest.
+- [x] 3.22 Design 35: `--lay-rail <cells> [metres]`, a capture instrument
+      that lays a straight track and sets the three cars on it coupled.
+      Verify: an app test that it leaves one track of that length and one
+      train of the three cars, on the save.
 
 ## 4. Verification (waits for phase 5)
 
