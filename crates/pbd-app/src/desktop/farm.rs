@@ -141,7 +141,7 @@ pub fn live_crop(fine: &PlanetFine, save: &WorldSave, cell: u32) -> Option<(Plot
     (ground == Material::Tilled && over == Material::Air).then_some((plot, crop))
 }
 
-fn plot_record(cell: u32, plot: &Plot) -> StoredRecord {
+pub(super) fn plot_record(cell: u32, plot: &Plot) -> StoredRecord {
     StoredRecord::of(PLOT_KIND, u64::from(cell), PLOT_SCHEMA, plot)
 }
 
@@ -344,7 +344,35 @@ fn held_seed(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
 
 /// Whether the selected slot holds a water bucket.
 fn holds_water(slots: Option<&super::slots::Hotbar>) -> bool {
-    slots.and_then(|s| s.0.held()).map(|s| s.item) == Some(Item::Good(Good::WATER_BUCKET))
+    held_bucket(slots) == Some(Good::WATER_BUCKET)
+}
+
+/// The bucket in the selected slot, full, empty or of sea water, if one is
+/// (`crop-water` design 11).
+fn held_bucket(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
+    match slots?.0.held().map(|s| s.item) {
+        Some(Item::Good(good))
+            if [Good::WATER_BUCKET, Good::BUCKET, Good::SEA_BUCKET].contains(&good) =>
+        {
+            Some(good)
+        }
+        _ => None,
+    }
+}
+
+/// The Water prompt's line for the bucket in hand (`crop-water` design
+/// 11): the waterings a full one holds, or why it will not water.
+fn bucket_line(bucket: Good, save: &WorldSave, farm: &FarmConfig) -> Localized {
+    if bucket == Good::BUCKET {
+        tr("farm.bucket_empty")
+    } else if bucket == Good::SEA_BUCKET {
+        tr("farm.salt_water")
+    } else {
+        let all = farm.0.bucket_waterings;
+        let sips = pbd_app::survival::rules().drinks.bucket.sips;
+        let left = pbd_app::survival::places::bucket_used(save).waterings_left(sips, all);
+        tr_with("farm.waterings_left", &[("left", &left), ("all", &all)])
+    }
 }
 
 /// Clear a cell's crop after its soil was dug out from under it.
@@ -974,12 +1002,16 @@ pub fn offer(
             .is_some_and(|s| s.0.count(Item::Good(Good::FERTILIZER)) > 0);
         let soil_of = |cell: u32, plot: &Plot| soil_at(&fine, &save, cell, usize::from(plot.layer));
         interact.offer(match &act {
+            // Any bucket in hand offers the watering, and says what it
+            // holds: the waterings left, empty, or salt (design 11).
             FarmAct::Crop {
                 cell, plot, crop, ..
-            } if holds_water(slots.as_deref())
+            } if held_bucket(slots.as_deref()).is_some()
                 && plot.can_water(&farm.0, soil_of(*cell, plot), sun.clock.seconds) =>
             {
+                let bucket = held_bucket(slots.as_deref()).expect("checked");
                 Offer::new(Act::Water, crop.row().name())
+                    .with_detail(bucket_line(bucket, &save, &farm))
             }
             FarmAct::Crop {
                 cell, plot, crop, ..
@@ -1361,6 +1393,22 @@ pub fn use_key(
         } if slots.0.held().map(|s| s.item) == Some(Item::Good(Good::SEA_BUCKET)) => {
             let _ = crop;
             note.say(wall_s, tr("farm.salt_water"));
+            return;
+        }
+        // An empty bucket says so, and waters nothing (design 11).
+        FarmAct::Crop {
+            cell,
+            plot,
+            ripe: false,
+            ..
+        } if slots.0.held().map(|s| s.item) == Some(Item::Good(Good::BUCKET))
+            && plot.can_water(
+                &farm.0,
+                soil_at(&fine, &save, cell, usize::from(plot.layer)),
+                now_s,
+            ) =>
+        {
+            note.say(wall_s, tr("farm.bucket_empty"));
             return;
         }
         FarmAct::Crop {
@@ -3658,6 +3706,245 @@ mod tests {
             app.update();
         }
         assert_eq!(app.world().resource::<Interact>().now, None);
+    }
+
+    /// `crop-water` design 11 (owner, 2026-12-05: "when I have bucket
+    /// selected, F should be for watering it (without dumping whole
+    /// bucket)"): through the real offer, prompt and F path, a bucket of
+    /// water aimed at a growing wheat offers "Water wheat" with the
+    /// waterings it holds; F waters that one plot and leaves water in the
+    /// bucket, no block placed; ten waterings empty it; and the empty bucket
+    /// still offers the watering and says plainly that it is empty, changing
+    /// nothing.
+    #[test]
+    fn f_with_a_bucket_waters_a_crop_a_tenth_at_a_time() {
+        use bevy::time::TimeUpdateStrategy;
+        use pbd_app::interact::{InteractSet, resolve};
+        use std::time::Duration;
+        let anchor = super::super::spawn_direction(&super::super::Launch::parse(&[
+            "--walk".into(),
+            "--spawn".into(),
+            "fields".into(),
+        ]));
+        let (fine, contact) = pbd_app::planet::test_ground(anchor);
+        let farm = FarmConfig::default();
+        let mut save = WorldSave::memory_only();
+        let spots = grassy_spots(&fine, anchor);
+        let sown = *spots
+            .iter()
+            .find(|(cell, top, ..)| wild_at(&fine, &save, &farm, *cell, *top, 0.0).is_none())
+            .expect("a grassy cell to sow");
+        let now_s = pbd_app::sky::Sun::default().clock.seconds;
+        assert!(save.open_crop_water(now_s - 3600.0).is_some());
+        let mut hotbar = super::super::slots::Hotbar::restore(&mut save);
+        let at = hotbar.0.selected();
+        hotbar.0.set(
+            at,
+            Some(pbd_core::inventory::Stack::new(
+                Item::Good(Good::WATER_BUCKET),
+                1,
+            )),
+        );
+        let waterings = farm.0.bucket_waterings;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, TransformPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
+            .insert_resource(fine)
+            .insert_resource(contact)
+            .insert_resource(save)
+            .insert_resource(hotbar)
+            .insert_resource(farm)
+            .insert_resource(pbd_app::walking::WalkingReadout {
+                active: true,
+                captured: true,
+                ..default()
+            })
+            .insert_resource(pbd_app::sky::Sun::default())
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Aim>()
+            .init_resource::<Screen>()
+            .init_resource::<pbd_app::fish::ToolSlot>()
+            .init_resource::<Drops>()
+            .init_resource::<FarmNote>()
+            .init_resource::<StationAt>()
+            .init_resource::<Interact>()
+            .add_message::<Gained>()
+            .add_message::<Planted>()
+            .add_message::<pbd_app::missions::Did>()
+            .configure_sets(
+                PostUpdate,
+                (InteractSet::Offer, InteractSet::Resolve).chain(),
+            )
+            .add_systems(Update, use_key)
+            .add_systems(
+                PostUpdate,
+                (
+                    offer.in_set(InteractSet::Offer),
+                    resolve.in_set(InteractSet::Resolve),
+                ),
+            );
+        // Till the cell once; `sow` puts a freshly sown wheat on it, damp
+        // but not full (`sown_moisture`), so it can take water.
+        {
+            let world = app.world_mut();
+            world.resource_scope(|world, mut fine: Mut<PlanetFine>| {
+                world.resource_scope(|world, mut contact: Mut<PlanetContact>| {
+                    world.resource_scope(|world, mut save: Mut<WorldSave>| {
+                        world.resource_scope(
+                            |world, mut slots: Mut<super::super::slots::Hotbar>| {
+                                let mut drops = world.resource_mut::<Drops>();
+                                let tilled = apply_edit(
+                                    &mut Edited {
+                                        fine: &mut fine,
+                                        contact: &mut contact,
+                                        save: &mut save,
+                                        slots: &mut slots,
+                                        drops: &mut drops,
+                                        now_s,
+                                    },
+                                    Hands::Till(None),
+                                    sown.0,
+                                    sown.1,
+                                    Material::Tilled,
+                                );
+                                assert!(tilled.is_some(), "the cell is tilled");
+                            },
+                        );
+                    });
+                });
+            });
+        }
+        let sow = |app: &mut App| {
+            let world = app.world_mut();
+            world.resource_scope(|world, mut save: Mut<WorldSave>| {
+                let slots = world.resource::<super::super::slots::Hotbar>();
+                let plot = Plot::sown(sown.1 as u16, Crop::WHEAT, now_s - 60.0);
+                assert!(save.store_with_hands(plot_record(sown.0, &plot), PLOT_SCHEMA, &slots.0));
+            });
+        };
+        sow(&mut app);
+        let camera = app
+            .world_mut()
+            .spawn((Camera3d::default(), Camera::default(), Transform::default()))
+            .id();
+        let (_, _, up, base, eye) = sown;
+        let at = Transform::from_translation(eye).looking_at(base + up * 0.1, up);
+        app.world_mut()
+            .entity_mut(camera)
+            .insert((at, GlobalTransform::from(at)));
+        let target = {
+            let world = app.world();
+            let (fine, contact) = (
+                world.resource::<PlanetFine>(),
+                world.resource::<PlanetContact>(),
+            );
+            pbd_core::aim::march(eye, at.forward().as_vec3(), |p| {
+                digging::sample_at(fine, contact, p)
+            })
+        };
+        assert_eq!(
+            target.map(|t| t.dig.cell),
+            Some(sown.0),
+            "aimed at the plot"
+        );
+        app.world_mut().resource_mut::<Aim>().target = target;
+        let settle = |app: &mut App| {
+            for _ in 0..3 {
+                app.update();
+            }
+        };
+        let prompt = |app: &App| {
+            app.world().resource::<Interact>().now.as_ref().map(|o| {
+                (
+                    o.words().to_string(),
+                    o.detail.as_ref().map(|d| d.to_string()),
+                )
+            })
+        };
+        let press_f = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyF);
+            app.update();
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.release(KeyCode::KeyF);
+            keys.clear();
+        };
+        let in_hand = |app: &App| {
+            app.world()
+                .resource::<super::super::slots::Hotbar>()
+                .0
+                .held()
+                .map(|s| s.item)
+        };
+        let moisture = |app: &App| {
+            let world = app.world();
+            let save = world.resource::<WorldSave>();
+            let fine = world.resource::<PlanetFine>();
+            let farm = world.resource::<FarmConfig>();
+            let plot = plot_at(save, sown.0).expect("the plot");
+            let soil = soil_at(fine, save, sown.0, usize::from(plot.layer));
+            plot.growth(&farm.0, soil, now_s).expect("a crop").moisture
+        };
+        let placed = |app: &App| app.world().resource::<WorldSave>().edits.all().len();
+
+        settle(&mut app);
+        let all = waterings.to_string();
+        let left = |n: u8| format!("{n} of {all} left");
+        assert_eq!(
+            prompt(&app),
+            Some(("Water wheat".to_string(), Some(left(waterings))))
+        );
+        let (dry, edits) = (moisture(&app), placed(&app));
+        press_f(&mut app);
+        assert!(moisture(&app) > dry, "the plot is watered");
+        assert_eq!(placed(&app), edits, "no water block is placed");
+        assert_eq!(
+            in_hand(&app),
+            Some(Item::Good(Good::WATER_BUCKET)),
+            "water is left in the bucket"
+        );
+        settle(&mut app);
+        sow(&mut app);
+        settle(&mut app);
+        assert_eq!(
+            prompt(&app).and_then(|p| p.1),
+            Some(left(waterings - 1)),
+            "one watering used"
+        );
+        // The rest of the bucket, a fresh dry plot each time.
+        for n in 2..=waterings {
+            sow(&mut app);
+            settle(&mut app);
+            press_f(&mut app);
+            let want = if n < waterings {
+                Good::WATER_BUCKET
+            } else {
+                Good::BUCKET
+            };
+            assert_eq!(in_hand(&app), Some(Item::Good(want)), "after {n} waterings");
+        }
+        // Empty: the prompt still offers the watering and says why not; F
+        // changes nothing.
+        sow(&mut app);
+        settle(&mut app);
+        assert_eq!(
+            prompt(&app),
+            Some((
+                "Water wheat".to_string(),
+                Some("The bucket is empty".to_string())
+            ))
+        );
+        let dry = moisture(&app);
+        press_f(&mut app);
+        assert_eq!(moisture(&app), dry, "an empty bucket waters nothing");
+        assert_eq!(in_hand(&app), Some(Item::Good(Good::BUCKET)));
+        assert_eq!(
+            app.world().resource::<FarmNote>().text,
+            tr("farm.bucket_empty").to_string().to_uppercase()
+        );
     }
 
     /// F on the ground clutter (`gather-by-hand`; owner, 2026-11-16: "if I

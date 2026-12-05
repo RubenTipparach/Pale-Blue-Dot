@@ -484,3 +484,22 @@ fn the_wiki_page_matches_farming_ron() {
         );
     }
 }
+
+/// `crop-water` design 11: a full bucket of ten holds ten waterings, each
+/// watering one fewer, and a sip of four takes two and a half (rounded down).
+#[test]
+fn a_bucket_says_the_waterings_it_holds() {
+    let mut b = BucketSips::default();
+    assert_eq!(b.waterings_left(4, 10), 10);
+    for left in (1..10).rev() {
+        let (next, empty) = b.watered_once(4, 10);
+        assert!(!empty);
+        b = next;
+        assert_eq!(b.waterings_left(4, 10), left);
+    }
+    let sipped = BucketSips {
+        taken: 1,
+        watered: 0,
+    };
+    assert_eq!(sipped.waterings_left(4, 10), 7);
+}

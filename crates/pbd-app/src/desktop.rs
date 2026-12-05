@@ -65,6 +65,7 @@ mod ship_breaking;
 mod ship_builder;
 mod showcase;
 mod slots;
+mod water_shot;
 // Advanced smelting's stations drawn (`advanced-smelting`).
 mod smelting;
 mod solaria_towns;
@@ -3149,6 +3150,12 @@ pub fn run(args: &[String]) {
             app.add_systems(
                 PreUpdate,
                 glow_plants::pick_script.after(bevy::input::InputSystems),
+            );
+        }
+        if water_shot::wanted().is_some() {
+            app.add_systems(
+                PreUpdate,
+                water_shot::script.after(bevy::input::InputSystems),
             );
         }
         if sea_gather::shot_wanted().is_some() {

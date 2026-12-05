@@ -464,6 +464,16 @@ impl BucketSips {
         u32::from(self.taken) * waterings + u32::from(self.watered) * sips >= sips * waterings
     }
 
+    /// How many waterings the bucket still holds (`crop-water` design 11):
+    /// what its sips (of `sips`) and waterings (of `waterings`) leave, in
+    /// whole waterings.
+    pub fn waterings_left(&self, sips: u8, waterings: u8) -> u8 {
+        let (sips, waterings) = (u32::from(sips.max(1)), u32::from(waterings.max(1)));
+        let used = u32::from(self.taken) * waterings + u32::from(self.watered) * sips;
+        let left = (sips * waterings).saturating_sub(used) / sips;
+        u8::try_from(left).unwrap_or(u8::MAX)
+    }
+
     /// One watering more (a tenth of a bucket of ten): the record after it,
     /// and whether that emptied the bucket, in which case the record is back
     /// to full for the next one.

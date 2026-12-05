@@ -780,6 +780,7 @@ farm:
   too_far: Too far
   tree_first: Cut down the tree first
   watered: "Watered {crop}"
+  waterings_left: "{left} of {all} left"
   wrong_climate: "Needs a {climates} climate"
   needs_water: Needs water
   hours_left: "{hours}h left"
