@@ -2140,6 +2140,23 @@ impl<'a> WalkQuery<'a> {
         Some(f64::from(stand.floor_radius) > line + 0.5)
     }
 
+    /// The first surface under a planet point, as the walker meets it
+    /// (`drop-and-trash` design 7): the column tier's floor and the highest
+    /// top of a piece (a town's, a build's, a road, a ship's deck) at most
+    /// `reach` m over the point, as a radius in f64, and whether the point is
+    /// in water. `None` off the column tier, where the ground is the coarse
+    /// level's and metres off.
+    pub fn floor_under(&self, point: DVec3, reach: f32) -> Option<(f64, bool)> {
+        let at = point.as_vec3();
+        self.terrain.finest_cell(at.normalize_or(Vec3::Y))?;
+        let stand = self.terrain.stand(at + at.normalize_or(Vec3::Y) * reach);
+        let ground = stand.floor_precise;
+        let wet =
+            stand.water_depth > 0.0 && point.length() < ground + f64::from(stand.water_depth);
+        let (piece, _) = self.meets.stand(point, reach);
+        Some((piece.map_or(ground, |(f, _)| f.max(ground)), wet))
+    }
+
     /// Whether a piece fills the block, as the walker meets it: its centre
     /// inside a piece's solid, or a piece's floor standing in the block's
     /// upper part (a slab whose top a body would stand on from the block

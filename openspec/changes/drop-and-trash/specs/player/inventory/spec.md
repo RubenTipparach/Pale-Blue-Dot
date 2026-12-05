@@ -10,3 +10,14 @@ A player SHALL be able to drop the held hotbar stack with Q, drop a stack by dra
 #### Scenario: Trash
 - **WHEN** a player puts 99 soil into the trash slot
 - **THEN** the soil is gone and the save's next load agrees
+
+### Requirement: A drop rests on the surface under it
+A dropped item SHALL fall to the first surface under it (terrain, a built floor or a ship's deck, as the walker meets them) and rest there; it SHALL sink to the bed through water; and it SHALL fall again when the surface under it is dug away.
+
+#### Scenario: A drop over air
+- **WHEN** a drop is made over a dug-out cell
+- **THEN** it falls and rests on the ground below it
+
+#### Scenario: Dug from under
+- **WHEN** the block under a resting drop is dug
+- **THEN** the drop falls to the next surface down

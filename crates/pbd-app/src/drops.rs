@@ -39,8 +39,12 @@ impl Plugin for DropsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Drops>()
             .init_resource::<Toss>()
+            .init_resource::<Falling>()
             .add_message::<crate::hotbar::PickedUp>()
-            .add_systems(Update, (toss, gather, draw).chain().in_set(DropsSet));
+            .add_systems(
+                Update,
+                (toss, settle, gather, draw).chain().in_set(DropsSet),
+            );
     }
 }
 
@@ -121,6 +125,62 @@ pub fn give_or_drop(
     info!("PACK_FULL_DROP {left} {item:?} as drop {}", drop.id);
     drops.live.push(drop);
     Some(count - left)
+}
+
+/// How the drops are falling (`drop-and-trash` design 7): the speed of each
+/// one falling, and where each at rest lies, which is not asked again until
+/// the ground or the builds change or the magnet moves it.
+#[derive(Resource, Default, Debug)]
+pub struct Falling {
+    pub speed: HashMap<u64, f64>,
+    pub resting: HashMap<u64, DVec3>,
+}
+
+/// Each drop not at rest falls a step toward the surface under it
+/// (`pbd_core::drops::fall`), the walker's own surface: terrain, a built
+/// floor, a ship's deck. Every drop is asked again when the column tier or
+/// the player's builds change, so one whose ground is dug away falls. Where
+/// a drop rests is derived from its stored point and the world, so nothing
+/// is written (design 7).
+pub fn settle(
+    time: Res<Time>,
+    world: crate::walking::WalkWorld,
+    contact: Option<Res<crate::planet::PlanetContact>>,
+    builds: Option<Res<crate::walking::PlayerStructures>>,
+    mut drops: ResMut<Drops>,
+    mut falling: ResMut<Falling>,
+) {
+    if contact.as_ref().is_some_and(|c| c.is_changed())
+        || builds.as_ref().is_some_and(|b| b.is_changed())
+    {
+        falling.resting.clear();
+    }
+    let Some(query) = world.query() else {
+        return;
+    };
+    let dt = f64::from(time.delta_secs());
+    let Falling { speed, resting } = &mut *falling;
+    speed.retain(|id, _| drops.live.iter().any(|d| d.id == *id));
+    resting.retain(|id, at| drops.live.iter().any(|d| d.id == *id && d.position == *at));
+    for drop in drops.live.iter_mut() {
+        if resting.contains_key(&drop.id) {
+            continue;
+        }
+        let Some((floor, wet)) = query.floor_under(drop.position, drops::REST_M as f32) else {
+            continue;
+        };
+        let up = drop.up();
+        let radius = drop.position.length();
+        let v = speed.get(&drop.id).copied().unwrap_or(0.0);
+        let (to, v, rests) = drops::fall(radius, floor, v, dt, wet);
+        drop.position = up * to;
+        if rests {
+            speed.remove(&drop.id);
+            resting.insert(drop.id, drop.position);
+        } else {
+            speed.insert(drop.id, v);
+        }
+    }
 }
 
 /// A stack to drop this frame (`drop-and-trash`): the slot and how many,
@@ -787,5 +847,145 @@ mod tests {
             redrawn.translation,
             drawn.translation
         );
+    }
+
+    /// `drop-and-trash` design 7: an app that runs only the fall, on the
+    /// real column tier at an inland cell, at 60 steps a second.
+    fn fall_app(contact: crate::planet::PlanetContact, drops: Vec<ItemDrop>) -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs_f64(1.0 / 60.0),
+            ))
+            .insert_resource(contact)
+            .insert_resource(Drops { live: drops })
+            .init_resource::<Falling>()
+            .init_resource::<crate::walking::PlayerStructures>()
+            .add_systems(Update, settle);
+        app
+    }
+
+    /// An inland cell's middle and the radius of its ground.
+    fn inland() -> (u32, DVec3) {
+        let (_, dir) = crate::planet::PlanetContact::test_flat_land(5);
+        let key = pbd_core::roads::nearest_key(dir).expect("a cell");
+        let up = pbd_core::cell_key::key_direction(key)
+            .expect("a direction")
+            .as_dvec3()
+            .normalize();
+        (key, up)
+    }
+
+    fn ground(contact: &crate::planet::PlanetContact, up: DVec3) -> f64 {
+        contact
+            .stand((up * f64::from(crate::planet::planet_radius() + 200.0)).as_vec3())
+            .floor_precise
+    }
+
+    fn rested(app: &App) -> f64 {
+        app.world().resource::<Drops>().live[0].position.length()
+    }
+
+    fn run(app: &mut App, frames: usize) {
+        for _ in 0..frames {
+            app.update();
+        }
+    }
+
+    /// A drop made 6 m over the ground falls and rests on it.
+    #[test]
+    fn a_drop_over_air_falls_to_the_ground() {
+        let (_, up) = inland();
+        let (_, contact) = crate::planet::test_ground(up.as_vec3());
+        let floor = ground(&contact, up);
+        let mut drop = dirt(0, Vec3::ZERO, 0.0);
+        drop.position = up * (floor + 6.0);
+        let mut app = fall_app(contact, vec![drop]);
+        run(&mut app, 120);
+        let r = rested(&app);
+        assert!(
+            (r - (floor + drops::REST_M)).abs() < 1e-3,
+            "rested {} over the floor",
+            r - floor
+        );
+        assert!(app.world().resource::<Falling>().resting.contains_key(&0));
+    }
+
+    /// The block under a resting drop dug away: the drop is asked again and
+    /// falls onto the next block down.
+    #[test]
+    fn digging_under_a_resting_drop_makes_it_fall() {
+        let (key, up) = inland();
+        let (_, contact) = crate::planet::test_ground(up.as_vec3());
+        let floor = ground(&contact, up);
+        let mut drop = dirt(0, Vec3::ZERO, 0.0);
+        drop.position = up * (floor + drops::REST_M);
+        let mut app = fall_app(contact, vec![drop]);
+        run(&mut app, 5);
+        assert!((rested(&app) - (floor + drops::REST_M)).abs() < 1e-3);
+        let top = pbd_core::column::layer_at(
+            (floor - f64::from(crate::planet::planet_radius()) - 0.5) as f32,
+        )
+        .expect("a layer");
+        let mut edits = pbd_core::edits::Edits::new();
+        edits.set(pbd_core::edits::Edit {
+            cell: key,
+            layer: top as u16,
+            material: Material::Air,
+        });
+        let (_, dug) = crate::planet::test_ground_with(up.as_vec3(), &edits);
+        let lower = ground(&dug, up);
+        assert!(lower < floor - 0.5, "the dig lowered the ground");
+        app.insert_resource(dug);
+        run(&mut app, 60);
+        assert!((rested(&app) - (lower + drops::REST_M)).abs() < 1e-3);
+    }
+
+    /// A drop over a built floor rests on it, not on the ground under it.
+    #[test]
+    fn a_drop_rests_on_a_built_floor() {
+        use pbd_core::settlement::pieces::{BuildingSolids, Frame, Surface};
+        let (_, up) = inland();
+        let (_, contact) = crate::planet::test_ground(up.as_vec3());
+        let floor = ground(&contact, up);
+        let y = up.as_vec3();
+        let x = y.any_orthonormal_vector();
+        let z = x.cross(y);
+        let square = vec![
+            Vec2::new(-2.0, -2.0),
+            Vec2::new(2.0, -2.0),
+            Vec2::new(2.0, 2.0),
+            Vec2::new(-2.0, 2.0),
+        ];
+        let deck = BuildingSolids {
+            frame: Frame {
+                origin: (up * floor).as_vec3(),
+                x,
+                y,
+                z,
+            },
+            reach_m: 3.0,
+            solids: Vec::new(),
+            roof_plan: Vec::new(),
+            surfaces: vec![Surface::Platform {
+                outline: square,
+                top: 2.0,
+            }],
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 2.0,
+            furniture: Vec::new(),
+        };
+        let mut drop = dirt(0, Vec3::ZERO, 0.0);
+        drop.position = up * (floor + 6.0);
+        let mut app = fall_app(contact, vec![drop]);
+        app.insert_resource(crate::walking::PlayerStructures(vec![deck]));
+        run(&mut app, 120);
+        assert!((rested(&app) - (floor + 2.0 + drops::REST_M)).abs() < 0.01);
+        // The floor taken away: it falls on to the ground.
+        app.insert_resource(crate::walking::PlayerStructures(Vec::new()));
+        run(&mut app, 120);
+        assert!((rested(&app) - (floor + drops::REST_M)).abs() < 1e-3);
     }
 }

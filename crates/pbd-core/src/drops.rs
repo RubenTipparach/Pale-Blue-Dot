@@ -47,6 +47,16 @@ pub const MAGNET_SPEED_MPS: f32 = 7.0;
 /// next load.
 pub const LIFE_S: f64 = 300.0;
 
+/// How far over the surface under it a drop rests, m: its centre clears the
+/// prism's half height and the bob (`drop-and-trash` design 7).
+pub const REST_M: f64 = 0.25;
+/// A falling drop's gain in speed, m/s^2.
+pub const FALL_G_MPS2: f64 = 9.8;
+/// The fastest it falls through air, m/s.
+pub const FALL_MAX_MPS: f64 = 20.0;
+/// How fast it sinks through water, m/s.
+pub const SINK_MPS: f64 = 0.8;
+
 /// One drop floating in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemDrop {
@@ -140,13 +150,39 @@ pub fn step(drop: &mut ItemDrop, chest: DVec3, dt: f32, slots: &mut Slots) -> Mo
             Moved::Stayed
         };
     }
-    if distance < MAGNET_M && distance > 1e-6 && dt > 0.0 {
+    // Only what the pack can take is pulled: a full pack used to hang the
+    // drop at the chest (design 7); now it lies where it fell.
+    let fits = slots.clone().give(drop.item, drop.count) < drop.count;
+    if fits && distance < MAGNET_M && distance > 1e-6 && dt > 0.0 {
         let speed = MAGNET_SPEED_MPS * (1.0 + (MAGNET_M - distance));
         let moved = (speed * dt).min(distance);
         drop.position += to_chest * f64::from(moved / distance);
         return Moved::Pulled;
     }
     Moved::Stayed
+}
+
+/// One step of a drop's fall (`drop-and-trash` design 7): `radius` is its
+/// centre's distance from the body's centre, `floor` the radius of the first
+/// surface under it, `speed` how fast it falls (m/s, down), `wet` whether it
+/// is in water. The new radius and speed, and whether it is at rest.
+pub fn fall(radius: f64, floor: f64, speed: f64, dt: f64, wet: bool) -> (f64, f64, bool) {
+    let rest = floor + REST_M;
+    if radius <= rest + 1e-4 {
+        // On it, or the surface rose under it: lifted onto it.
+        return (rest, 0.0, true);
+    }
+    let speed = if wet {
+        SINK_MPS
+    } else {
+        (speed + FALL_G_MPS2 * dt).min(FALL_MAX_MPS)
+    };
+    let to = (radius - speed * dt).max(rest);
+    if to <= rest {
+        (rest, 0.0, true)
+    } else {
+        (to, speed, false)
+    }
 }
 
 #[cfg(test)]
@@ -254,5 +290,51 @@ mod tests {
         assert!((a - b).length() > 0.1);
         let pole = DVec3::new(0.0, 300.0, 0.0);
         assert!(scattered(pole, 5).is_finite());
+    }
+
+    /// A drop over air falls, faster each step, and stops at the rest
+    /// height over the floor; one on its floor stays; one under a risen
+    /// floor is lifted onto it.
+    #[test]
+    fn a_drop_falls_to_its_floor_and_rests() {
+        let (mut r, mut v, mut rests) = (310.0, 0.0, false);
+        let mut steps = 0;
+        assert!(
+            !fall(r, 300.0, v, 0.0, false).2,
+            "a still frame is not a rest"
+        );
+        while !rests {
+            (r, v, rests) = fall(r, 300.0, v, 1.0 / 60.0, false);
+            steps += 1;
+            assert!(steps < 600, "it lands");
+        }
+        assert_eq!(r, 300.0 + REST_M);
+        assert_eq!(v, 0.0);
+        assert_eq!(fall(r, 300.0, 0.0, 0.1, false), (r, 0.0, true));
+        assert_eq!(
+            fall(300.1, 300.0, 0.0, 0.1, false),
+            (300.0 + REST_M, 0.0, true)
+        );
+    }
+
+    /// In water it sinks at its slow speed, never faster.
+    #[test]
+    fn a_drop_sinks_slowly_in_water() {
+        let (r, v, _) = fall(310.0, 300.0, 15.0, 0.5, true);
+        assert_eq!(v, SINK_MPS);
+        assert!((310.0 - r - SINK_MPS * 0.5).abs() < 1e-9);
+    }
+
+    /// A full pack does not pull a drop it cannot take.
+    #[test]
+    fn a_full_pack_does_not_pull() {
+        let mut slots = Slots::new();
+        for k in 0..CARRIED {
+            slots.set(k, Some(Stack::new(Item::Fish(k as u16), 16)));
+        }
+        let at = CHEST + DVec3::X * 2.0;
+        let mut drop = dirt(at);
+        assert_eq!(step(&mut drop, CHEST, 0.01, &mut slots), Moved::Stayed);
+        assert_eq!(drop.position, at);
     }
 }

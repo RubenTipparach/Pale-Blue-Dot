@@ -92,3 +92,57 @@ Check: an app test fills the slots and chops a tree to the fell: every log
 is taken, the tree falls, and each log not carried is a drop that a load
 gives back. Seen in the game: the shipyard bot fells the palm on the rim
 with a full pack.
+
+## 7. A drop falls to the surface under it and rests there (owner, 2026-12-05)
+
+The owner, at their shipyard, on dirt pickups hanging in the air beside a
+ship site: "floating blocks should fall to the nearest height", then "not
+actual blocks, but these pickup icons". Today a drop is put at a point (a dug
+cell's centre, the chest plus the throw, a full pack's spot) and never moves
+except by the magnet, so a drop over a cell dug later, or tossed off a ledge,
+hangs where it was made.
+
+**The rule** (`pbd_core::drops::fall`, one step of it):
+- a drop rests with its centre `REST_M` (0.25 m) over the first surface
+  under it: the prism's half height and its bob, clear of the ground;
+- over more than that it falls: down its own up, gaining `FALL_G_MPS2`
+  (9.8) a second up to `FALL_MAX_MPS` (20), never past the rest height;
+- under it (the surface rose: a block or a floor put where it lay) it is
+  lifted to the rest height;
+- **in water it sinks**, slowly, at `SINK_MPS` (0.8 m/s), to the bed
+  (recommendation taken, ask only with screenshots: a floating pickup
+  would drift off with a river's current, which drops do not have, and a
+  dirt block floating reads wrong).
+
+**The surface** is the walker's own (`WalkQuery::floor_under`, beside
+`block_solid` and `piece_solid`): the column tier's floor under the point,
+and the highest top of a piece under it from the same `Meets` the walker
+collides with (the towns', the player's builds and sites, roads, the ships'
+decks). One answer: a drop rests on a built floor or a deck exactly where
+a walker would stand. Off the column tier the drop is left where it is
+(the coarse ground is metres off; a drop is only ever near the player).
+
+**Cost.** Each drop is checked once; a drop that rests is marked settled
+and not asked again. The settled marks are cleared, and every drop asked
+once more, when the ground can have changed under them: the column tier's
+version moves (every edit, a dig under a drop included) or the player's
+structures change. So a resting drop costs nothing per frame, and only a
+falling one asks the ground each frame.
+
+**The magnet** no longer pulls a drop the pack cannot take any of. A full
+pack used to pull it to the chest and leave it hanging there (the owner's
+"floating blocks", design 6); now it stays where it fell, and the magnet
+takes it once there is room.
+
+**Saved.** The stored point of a drop is where it was made, as its line
+says; where it rests is derived from that point and the world by this
+rule, every time it runs, as terrain is derived from the seed. A load
+replays the same lines and the rule settles each drop again, so:
+- a drop hanging in an existing save falls the first time it is in the
+  column tier after the load (the chosen answer for old saves);
+- no new line or format is added, and old saves need no migration.
+
+Trade-off (for the owner): in a joined game the host checks a pickup's
+reach against the stored point, so a drop that fell far (down a shaft)
+can be refused to a client standing over where it now lies. A `settle`
+line carrying the rested point would fix that; it waits for a request.

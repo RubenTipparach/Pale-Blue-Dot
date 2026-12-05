@@ -3658,12 +3658,21 @@ mod tests {
 /// builds its sets on the loading thread.
 #[doc(hidden)]
 pub fn test_ground(anchor: Vec3) -> (PlanetFine, PlanetContact) {
+    test_ground_with(anchor, &pbd_core::edits::Edits::new())
+}
+
+/// [`test_ground`] with `edits` in its columns.
+#[doc(hidden)]
+pub fn test_ground_with(
+    anchor: Vec3,
+    edits: &pbd_core::edits::Edits,
+) -> (PlanetFine, PlanetContact) {
     let set = Arc::new(lod::generate_fine_live(
         anchor,
         lod::band_m(),
         lod::REGEN_DISTANCE_M,
         &crate::config::ColumnSettings::default(),
-        &pbd_core::edits::Edits::new(),
+        edits,
         4,
         None,
         0.0,
