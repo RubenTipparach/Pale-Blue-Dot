@@ -30,6 +30,7 @@ pub mod fishing;
 pub mod flight;
 pub mod flora;
 pub mod flora_kit;
+pub mod forest_edge;
 pub mod frame;
 pub mod frustum;
 pub mod furniture;

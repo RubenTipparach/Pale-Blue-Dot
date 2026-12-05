@@ -358,7 +358,7 @@ fn tree_species(id: u32, word: u32) -> u32 {
     // `mountain-ground` design 12: krummholz at a version 15 tree line
     // (`pbd_core::flora::KRUMMHOLZ_BIT`), the world's krummholz species
     // where it has one (`intro-cutscene` 23y).
-    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
+    if krummholz_word(word) && params.flora_world.y != 0xffu {
         return params.flora_world.y;
     }
     // The world's mix (`pbd_core::flora_kit::Roster::packed_mix`): the first
@@ -378,8 +378,19 @@ fn tree_species(id: u32, word: u32) -> u32 {
 // nought on every world before version 15.
 const TREE_LINE_SHIFT: u32 = 17u;
 const KRUMMHOLZ_BIT: u32 = 21u;
+// Off the mountains the same four bits are a forest edge's band
+// (`intro-cutscene` design 58, `pbd_core::flora::word_density`): nought the
+// table's density, else one of `EDGE_LEVELS`; the krummholz bit is read on
+// a Mountains cell only (`pbd_core::flora::krummholz`).
+const EDGE_LEVELS = array<u32,16>(0u, 0u, 2u, 5u, 9u, 14u, 20u, 27u, 35u, 45u, 57u, 72u, 90u, 112u, 140u, 175u);
 fn tree_line_density(density: u32, word: u32) -> u32 {
-    return density*(15u - min((word >> TREE_LINE_SHIFT) & 0xfu, 15u))/15u;
+    let field = min((word >> TREE_LINE_SHIFT) & 0xfu, 15u);
+    if ((word >> 8u) & 0xffu) == 6u { return density*(15u - field)/15u; }
+    if field == 0u { return density; }
+    return EDGE_LEVELS[field];
+}
+fn krummholz_word(word: u32) -> bool {
+    return ((word >> 8u) & 0xffu) == 6u && ((word >> KRUMMHOLZ_BIT) & 1u) == 1u;
 }
 
 // `intro-cutscene` design 41: whether the finest cell `id` on a coarse

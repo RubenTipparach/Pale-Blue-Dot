@@ -389,6 +389,7 @@ fn tree_look(fine: &PlanetFine, cell: u32) -> Option<TreeLook> {
     let base = dir * (f64::from(planet_radius()) + f64::from(record.direction_height[3]));
     let pick = pbd_core::tree_kit::pick_word_in(
         crate::planet::terrain_config().flora.roster(),
+        &crate::planet::terrain_config().trees,
         record.spare[0],
         record.metadata[1],
     );
