@@ -19,8 +19,8 @@
     markers: (
         range_m: 60.0,           // metres: the farthest piece marked
         cap: 8,                  // markers at most, nearest first
-        size_px: 32,             // UI pixels: an icon's side, twice the 16 px art (as large as a hotbar icon reads)
-        edge_px: 24,             // UI pixels: the off-screen marker's inset from the edge
+        size_px: 24,             // UI pixels: a badge's side, a hotbar slot's (the 16 px icon inside)
+        edge_px: 32,             // UI pixels: the off-screen badge's inset from the side edge (room for its arrow)
         refresh_s: 0.25,         // seconds: how often the marked pieces are chosen
     ),          // seconds: one swell of a buildable ghost and back
     strokes: (wall: 2, floor: 1, roof_cell: 1, stair: 2, post: 1, lantern: 1, door: 1, rampart: 2, tower: 4, well: 2), // halved (owner, 2026-12-04: "too many hammer strikes, maybe like half that")

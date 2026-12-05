@@ -7,13 +7,13 @@
 
 use super::build_mode::reference;
 use super::menu::Screen;
-use super::slots::{ItemIcons, paint_icon};
+use super::slots::{ICON, ItemIcons, paint_icon};
 use bevy::prelude::*;
 use pbd_app::builds::Builds;
 use pbd_app::construction::{PlannerData, Sites};
 use pbd_app::planet::{PlanetFine, PlanetRenderFrame};
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{Set, UiKit, UiLayer};
+use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, UiLayer};
 use pbd_core::building::hammer::{SiteTool, Striker};
 use pbd_core::building::{Piece, Shape};
 use pbd_core::inventory::{Item, Stack, Tool};
@@ -25,8 +25,12 @@ pub struct SiteMarker(pub usize);
 /// The off-screen marker: its icon and its pointer.
 #[derive(Component)]
 pub struct SiteMarkerEdge;
+/// A badge's tool icon.
 #[derive(Component)]
-pub struct SiteMarkerEdgeIcon;
+pub struct SiteMarkerIcon;
+/// The edge badge's count of pieces that way.
+#[derive(Component)]
+pub struct SiteMarkerCount;
 #[derive(Component)]
 pub struct SiteMarkerEdgePointer;
 
@@ -55,31 +59,65 @@ pub fn marker_item(
     }
 }
 
-/// Where the off-screen marker sits: from the screen's middle along `dir`
-/// (screen space, y down) to `inset` px inside the edge, kept in the middle
-/// band of the height (0.3 to 0.7) so it never lands on the compass or the
-/// hotbar and reads as "turn this way".
-pub fn edge_point(size: Vec2, dir: Vec2, inset: f32) -> Vec2 {
-    let half = Vec2::new((size.x * 0.5 - inset).max(0.0), size.y * 0.2);
-    let d = dir.try_normalize().unwrap_or(Vec2::Y);
-    let t = [
-        if d.x.abs() > 1e-6 {
-            half.x / d.x.abs()
-        } else {
-            f32::INFINITY
-        },
-        if d.y.abs() > 1e-6 {
-            half.y / d.y.abs()
-        } else {
-            f32::INFINITY
-        },
-    ]
-    .into_iter()
-    .fold(f32::INFINITY, f32::min);
-    size * 0.5 + d * t
+/// Which side the off-screen marker goes to: -1 left, 1 right (the way to
+/// turn), and its tilt, -1 (the piece is up) to 1 (down).
+pub fn edge_side(dir: Vec2) -> (f32, f32) {
+    let side = if dir.x < 0.0 { -1.0 } else { 1.0 };
+    let tilt = dir.try_normalize().map_or(0.0, |d| d.y).clamp(-1.0, 1.0);
+    (side, tilt)
 }
 
-/// The pool, spawned once: `cap` icons and the edge marker.
+/// Where the off-screen marker's middle sits: `inset` px inside the left or
+/// right edge it should turn toward, never low and central, and in the band
+/// between the site and missions panels and the hotbar (0.55 to 0.75 of
+/// the height), lower for a piece below and higher for one above.
+pub fn edge_point(size: Vec2, dir: Vec2, inset: f32, badge: f32) -> Vec2 {
+    let (side, tilt) = edge_side(dir);
+    let x = if side < 0.0 {
+        inset + badge * 0.5
+    } else {
+        size.x - inset - badge * 0.5
+    };
+    Vec2::new(x, size.y * (0.65 + 0.1 * tilt))
+}
+
+/// A slot-well badge with an icon inside, as the hotbar draws a slot.
+fn badge(parent: &mut ChildSpawnerCommands, kit: &UiKit, side: f32, extra: impl Bundle) -> Entity {
+    let inset = (side - ICON) * 0.5;
+    parent
+        .spawn((
+            kit.whole(Set::Stone, "slot-idle"),
+            Node {
+                position_type: PositionType::Absolute,
+                width: px(side),
+                height: px(side),
+                display: Display::None,
+                ..default()
+            },
+            extra,
+        ))
+        .with_children(|b| {
+            b.spawn((
+                SiteMarkerIcon,
+                ImageNode::default(),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(inset),
+                    top: px(inset),
+                    width: px(ICON),
+                    height: px(ICON),
+                    ..default()
+                },
+            ));
+        })
+        .id()
+}
+
+/// The arrow's size, UI px: the kit's 7 x 6 pointer at three times its size.
+const ARROW: (f32, f32) = (21.0, 18.0);
+
+/// The pool, spawned once: `cap` badges and the edge badge with its arrow
+/// and count.
 pub fn spawn(mut commands: Commands, kit: Res<UiKit>, data: Res<PlannerData>) {
     let m = data.tun.markers;
     let side = m.size_px as f32;
@@ -95,54 +133,34 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, data: Res<PlannerData>) {
         ))
         .with_children(|root| {
             for k in 0..m.cap {
-                root.spawn((
-                    SiteMarker(k),
-                    ImageNode::default(),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px(side),
-                        height: px(side),
-                        display: Display::None,
-                        ..default()
-                    },
-                ));
+                badge(root, &kit, side, SiteMarker(k));
             }
-            root.spawn((
-                SiteMarkerEdge,
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: px(side),
-                    height: px(side),
-                    display: Display::None,
-                    ..default()
-                },
-            ))
-            .with_children(|edge| {
-                edge.spawn((
-                    SiteMarkerEdgeIcon,
-                    ImageNode::default(),
-                    Node {
-                        width: px(side),
-                        height: px(side),
-                        ..default()
-                    },
-                ));
-                // The compass's pointer, turned toward the piece; it points
-                // down as drawn.
-                let k = (m.size_px / 16).max(1);
-                let (w, h) = (7 * k, 6 * k);
-                edge.spawn((
+            let edge = badge(root, &kit, side, SiteMarkerEdge);
+            root.commands().entity(edge).with_children(|e| {
+                // The kit's pointer, turned toward the piece; it points down
+                // as drawn.
+                e.spawn((
                     SiteMarkerEdgePointer,
                     kit.whole(Set::Stone, "compass-pointer"),
                     Node {
                         position_type: PositionType::Absolute,
-                        width: px(w as f32),
-                        height: px(h as f32),
-                        left: px((side - w as f32) * 0.5),
-                        top: px((side - h as f32) * 0.5),
+                        width: px(ARROW.0),
+                        height: px(ARROW.1),
+                        left: px((side - ARROW.0) * 0.5),
+                        top: px((side - ARROW.1) * 0.5),
                         ..default()
                     },
                     UiTransform::default(),
+                ));
+                e.spawn((
+                    SiteMarkerCount,
+                    KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: px(1),
+                        right: px(1),
+                        ..default()
+                    },
                 ));
             });
         });
@@ -222,14 +240,16 @@ pub fn choose(
     }
     if marked.pieces.len() != marked.logged {
         marked.logged = marked.pieces.len();
-        info!("SITE_MARKERS {}", marked.logged);
+        let at: Vec<Vec3> = marked.pieces.iter().map(|(at, _)| *at).collect();
+        info!("SITE_MARKERS {} {at:?}", marked.logged);
     }
 }
 
-/// Place the pool's nodes each frame: on screen, each marked piece's icon
-/// over its aim point; the nearest off screen at the edge with its pointer.
-/// Hidden while any panel or menu is open: every panel is a `Screen`, so
-/// the markers show only on `Screen::Playing`, on foot.
+/// Place the pool's nodes each frame: on screen, each marked piece's badge
+/// over its aim point; the nearest off screen at the side edge to turn
+/// toward, with the arrow and how many more are that way. Hidden while any
+/// panel or menu is open: every panel is a `Screen`, so the markers show
+/// only on `Screen::Playing`, on foot.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn place(
     marked: Res<Marked>,
@@ -241,10 +261,11 @@ pub fn place(
     ui_scale: Option<Res<UiScale>>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
-    mut pool: Query<(&SiteMarker, &mut Node, &mut ImageNode), Without<SiteMarkerEdge>>,
-    mut edge: Query<&mut Node, (With<SiteMarkerEdge>, Without<SiteMarker>)>,
-    mut edge_icon: Query<&mut ImageNode, (With<SiteMarkerEdgeIcon>, Without<SiteMarker>)>,
+    mut pool: Query<(&SiteMarker, &mut Node, &Children), Without<SiteMarkerEdge>>,
+    mut edge: Query<(&mut Node, &Children), (With<SiteMarkerEdge>, Without<SiteMarker>)>,
+    mut icon_nodes: Query<&mut ImageNode, With<SiteMarkerIcon>>,
     mut pointer: Query<&mut UiTransform, With<SiteMarkerEdgePointer>>,
+    mut count: Query<&mut KitText, With<SiteMarkerCount>>,
 ) {
     let playing = *screen == Screen::Playing && walking.is_some_and(|w| w.active);
     let camera = cameras.iter().find(|(_, c)| c.is_active);
@@ -267,11 +288,20 @@ pub fn place(
             }
         }
     };
+    let mut paint = |children: &Children, item: Item| {
+        for c in children.iter() {
+            if let Ok(mut image) = icon_nodes.get_mut(c) {
+                paint_icon(&mut image, Some(Stack::new(item, 1)), &icons, &images);
+            }
+        }
+    };
+    // The nearest off screen, and how many are off each side.
     let mut off: Option<(Vec2, Item)> = None;
+    let mut sides = [0u32; 2];
     let size = camera
         .and_then(|(_, c)| c.logical_viewport_size())
         .unwrap_or(Vec2::ONE);
-    for (slot, mut node, mut image) in &mut pool {
+    for (slot, mut node, children) in &mut pool {
         let piece = marked.pieces.get(slot.0).filter(|_| playing);
         let spot = piece.zip(camera).map(|(&(at, item), (gt, c))| {
             let render = pbd_app::render_origin::drawn_of(frame.as_deref(), at);
@@ -279,49 +309,61 @@ pub fn place(
                 .world_to_viewport(gt, render)
                 .ok()
                 .filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= size.x && p.y <= size.y);
-            if seen.is_none() && off.is_none() {
-                // Nearest first, so the first off screen is the nearest.
-                // Behind the view, the way to turn is left or right.
-                let v = gt.affine().inverse().transform_point3(render);
+            if seen.is_none() {
                 // In front, the way on the screen's own proportions (NDC
-                // times the half size), so a piece far to the side goes to
-                // the side edge, not the bottom.
+                // times the half size); behind, left or right.
+                let v = gt.affine().inverse().transform_point3(render);
                 let ndc = (v.z < 0.0).then(|| c.world_to_ndc(gt, render)).flatten();
                 let dir = match ndc {
                     Some(n) if n.is_finite() => Vec2::new(n.x, -n.y) * size * 0.5,
                     _ => Vec2::new(if v.x < 0.0 { -1.0 } else { 1.0 }, 0.0),
                 };
-                off = Some((dir, item));
+                sides[usize::from(edge_side(dir).0 > 0.0)] += 1;
+                // Nearest first, so the first off screen is the nearest.
+                if off.is_none() {
+                    off = Some((dir, item));
+                }
             }
             (seen, item)
         });
         if let Some((Some(_), item)) = spot {
-            paint_icon(&mut image, Some(Stack::new(item, 1)), &icons, &images);
+            paint(children, item);
         }
         set(&mut node, spot.and_then(|(s, _)| s).map(|p| p / scale));
     }
+    let Ok((mut node, children)) = edge.single_mut() else {
+        return;
+    };
     let edge_at = off.map(|(dir, item)| {
-        let at = edge_point(size / scale, dir, data.tun.markers.edge_px as f32);
-        if let Ok(mut image) = edge_icon.single_mut() {
-            paint_icon(&mut image, Some(Stack::new(item, 1)), &icons, &images);
-        }
+        let (way, tilt) = edge_side(dir);
+        let at = edge_point(size / scale, dir, data.tun.markers.edge_px as f32, side);
+        paint(children, item);
         if let Ok(mut turn) = pointer.single_mut() {
-            // The pointer points down (screen +y) as drawn; turn it from the
-            // middle toward the marker and push it out past the icon.
-            let d = (at - size / scale * 0.5).try_normalize().unwrap_or(Vec2::Y);
+            // Drawn pointing down; turned to point out past the badge's
+            // outer side, tilted up or down toward the piece.
+            let d = Vec2::new(way, tilt * 0.8).normalize();
             let rotation = Rot2::radians(d.y.atan2(d.x) - std::f32::consts::FRAC_PI_2);
-            let push = d * side * 0.85;
+            let push = Vec2::new(way * (side + ARROW.0) * 0.5 + way * 2.0, tilt * side * 0.3);
             let translation = Val2::px(push.x, push.y);
             if turn.rotation != rotation || turn.translation != translation {
                 turn.rotation = rotation;
                 turn.translation = translation;
             }
         }
+        if let Ok(mut text) = count.single_mut() {
+            let n = sides[usize::from(way > 0.0)];
+            let label = if n > 1 {
+                Localized::verbatim(n.to_string())
+            } else {
+                Localized::empty()
+            };
+            if text.text != label {
+                text.text = label;
+            }
+        }
         at
     });
-    if let Ok(mut node) = edge.single_mut() {
-        set(&mut node, edge_at);
-    }
+    set(&mut node, edge_at);
 }
 
 pub fn plugin(app: &mut App) {
@@ -379,13 +421,21 @@ mod tests {
     }
 
     #[test]
-    fn the_edge_marker_sits_inside_the_edge_toward_the_piece() {
+    fn the_edge_marker_sits_at_the_side_to_turn_toward() {
         let size = Vec2::new(800.0, 600.0);
-        assert_eq!(edge_point(size, Vec2::X, 20.0), Vec2::new(780.0, 300.0));
-        assert_eq!(edge_point(size, -Vec2::Y, 20.0), Vec2::new(400.0, 180.0));
-        assert_eq!(edge_point(size, Vec2::new(-10.0, 1.0), 20.0).x, 20.0);
-        // Down and right: on the right edge, held above the hotbar.
-        let low = edge_point(size, Vec2::new(1.0, 1.0), 20.0);
-        assert!(low.x <= 780.0 && low.y <= 420.0 + 1e-3);
+        // Right, level: the right edge, in the band.
+        assert_eq!(
+            edge_point(size, Vec2::X, 20.0, 24.0),
+            Vec2::new(768.0, 390.0)
+        );
+        // Left and far below: still the left edge, never low and central.
+        let low = edge_point(size, Vec2::new(-1.0, 50.0), 20.0, 24.0);
+        assert_eq!(low.x, 32.0);
+        assert!(low.y <= 600.0 * 0.75 + 1e-3);
+        // Straight up: a side edge, high in the band.
+        let up = edge_point(size, -Vec2::Y, 20.0, 24.0);
+        assert!(up.x == 32.0 || up.x == 768.0);
+        assert!(up.y >= 600.0 * 0.55 - 1e-3);
+        assert_eq!(edge_side(Vec2::new(-3.0, 0.0)), (-1.0, 0.0));
     }
 }

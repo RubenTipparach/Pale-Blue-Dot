@@ -1297,3 +1297,24 @@ screens are not moved to it in this change; where they stand today:
   (5, 15), the survival HUD (5, 10) and the husbandry hearts (5) are HUD
   above 0; growth tree 11, chat 8 and survival places 10 are unplaced.
   Moving each onto `UiLayer` is a later change.
+
+**Revised after the first stills (2026-12-04, the coordinator's review:
+"the markers don't read").** A bare item icon was lost on dark ground and
+the 2x pointer read as a brown chip. Now:
+- every marker is the hotbar's own slot well (`slot-idle`, 24 UI px) with
+  the 16 px tool icon inside, so it reads on any ground, day or night;
+- the off-screen badge is pinned to the left or right edge the player
+  should turn toward, never low and central: `edge_px` (32) in from that
+  edge, between 0.55 and 0.75 of the screen's height (below the site and
+  missions panels, above the hotbar), lower for a piece below and higher
+  for one above, with the arrow tilted the same way;
+- the arrow is the kit's `compass-pointer` at three times its size, out
+  past the badge's outer side. The kit has no other arrow piece; a
+  purpose-drawn one is a later art task;
+- a bare number on the edge badge counts the marked pieces off screen on
+  that side when more than one is (no words, so no locale key).
+Stills, all GPU, in `docs/screenshots/shipyard-markers/`: the owner's pose
+(`after-night-owner-pose`), and a vantage on the coping 5 m back from the
+pieces facing them and facing away, at night and at noon
+(`after-night-toward`, `after-night-away`, `after-day-toward`,
+`after-day-away`), and with the pack open (`after-panel-open`: hidden).
