@@ -6153,12 +6153,12 @@ also needs Fire and is a trunk leaf.
     - *The hint*: hidden at first. Any key (but Escape), mouse button or
       gamepad button pressed while the cutscene has the screen shows it,
       Space too; it stays 2.5 s after the last press and fades over 0.5 s.
-      Bottom right, clear of the dialog bar: a stone frame of the UI kit
+      Over the dialog bar's right end, clear of it: a stone frame of the UI kit
       (`Set::Stone` "frame", no outline), the words "Hold Space to skip" in
       the dialog bar's VT323 at its size and colours, and under them the
       kit's stone bar with its progress fill, which grows with the hold and
-      empties on release. Its words are `intro.skip_hint` in the locale
-      file.
+      empties on release. It goes under the pause menu and comes back on
+      the next press. Its words are `intro.skip_hint` in the locale file.
     - *Esc pauses*: Escape while the cutscene plays opens the game's pause
       menu over it (`Screen::back(Cutscene)` is `Pause`). While a menu is
       up the cutscene is paused: its clock stands, so the camera, the
@@ -6182,6 +6182,16 @@ also needs Fire and is a trunk leaf.
       the pause menu, the clock stands while it is up, Resume returns to
       the cutscene at the same time; a new world arms the opening and a
       world that has played it (or has a pose) does not.
+    - *Seen* (the Mac, the `fast` build, `--world <new name>`, keys sent to
+      the window): `READY` and `INTRO_OPENING plays` are logged on the same
+      frame, and the black hold follows the loading screen; a key shows the
+      hint, Space held half a second fills half its bar, a full second
+      skips to the morning (`INTRO_SKIPPED`, the clock at first light, the
+      first missions); Escape opens the pause menu over the cutscene with
+      the hint gone, Escape again plays on from the same shot
+      (`docs/screenshots/intro-engine/opening-skip-pause.jpg`,
+      `opening-after-skip.jpg`). The hint sits over the dialog bar's right
+      end whether a line is up or not, so it never covers the words.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

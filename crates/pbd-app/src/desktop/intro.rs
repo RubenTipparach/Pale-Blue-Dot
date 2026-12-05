@@ -529,7 +529,7 @@ pub fn start(
     if let Some(kit) = kit {
         let bar = talk::spawn_bar(&mut commands, &kit);
         commands.entity(bar).insert(IntroUi);
-        spawn_skip_hint(&mut commands, &kit);
+        spawn_skip_hint(&mut commands, &kit, bar);
     }
 }
 
@@ -619,7 +619,9 @@ pub fn input(
 ) {
     let live = matches!(intro.state, IntroState::Warming | IntroState::Playing);
     if !live || *screen != Screen::Cutscene {
+        // under the pause menu the hint goes, and comes back on a press
         intro.hold_s = 0.0;
+        intro.idle_s = f32::INFINITY;
         return;
     }
     let dt = time.delta_secs();
@@ -656,9 +658,10 @@ pub struct SkipHintFill;
 /// The hint's words' size, pt: the dialog bar's.
 const HINT_PT: f32 = 15.0;
 
-/// "Hold Space to skip" in a stone frame, bottom right, its bar under the
-/// words; hidden until a press (design 59).
-fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit) {
+/// "Hold Space to skip" in a stone frame over the dialog bar's right end,
+/// its bar under the words; hidden until a press (design 59). A child of the
+/// dialog bar's layer, shown whether a line is up or not, and gone with it.
+fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit, over: Entity) {
     use pbd_app::ui_kit::{self as ui, Set};
     let clear = Color::WHITE.with_alpha(0.0);
     let mut frame = kit.nine(Set::Stone, "frame");
@@ -670,13 +673,15 @@ fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit) {
     commands
         .spawn((
             SkipHint,
-            IntroUi,
+            ChildOf(over),
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Percent(1.5),
-                bottom: Val::Percent(4.0),
+                right: px(0),
+                bottom: percent(100),
+                margin: UiRect::bottom(px(4)),
                 ..default()
             },
+            Visibility::Visible,
             GlobalZIndex(5_150),
         ))
         .with_children(|layer| {
@@ -2801,6 +2806,8 @@ mod tests {
             "Escape does not skip"
         );
         assert_eq!(intro(&app).hint_alpha(), 0.0, "nor shows the hint");
+        frame(&mut app, &[KeyCode::KeyW]);
+        assert_eq!(intro(&app).hint_alpha(), 0.0, "not under the menu");
         let paused = intro(&app).t;
         for _ in 0..10 {
             frame(&mut app, &[]);
@@ -2919,6 +2926,44 @@ mod tests {
             .unwrap();
         let app = arming_app(WorldSave::open(root.clone(), old), true, false);
         assert!(!intro(&app).armed && !intro(&app).owed, "an old world");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Main menu from the pause menu leaves it (design 59): it ends
+    /// abandoned, the clock as it was before its night, the screen left at
+    /// the title, the world not marked played and the opening still owed.
+    #[test]
+    fn leaving_for_the_title_abandons_it_unplayed() {
+        use pbd_app::saves::{self, WorldSave};
+        let root = temporary("abandon");
+        let slot =
+            saves::create_in(&root, "Left", 11, pbd_core::survival::WorldMode::Explorer).unwrap();
+        let before = pbd_core::daylight::Clock::at(0, 9.0);
+        let sun = pbd_app::sky::Sun {
+            clock: pbd_core::daylight::Clock::at(0, 23.0),
+            ..default()
+        };
+        let mut app = App::new();
+        app.insert_resource(WorldSave::open(root.clone(), slot))
+            .insert_resource(Screen::Title)
+            .insert_resource(sun)
+            .init_resource::<IntroNow>()
+            .insert_resource(IntroCutscene {
+                voyage: Some(Arc::new(test_voyage())),
+                state: IntroState::Playing,
+                opening: true,
+                owed: true,
+                clock_before: Some(before),
+                ..default()
+            })
+            .add_systems(Update, (abandon, finish).chain());
+        app.update();
+        let i = intro(&app);
+        assert_eq!(i.state, IntroState::Done);
+        assert!(i.voyage.is_none() && i.owed, "over, and still owed");
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Title);
+        assert!(!app.world().resource::<WorldSave>().intro_played());
+        assert_eq!(app.world().resource::<pbd_app::sky::Sun>().clock, before);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
