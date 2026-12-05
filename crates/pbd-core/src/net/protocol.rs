@@ -38,14 +38,19 @@ use glam::DVec3;
 /// `Request::Clutch`, a water mill's wheel set to the line or the shaft
 /// (`early-power` design 15.8); a shaft network's share goes out in
 /// `ToClient::Power` as a line's does.
-pub const PROTOCOL: u16 = 12;
+/// 13: `ToClient::Train`, where a moving train is and how fast, and the
+/// host's rail records sent as `ToClient::Record` (`land-transport`
+/// design 33).
+pub const PROTOCOL: u16 = 13;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree. 11: a version 10 host
 /// cannot read `ResyncSince`, and a client does not know its host's version
 /// before it asks (`edit-deltas` design 5). 12: a version 11 host cannot
-/// read `Facing` or `Clutch`.
-pub const PROTOCOL_MIN: u16 = 12;
+/// read `Facing` or `Clutch`. 13: a version 12 client cannot read
+/// `ToClient::Train`, and would see a host's train stand where it was set
+/// down.
+pub const PROTOCOL_MIN: u16 = 13;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -456,6 +461,16 @@ pub enum ToClient {
     Power {
         network: u64,
         share: u8,
+    },
+    /// Where a train is (`land-transport` design 33): its id, its track,
+    /// its front's place along it and its speed, m/s, signed along the
+    /// track. Sent while it moves and once when it stops. Only the server
+    /// sends one.
+    Train {
+        train: u64,
+        track: u64,
+        u: f64,
+        speed: f32,
     },
 }
 
@@ -1195,6 +1210,18 @@ impl ToClient {
                 w.u64(*network);
                 w.u8(*share);
             }
+            Self::Train {
+                train,
+                track,
+                u,
+                speed,
+            } => {
+                w.u8(20);
+                w.u64(*train);
+                w.u64(*track);
+                w.f64(*u);
+                w.f32(*speed);
+            }
             Self::Record { record } => {
                 w.u8(16);
                 w.bytes(record.kind.as_bytes());
@@ -1308,6 +1335,12 @@ impl ToClient {
             18 => Self::Power {
                 network: r.u64()?,
                 share: r.u8()?,
+            },
+            20 => Self::Train {
+                train: r.u64()?,
+                track: r.u64()?,
+                u: r.f64()?,
+                speed: r.f32()?,
             },
             17 => Self::Look {
                 player: r.u32()?,
@@ -1571,6 +1604,12 @@ mod tests {
             ToClient::Power {
                 network: 1 << 40,
                 share: 17,
+            },
+            ToClient::Train {
+                train: 77,
+                track: 3,
+                u: -4.625,
+                speed: -6.5,
             },
             ToClient::Look {
                 player: 2,

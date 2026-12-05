@@ -404,6 +404,12 @@ struct Outgoing {
     /// (`early-power` design 13.9): a joined game draws its lamps from
     /// these and never computes one.
     power: pbd_core::power::Shares,
+    /// A track or train record came from the server since the railway last
+    /// read them (`land-transport` design 33).
+    rail_changed: bool,
+    /// Where the server last said each moving train is, not yet taken: the
+    /// train, its track, its place and its speed.
+    trains: Vec<(u64, u64, f64, f32)>,
 }
 
 /// The save as the in-process server's store (`multiplayer` design 18):
@@ -1027,6 +1033,12 @@ impl WorldSave {
     /// A world record the server sent this joined game (design 26): held as
     /// the host holds it, written nowhere.
     pub fn take_remote_record(&mut self, record: StoredRecord) {
+        use pbd_core::rail::{track::TRACK_KIND, train::TRAIN_KIND};
+        if (record.kind == TRACK_KIND || record.kind == TRAIN_KIND)
+            && let Some(out) = self.outgoing.as_mut()
+        {
+            out.rail_changed = true;
+        }
         fold_glow_pick(&mut self.edits, &record);
         let before = self.records.put(record.clone());
         self.yields.touch_record(before.as_ref(), &record);
@@ -1341,6 +1353,50 @@ impl WorldSave {
     pub fn remote_power(&self) -> &pbd_core::power::Shares {
         static NONE: pbd_core::power::Shares = pbd_core::power::Shares::new();
         self.outgoing.as_ref().map_or(&NONE, |out| &out.power)
+    }
+
+    /// Where the server said a train is (`land-transport` design 33).
+    pub fn take_remote_train(&mut self, train: u64, track: u64, u: f64, speed: f32) {
+        if let Some(out) = self.outgoing.as_mut() {
+            out.trains.push((train, track, u, speed));
+        }
+    }
+
+    /// The railway's news on a joined game, taken once: whether a track or
+    /// train record came, and where the server said each moving train is,
+    /// oldest first.
+    pub fn rail_news(&mut self) -> (bool, Vec<(u64, u64, f64, f32)>) {
+        self.outgoing.as_mut().map_or((false, Vec::new()), |out| {
+            (
+                std::mem::take(&mut out.rail_changed),
+                std::mem::take(&mut out.trains),
+            )
+        })
+    }
+
+    /// The host's track and train records that changed, to everyone joined
+    /// (`land-transport` design 33). A joined game sends nothing. Returns
+    /// how many went.
+    pub fn serve_rail(&mut self) -> usize {
+        // With no server made yet there is nobody to tell: a player who
+        // joins later is sent them all.
+        if self.joined() || self.local.is_none() {
+            return 0;
+        }
+        let carried = self.carried.clone().unwrap_or_default();
+        self.with_server(&carried, None, |server, store| server.publish_rail(&*store))
+    }
+
+    /// Where the host's train is and how fast, to everyone joined
+    /// (`land-transport` design 33). With no server made yet there is
+    /// nobody to tell.
+    pub fn serve_train(&mut self, train: u64, track: u64, u: f64, speed: f32) {
+        if self.outgoing.is_some() {
+            return;
+        }
+        if let Some(server) = self.local.as_mut() {
+            server.publish_train(train, track, u, speed);
+        }
     }
 
     /// The host's power tick decided these shares (`early-power` design

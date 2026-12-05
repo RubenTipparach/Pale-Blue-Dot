@@ -1250,6 +1250,37 @@ infra_mission:
       "0": "Drive the furnace"
       "1": "Smelt a full charge"
     title: "A full charge"
+  track:
+    help: "Lay rail track cell by cell on dry ground."
+    objective:
+      "0": "Lay rail track"
+    title: "Lay a line"
+  freight:
+    help: "Set a freight car down on the track."
+    objective:
+      "0": "Set down a freight car"
+    title: "A freight car"
+  engine:
+    help: "Set a tank engine down next to the freight car."
+    objective:
+      "0": "Set down a tank engine"
+    title: "A tank engine"
+  coal-cart:
+    help: "Put coal in the freight car next to the engine. Board the engine and dig to shovel."
+    objective:
+      "0": "Shovel fuel into the firebox"
+    title: "The coal cart"
+  run:
+    help: "Fill the tank with a bucket, then drive."
+    objective:
+      "0": "Ride the train"
+    title: "Under steam"
+  passengers:
+    help: "Load the freight car and take the train out."
+    objective:
+      "0": "Set down a passenger car"
+      "1": "Haul a load by train"
+    title: "A full train"
   sluice:
     help: "Shut the sluice at night."
     objective:
@@ -1363,7 +1394,6 @@ interact:
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
     uncouple: "Uncouple {thing}"
-    stoke: "Stoke {thing}"
     fill_tender: "Fill {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
@@ -1818,9 +1848,9 @@ item:
   rail-wheel:
     name: rail wheel
   wagon:
-    name: wagon
+    name: freight car
   coach:
-    name: coach
+    name: passenger car
   tank-engine:
     name: tank engine
   incubator:
@@ -2570,6 +2600,7 @@ mission_tree:
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
     stone: STONE PATH
+    rail: RAILWAY
     steam: STEAM
     stoneworks: STONEWORKS
     tools: CARPENTRY TOOLS
@@ -3413,9 +3444,9 @@ recipe:
   rail-wheel:
     name: RAIL WHEEL
   wagon:
-    name: WAGON
+    name: FREIGHT CAR
   coach:
-    name: COACH
+    name: PASSENGER CAR
   tank-engine:
     name: TANK ENGINE
   incubator:
@@ -3471,8 +3502,8 @@ recipe:
 rail:
   car:
     tank_engine: tank engine
-    coach: coach
-    wagon: wagon
+    coach: passenger car
+    wagon: freight car
   refused:
     not_beside: Not at the end of a track
     taken: Track is laid here
@@ -3486,6 +3517,7 @@ rail:
     train_there: A train is on it
     moving: The train is in use
     wet: Needs dry ground
+    plant: A plant is in the way
   no_ground: Too far
   no_track: No track in hand
   no_track_here: Needs track
@@ -3493,15 +3525,18 @@ rail:
   taken_up: Track taken up
   set_down: "Set down the {car}"
   car_taken_up: "Took up the {car}"
-  empty_first: Empty the wagon first
+  empty_first: Empty the freight car first
   uncouple_first: Uncouple it first
   coupled: Coupled
   uncoupled: Uncoupled
-  stoked: Stoked
   filled: Filled
   firebox_full: The firebox is full
+  needs_coal_cart: Needs a coal cart
+  coal_cart_empty: No fuel in the coal cart
   tank_full: The tank is full
-  no_fuel: No fuel in hand
+  whistle_no_steam: No steam for the whistle
+  host_only: Only the host can do that
+  joined: Tracks joined
   no_water: No water in hand
   no_steam: No steam
   tender: "Fire {fire} min  Water {water} min"

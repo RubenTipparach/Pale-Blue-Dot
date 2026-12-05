@@ -83,8 +83,8 @@ fn the_shipped_infrastructure_tree_is_a_strict_tree_of_its_own() {
     let town = town_chain();
     assert_eq!(
         chain.missions.len(),
-        53,
-        "with the four shaft missions (`early-power` design 16.5) and the Steam branch's five (`steam-and-coal-power` design 8)"
+        59,
+        "with the four shaft missions (`early-power` design 16.5), the Steam branch's five (`steam-and-coal-power` design 8) and the Railway branch's six (`land-transport` design 32)"
     );
     let roots: Vec<&str> = chain
         .missions
@@ -585,4 +585,62 @@ fn phase_four_shelves_the_electric_missions_and_holds_their_recipes() {
     // Its coins: paid once under its key, and the gated chain pays none.
     let mut purse = crate::economy::coins::Purse::default();
     assert_eq!(pay(&four, &["dynamo".to_string()], &mut purse), 0);
+}
+
+/// `land-transport` task 3.10 (design 32): the Railway branch is six live
+/// missions in a chain off the steel, each counting from what the railway
+/// raises, and it opens no recipe.
+#[test]
+fn the_railway_branch_counts_from_the_railways_events() {
+    let chain = infra_chain();
+    let rail: Vec<&str> = chain
+        .missions
+        .iter()
+        .filter(|m| m.branch == "rail")
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(
+        rail,
+        [
+            "track",
+            "freight",
+            "engine",
+            "coal-cart",
+            "run",
+            "passengers"
+        ]
+    );
+    let mut needs = "steel";
+    for id in &rail {
+        let m = chain.get(id).unwrap();
+        assert!(m.pending.is_none(), "{id} is live");
+        assert_eq!(m.needs, [needs], "{id}");
+        assert!(m.unlocks.is_empty(), "{id} opens no recipe");
+        needs = id;
+    }
+    let mut p = Progress::default();
+    let mut at = chain.get("steel").unwrap();
+    p.done.insert(at.id.clone());
+    while let Some(parent) = at.needs.first() {
+        p.done.insert(parent.clone());
+        at = chain.get(parent).unwrap();
+    }
+    for (kind, what, count, done) in [
+        (Kind::Place, "rail-track", 11, None),
+        (Kind::Place, "rail-track", 1, Some("track")),
+        (Kind::Place, "wagon", 1, Some("freight")),
+        (Kind::Place, "tank-engine", 1, Some("engine")),
+        (Kind::Drive, "tank-engine", 3, None),
+        (Kind::Drive, "tank-engine", 1, Some("coal-cart")),
+        (Kind::Travel, "train", 200, Some("run")),
+        (Kind::Place, "coach", 1, None),
+        (Kind::Haul, "train", 200, Some("passengers")),
+    ] {
+        let step = p.record(&chain, &Happened::new(kind, what, count), &none);
+        assert_eq!(
+            step.done.first().map(String::as_str),
+            done,
+            "{kind:?} {what}"
+        );
+    }
 }

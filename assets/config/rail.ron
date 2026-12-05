@@ -50,4 +50,7 @@
     couple_reach_m: 2.5,
     // A buffer stop stands this far in from an open track's end, m.
     buffer_m: 0.6,
+    // Seconds between shovel strokes from the coal cart while the button
+    // is held.
+    shovel_every_s: 0.7,
 )
