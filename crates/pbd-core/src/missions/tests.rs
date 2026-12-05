@@ -423,9 +423,9 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         ev(Kind::Store, "block:dirt", 1),
         ev(Kind::Craft, "tool:rod", 1),
         ev(Kind::Cast, "water", 1),
-        ev(Kind::Catch, "minnow", 3),
+        // Bait first, then the fish (owner, 2026-12-05).
         ev(Kind::Gather, "bait", 3),
-        ev(Kind::Baited, "minnow", 3),
+        ev(Kind::Catch, "minnow", 3),
         ev(Kind::Species, "minnow", 1),
         ev(Kind::Species, "minnow", 1),
         ev(Kind::Species, "perch", 1),
@@ -780,6 +780,74 @@ fn a_record_from_before_the_cast_was_dropped_keeps_its_fish() {
     // Read again: nothing more moves.
     progress.migrate();
     assert_eq!(progress.counts["go-fishing"], vec![2]);
+}
+
+/// Owner, 2026-12-05: "dig for bait should show up before fishing", and
+/// "catch fish with bait is not needed". The branch reads rod, bait, go
+/// fishing; a record from before keeps what it did and is never stuck.
+#[test]
+fn dig_for_bait_comes_before_go_fishing_and_old_records_carry_on() {
+    let chain = shipped_chain();
+    let ids: Vec<&str> = chain
+        .missions
+        .iter()
+        .filter(|m| m.branch == "fishing")
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(ids[..3], ["rod", "bait", "go-fishing"]);
+    let bait = chain.get("bait").unwrap();
+    assert_eq!(bait.needs, ["rod"]);
+    assert_eq!(bait.objectives.len(), 1);
+    assert_eq!(bait.objectives[0].kind, Kind::Gather);
+    let go = chain.get("go-fishing").unwrap();
+    assert_eq!(go.needs, ["bait"]);
+    assert_eq!(go.unlocks, ["bucket"]);
+    assert_eq!(chain.get("three-kinds").unwrap().needs, ["go-fishing"]);
+    let none = |_: &Objective| 0;
+    // Every mission before the rod, and the rod.
+    let before_fishing = |p: &mut Progress| {
+        let mut stack = vec!["rod".to_string()];
+        while let Some(id) = stack.pop() {
+            if p.done.insert(id.clone())
+                && let Some(m) = chain.get(&id)
+            {
+                stack.extend(m.needs.iter().chain(&m.after).cloned());
+            }
+        }
+    };
+    // Part-way through the old bait: its dig met, the bait catch not. On
+    // load the catch is dropped and the mission closes on its dig.
+    let mut part = Progress::default();
+    before_fishing(&mut part);
+    part.counts.insert("bait".into(), vec![3, 1]);
+    part.migrate();
+    assert_eq!(part.counts["bait"], vec![3]);
+    part.settle(&chain, &none);
+    assert!(part.is_done("bait"));
+    assert_eq!(
+        part.standing(&chain, go),
+        Standing::Open,
+        "go fishing follows"
+    );
+    // Digging under way: kept, and still open.
+    let mut digging = Progress::default();
+    before_fishing(&mut digging);
+    digging.counts.insert("bait".into(), vec![1, 2]);
+    digging.migrate();
+    digging.settle(&chain, &none);
+    assert!(!digging.is_done("bait"));
+    assert_eq!(digging.counts(bait), vec![1]);
+    // Done fishing before bait came first: kept, and bait passed with it.
+    let mut fished = Progress::default();
+    before_fishing(&mut fished);
+    fished.done.insert("go-fishing".into());
+    fished.migrate();
+    fished.settle(&chain, &none);
+    assert!(fished.is_done("go-fishing") && fished.is_done("bait"));
+    assert_eq!(
+        fished.standing(&chain, chain.get("three-kinds").unwrap()),
+        Standing::Open
+    );
 }
 
 // ---- Survival's missions and paths (`survival-mode` design 18).

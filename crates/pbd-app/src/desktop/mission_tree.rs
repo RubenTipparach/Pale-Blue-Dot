@@ -756,6 +756,28 @@ fn spawn_edges(world: &mut ChildSpawnerCommands, chain: &Chain) {
     }
 }
 
+/// A branch's oak plaque (owner, 2026-12-05: "fishing label is messed
+/// up"): as tall as the plaque piece and padded clear of its carved frame
+/// on every side, the words set where every kit plaque sets them
+/// (`ui_kit::plaque`), and as wide as the laid-out words need. It was
+/// padded 8 by 4 at its own height, so the 22 px piece was stretched round
+/// a 14 px box and the words sat in its top border.
+pub const BRANCH_PAD: (f32, f32) = (10.0, 8.0);
+/// The oak plaque piece's height, px.
+pub const BRANCH_PLAQUE_H: f32 = 22.0;
+
+fn branch_plaque_node() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        height: px(BRANCH_PLAQUE_H),
+        padding: UiRect::new(px(BRANCH_PAD.0), px(BRANCH_PAD.0), px(BRANCH_PAD.1), px(0)),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::FlexStart,
+        flex_shrink: 0.0,
+        ..default()
+    }
+}
+
 fn spawn_labels(world: &mut ChildSpawnerCommands, kit: &UiKit, chain: &Chain) {
     // Numbered within the tree drawn, from its trunk's nought.
     let present = BRANCHES
@@ -768,11 +790,7 @@ fn spawn_labels(world: &mut ChildSpawnerCommands, kit: &UiKit, chain: &Chain) {
         world
             .spawn((
                 kit.nine(Set::Oak, "button-idle"),
-                Node {
-                    position_type: PositionType::Absolute,
-                    padding: UiRect::new(px(8), px(8), px(4), px(3)),
-                    ..default()
-                },
+                branch_plaque_node(),
                 BranchLabel(first),
                 // Lit round when its path is the chosen one (`path_picker`).
                 Outline::new(px(2), px(1), Color::NONE),
@@ -1983,6 +2001,36 @@ pub fn place(view: Res<TreeView>, mut world: Query<&mut UiTransform, With<TreeWo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Owner, 2026-12-05: "fishing label is messed up". Every branch's
+    /// plaque is the oak piece's own height, its words clear of the carved
+    /// frame's slice on every side, as wide as its words, and the dot spaced off the number and the name.
+    #[test]
+    fn every_branch_plaque_holds_its_words_inside_the_frame() {
+        let mut app = App::new();
+        ui_kit::install_bare(&mut app);
+        let kit = app.world().resource::<UiKit>();
+        let piece = kit.slices.piece("oak/button-idle");
+        let [top, right, bottom, left] = piece.slice.expect("a sliced plaque");
+        assert_eq!(BRANCH_PLAQUE_H, piece.h as f32, "the piece's own height");
+        assert!(BRANCH_PAD.0 > left.max(right) as f32, "clear of the sides");
+        let words_h = kit.font.height as f32;
+        assert!(BRANCH_PAD.1 >= top as f32, "clear of the top");
+        assert!(
+            BRANCH_PAD.1 + words_h <= BRANCH_PLAQUE_H - bottom as f32 + 2.0,
+            "clear of the bottom"
+        );
+        let node = branch_plaque_node();
+        assert_eq!(node.width, Val::Auto, "as wide as its words");
+        for (n, (_, name)) in BRANCHES.iter().enumerate() {
+            let text = tr_with(
+                "mission_tree.branch_label",
+                &[("number", &n), ("name", &tr(name))],
+            );
+            let s = text.as_str();
+            assert!(s.contains("  ·  "), "{s}: the dot spaced");
+        }
+    }
 
     /// `infrastructure-missions` 2.5: the INFRASTRUCTURE plaque shows only
     /// once its tree is open, and a press on it shows that tree.

@@ -1204,6 +1204,14 @@ impl Progress {
         {
             counts.remove(0);
         }
+        // "Dig for bait" lost "Catch fish on bait" and came before "Go
+        // fishing" (owner, 2026-12-05: "catch fish with bait is not needed,
+        // since next mission is fishing"): its dig count is kept, the catch
+        // count dropped, so a world part-way through it closes on the dig
+        // alone when it settles.
+        if let Some(counts) = self.counts.get_mut("bait") {
+            counts.truncate(1);
+        }
         // "A night's sleep" came between the fire and everything that hung
         // off it (owner, 2026-12-01): a world already past the fire, a path
         // picked or a mission off it begun, keeps what it had open.

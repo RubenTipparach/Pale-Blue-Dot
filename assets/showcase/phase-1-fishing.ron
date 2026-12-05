@@ -20,17 +20,18 @@
             max_s: 300.0,
             acts: [Focus("rod"), Hand("axe"), Chop(Have("log", 1)), Craft("planks", 1), Hand("shovel"), Dig(Have("fibre", 8), 1), Craft("rope", 2), Bench("rod", 1)],
         ),
+        // Dig for bait comes before Go fishing (owner, 2026-12-05).
+        (
+            caption: "Dig for bait",
+            until: ["bait"],
+            max_s: 300.0,
+            acts: [Focus("bait"), Shore, Hand("shovel"), Dig(Have("bait", 4), 1), Still],
+        ),
         (
             caption: "Go fishing: cast, wait for the bite, reel",
             until: ["go-fishing"],
             max_s: 480.0,
-            acts: [Focus("go-fishing"), Shore, Hand("shovel"), Dig(Have("bait", 4), 1), Hand("rod"), Fish(Mission("go-fishing")), Still],
-        ),
-        (
-            caption: "Dig for bait, and fish with it",
-            until: ["bait"],
-            max_s: 600.0,
-            acts: [Focus("bait"), Shore, Hand("shovel"), Dig(Times(15), 1), Hand("rod"), Fish(Mission("bait")), Still],
+            acts: [Focus("go-fishing"), Shore, Hand("rod"), Fish(Mission("go-fishing")), Still],
         ),
         (
             caption: "Three kinds of fish",

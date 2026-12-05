@@ -209,12 +209,24 @@ fn a_new_world_starts_at_the_first_mission_and_the_line_follows() {
             "crafting-table",
             "stone-tools",
             "fire",
+            "night-sleep",
             "storage",
             "rod",
         ] {
             missions.progress.done.insert(id.into());
         }
     }
+    // Bait is dug before fishing (owner, 2026-12-05: "dig for bait should
+    // show up before fishing"), and it is the dig alone.
+    app.update();
+    assert_eq!(line(&app).as_deref(), Some("Dig for bait 0/3"));
+    app.world_mut().write_message(Gained {
+        item: Item::Good(Good::BAIT),
+        count: 3,
+        how: How::Found,
+    });
+    app.update();
+    assert!(done(&app, "bait"));
     app.world_mut()
         .write_message(Did::new(Kind::Cast, "water", 1));
     app.update();
@@ -227,23 +239,6 @@ fn a_new_world_starts_at_the_first_mission_and_the_line_follows() {
         }
     }
     assert!(done(&app, "go-fishing"));
-    // Bait is a good now: digging it and landing fish on it is next (G1);
-    // the line names every objective (`mission-playthrough` 3.5).
-    assert_eq!(
-        line(&app).as_deref(),
-        Some("Dig for bait: Dig up bait 0/3, Catch fish on bait 0/3")
-    );
-    app.world_mut().write_message(Gained {
-        item: Item::Good(Good::BAIT),
-        count: 3,
-        how: How::Found,
-    });
-    for _ in 0..3 {
-        app.world_mut()
-            .write_message(Did::new(Kind::Baited, "minnow", 1));
-    }
-    app.update();
-    assert!(done(&app, "bait"));
     // A kind counts once (G4): two minnows and a perch are two kinds.
     for kind in ["minnow", "minnow", "banded perch"] {
         app.world_mut()

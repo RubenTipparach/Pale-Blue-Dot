@@ -750,11 +750,11 @@ pub(super) fn script() -> Vec<Scripted> {
     steps.extend([
         S::Did(Kind::Night, "light"),
         S::Gained(Item::Tool(Tool::Rod), 1, Made),
-        S::Did(Kind::Cast, "water"),
     ]);
-    steps.extend(n(3, S::Did(Kind::Catch, "minnow")));
+    // Bait is dug before fishing (owner, 2026-12-05).
     steps.push(S::Gained(good("bait"), 3, Found));
-    steps.extend(n(3, S::Did(Kind::Baited, "minnow")));
+    steps.push(S::Did(Kind::Cast, "water"));
+    steps.extend(n(3, S::Did(Kind::Catch, "minnow")));
     steps.extend([
         S::Did(Kind::Species, "minnow"),
         S::Did(Kind::Species, "banded perch"),
