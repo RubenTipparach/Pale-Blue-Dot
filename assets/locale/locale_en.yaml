@@ -771,6 +771,7 @@ farm:
   nothing_grows: Nothing grows here
   seeds_need_tilled: Till the ground first
   till_under_block: "Can't till under a block"
+  cant_till: "Can't till this"
   tilled: Tilled
   too_far: Too far
   tree_first: Cut down the tree first

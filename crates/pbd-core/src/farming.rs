@@ -380,8 +380,10 @@ impl Stage {
     ];
 }
 
-/// Whether a top block tills (decision 2): the grasses, the earths and sand.
-/// Snow, stone, rock and ore do not.
+/// Whether a top block tills (decision 2, as revised 2026-12-05): the
+/// grasses and the earths. Sand does not (owner: "till sand is not a
+/// thing"), nor snow, stone, rock or ore. The one rule for the prompt, the
+/// action and the bot.
 pub fn tillable(material: Material) -> bool {
     matches!(
         material,
@@ -390,9 +392,14 @@ pub fn tillable(material: Material) -> bool {
             | Material::JungleGrass
             | Material::Dirt
             | Material::Soil
-            | Material::Sand
-            | Material::DesertSand
     )
+}
+
+/// Whether a top can carry a crop or a wild plant on the plant map: the
+/// tillable tops and sand, so the desert's own crops still grow wild where
+/// they did before sand stopped tilling.
+pub fn plant_ground(material: Material) -> bool {
+    tillable(material) || matches!(material, Material::Sand | Material::DesertSand)
 }
 
 /// Whether tilling this top turns up a seed: a grassy one, or the desert's
@@ -1100,10 +1107,12 @@ mod tests {
 
     #[test]
     fn grass_and_earth_till_and_stone_does_not() {
-        for m in [Material::Grass, Material::Dirt, Material::Sand] {
+        for m in [Material::Grass, Material::Dirt, Material::Soil] {
             assert!(tillable(m));
         }
         for m in [
+            Material::Sand,
+            Material::DesertSand,
             Material::Snow,
             Material::Stone,
             Material::Rock,

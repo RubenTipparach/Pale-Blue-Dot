@@ -67,3 +67,8 @@
 ## Playtest notes (owner's playtest, 2026-11-22; `docs/plans/2026-11-22-playtest-todo.md` 17)
 
 - [ ] No wild plant in a tree's cell (`farm::wild_at` and the wild plants drawn): coded; built, seen.
+
+## Sand does not till (owner, 2026-12-05: "till sand is not a thing lol")
+
+- [x] `farming::tillable` drops sand and desert sand; the plant map keeps them as wild-crop ground (`plant_ground`); F with the shovel on untillable ground says "Can't till this"; test `grass_and_earth_till_and_stone_does_not`.
+- [ ] Seen in the game: for the desktop session's playtest.

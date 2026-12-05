@@ -2,9 +2,11 @@
 
 ### Requirement: The shovel tills soil
 With the shovel in hand, the use key on a grass, dry grass, jungle grass,
-dirt, soil or sand block with air over it SHALL turn that block into tilled
-soil, as an edit on the durable path. Snow, stone, rock and ore SHALL NOT
-till. Tilling a grassy block SHALL turn up one seed of a crop that suits the
+dirt or soil block with air over it SHALL turn that block into tilled
+soil, as an edit on the durable path. Sand, snow, stone, rock and ore SHALL
+NOT till: the prompt SHALL NOT offer Till on them, and the use key with the
+shovel SHALL say it cannot till. Tilled soil already made from sand SHALL
+stay tilled. Tilling a grassy block SHALL turn up one seed of a crop that suits the
 cell's climate, the same crop for the same cell every time, as a drop saved
 on the edit's own line.
 
@@ -13,6 +15,11 @@ on the edit's own line.
   meadow
 - **THEN** the cell's top is tilled soil, and a seed of a temperate crop
   floats out of it
+
+#### Scenario: Tilling sand
+- **WHEN** the player aims the shovel at a sand cell
+- **THEN** no Till is offered, the use key says "Can't till this", and the
+  cell stays sand
 
 #### Scenario: Tilling rock
 - **WHEN** the player uses a rock cell with the shovel in hand
