@@ -6291,6 +6291,16 @@ also needs Fire and is a trunk leaf.
       `opening-after-skip.jpg`). The hint sits over the dialog bar's right
       end whether a line is up or not, so it never covers the words.
 
+    - *Reverted: it plays after the first night's sleep, not on loading*
+      (owner, 2026-12-05: "it should play AFTER first night sleep, but it
+      is triggered immediately"). Playing it as a new world's opening was a
+      recommendation taken, not the owner's ask, and it was wrong. No world
+      owes it on opening any more (`owes_opening` is false), so every world,
+      new or old, plays it on its first sleep in a bedroll as before
+      (`survival_places`), once (`WorldSave::intro_played`); a new world's
+      pose is saved as any other's. Hold Space to skip, the hint and Esc's
+      pause stay. Test: `no_world_plays_it_on_opening`.
+
 60. **A colourful warp between the worlds (owner, 2026-12-05, after take
     6: "If you can touch up the warp segments for the ship to something
     more colorful and pretty that would be nice").** Written before the

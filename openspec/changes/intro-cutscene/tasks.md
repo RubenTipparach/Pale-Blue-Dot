@@ -721,7 +721,7 @@ now." Written up in the design before code.
 
 ## 59. In the game: the opening, hold Space to skip, Esc pauses (design 59)
 
-- [x] 59.1 A new world plays it after the loading screen (the arming
+- [x] 59.1 (reverted, design 59: after the first night's sleep, as before) A new world plays it after the loading screen (the arming
   system, ordered after the warm-up); the existing first-sleep trigger
   kept; played marked at the end; the pose held while it is owed.
 - [x] 59.2 Hold Space to skip; Escape no longer skips.

@@ -871,10 +871,11 @@ pub fn arm_opening(
     }
 }
 
-/// Whether a world just opened owes the opening: a new one (no pose saved)
-/// that has not played it, in a run that plays it.
-pub fn owes_opening(allowed: bool, save: &pbd_app::saves::WorldSave) -> bool {
-    allowed && save.slot().is_some() && save.pose.is_none() && !save.intro_played()
+/// Whether a world just opened owes the opening: none does (design 59,
+/// reverted; the owner: "it should play AFTER first night sleep"). Every
+/// world plays it on its first sleep in a bedroll (`survival_places`).
+pub fn owes_opening(_allowed: bool, _save: &pbd_app::saves::WorldSave) -> bool {
+    false
 }
 
 /// Left part way (design 59): the title, or a load from the worlds page,
@@ -2902,35 +2903,27 @@ mod tests {
         app
     }
 
-    /// A new world arms the opening; a world that has played it, an older
-    /// world with a pose, and a scripted run do not; a new world behind the
-    /// title waits for the player to go in.
+    /// No world plays it on opening (design 59, reverted: it plays after the
+    /// first night's sleep): a new world, one behind the title, one that has
+    /// played it and an older one all leave it unarmed and not owed, and a
+    /// new world keeps its pose as any other.
     #[test]
-    fn a_new_world_arms_the_opening_and_an_old_one_does_not() {
+    fn no_world_plays_it_on_opening() {
         use pbd_app::saves::{self, WorldSave};
         let mode = pbd_core::survival::WorldMode::Explorer;
         let root = temporary("arm");
         let new = saves::create_in(&root, "New", 11, mode).unwrap();
         let app = arming_app(WorldSave::open(root.clone(), new.clone()), true, false);
         assert!(
-            intro(&app).armed && intro(&app).owed,
-            "a new world plays it"
+            !intro(&app).armed && !intro(&app).owed,
+            "a new world waits for its first sleep"
         );
-        assert!(
-            intro(&app).holds_pose(),
-            "and keeps no pose while it is owed"
-        );
-        // a scripted run does not
-        let app = arming_app(WorldSave::open(root.clone(), new.clone()), false, false);
-        assert!(!intro(&app).armed && !intro(&app).owed);
-        // behind the title it waits; going in arms it
+        assert!(!intro(&app).holds_pose(), "and keeps its pose");
         let mut app = arming_app(WorldSave::open(root.clone(), new.clone()), true, true);
-        assert!(!intro(&app).armed && intro(&app).owed, "not on the title");
         app.world_mut().resource_mut::<FrontDoor>().0 = false;
         *app.world_mut().resource_mut::<Screen>() = Screen::Playing;
         app.update();
-        assert!(intro(&app).armed, "in from the title");
-        // played: not again
+        assert!(!intro(&app).armed, "nor in from the title");
         let played = saves::create_in(&root, "Played", 11, mode).unwrap();
         let mut save = WorldSave::open(root.clone(), played.clone());
         save.mark_intro_played();
@@ -2938,26 +2931,6 @@ mod tests {
         drop(save);
         let app = arming_app(WorldSave::open(root.clone(), played), true, false);
         assert!(!intro(&app).armed && !intro(&app).owed, "played once");
-        // an older world, played in but not slept in: its first sleep plays it
-        let old = saves::create_in(&root, "Old", 11, mode).unwrap();
-        let mut save = WorldSave::open(root.clone(), old.clone());
-        save.snapshot(
-            pbd_app::saves::Pose {
-                position: Vec3::new(0.0, 4_900.0, 0.0),
-                heading: Vec3::X,
-                pitch: 0.0,
-                selected: 0,
-            },
-            100.0,
-        );
-        save.drain();
-        drop(save);
-        let old = saves::list(&root)
-            .into_iter()
-            .find(|s| s.id == old.id)
-            .unwrap();
-        let app = arming_app(WorldSave::open(root.clone(), old), true, false);
-        assert!(!intro(&app).armed && !intro(&app).owed, "an old world");
         let _ = std::fs::remove_dir_all(&root);
     }
 
