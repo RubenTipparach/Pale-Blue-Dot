@@ -106,6 +106,8 @@ impl Class {
             | Material::BlastFurnace
             | Material::AdvancedBlastFurnace
             | Material::RollingMill
+            | Material::SteamBoiler
+            | Material::SteamEngine
             | Material::GlassKiln
             | Material::TarKiln => Class::Stone,
             Material::Loom

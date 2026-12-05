@@ -80,6 +80,7 @@ pub mod sky_light;
 pub mod smelting;
 pub mod station;
 pub mod survival;
+pub mod steam;
 pub mod system;
 pub mod terrain;
 pub mod topology;

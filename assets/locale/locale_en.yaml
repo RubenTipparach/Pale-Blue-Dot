@@ -65,6 +65,10 @@ block:
     name: trestle
   water_wheel:
     name: water wheel
+  steam_boiler:
+    name: steam boiler
+  steam_engine:
+    name: steam engine
   hopper:
     name: hopper
   bin:
@@ -624,6 +628,7 @@ craft:
   tar_kiln: TAR KILN
   hangar_bench: HANGAR BENCH
   assemble: Assemble
+  steam_boiler: STEAM BOILER
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
@@ -1215,6 +1220,36 @@ infra_mission:
       "0": "Drive a machine"
     title: "Put it to work"
   sluice:
+  steel:
+    help: "Bake coke, then smelt steel at a blast furnace."
+    objective:
+      "0": "Bake coke"
+      "1": "Smelt steel"
+    title: "Make steel"
+  fire:
+    help: "Fire a steam boiler with fuel and a bucket of water."
+    objective:
+      "0": "Make a steam boiler"
+      "1": "Fire it"
+    title: "Fire a boiler"
+  steam:
+    help: "Set a steam engine beside a fired boiler and run a shaft from it."
+    objective:
+      "0": "Make a steam engine"
+      "1": "Turn a shaft with steam"
+    title: "Raise steam"
+  roll:
+    help: "Set a rolling mill beside a turning shaft."
+    objective:
+      "0": "Drive a rolling mill"
+      "1": "Roll steel plate"
+    title: "Roll steel"
+  charge:
+    help: "Set an advanced blast furnace beside a turning shaft."
+    objective:
+      "0": "Drive the furnace"
+      "1": "Smelt a full charge"
+    title: "A full charge"
     help: "Shut the sluice at night."
     objective:
       "0": "Shut the sluice"
@@ -2534,6 +2569,7 @@ mission_tree:
   needs: NEEDS
   not_yet: NOT YET
   now: NOW
+    steam: STEAM
   objectives: OBJECTIVES
   open: OPEN
   opens_next: OPENS NEXT
@@ -2989,6 +3025,7 @@ recipe:
   coke:
     name: COKE
   blast-furnace:
+  no_steam: No steam
     name: BLAST FURNACE
   steel-ingot:
     name: STEEL X2
@@ -3200,6 +3237,18 @@ recipe:
     name: BOILER
   hot-water:
     name: HOT WATER
+  steam-boiler:
+    name: STEAM BOILER
+  steam-engine:
+    name: STEAM ENGINE
+  fire-wood:
+    name: WOOD FIRE
+  fire-charcoal:
+    name: CHARCOAL FIRE
+  fire-coal:
+    name: COAL FIRE
+  fire-coke:
+    name: COKE FIRE
   loaf:
     name: LOAF
   baked-potato:
@@ -3710,6 +3759,8 @@ survival:
     temp_f: "{temp} F"
     pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
+  steam-boiler:
+    name: steam boiler
     you_died: You died
   mode:
     explorer: Explorer

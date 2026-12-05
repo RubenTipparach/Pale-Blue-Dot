@@ -495,6 +495,8 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::Gearbox
         | Material::ShaftTrestle
         | Material::WaterWheel
+        | Material::SteamBoiler
+        | Material::SteamEngine
         | Material::Sticks => Biome::Fields,
         Material::JungleGrass => Biome::Jungle,
         Material::Sand => Biome::Beach,

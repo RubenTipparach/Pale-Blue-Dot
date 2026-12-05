@@ -441,6 +441,8 @@ fn material_key(material: Material) -> &'static str {
         Material::Gearbox => "block.gearbox.name",
         Material::ShaftTrestle => "block.shaft_trestle.name",
         Material::WaterWheel => "block.water_wheel.name",
+        Material::SteamBoiler => "block.steam_boiler.name",
+        Material::SteamEngine => "block.steam_engine.name",
         crate::flowing_water!() => "block.flowing_water.name",
     }
 }

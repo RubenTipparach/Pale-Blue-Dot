@@ -799,6 +799,8 @@ pub fn spawn_smelting_stations(
         ("loom", tr("craft.loom")),
         ("tar-kiln", tr("craft.tar_kiln")),
         ("hangar-bench", tr("craft.hangar_bench")),
+        // `steam-and-coal-power` design 4: a firing is a job.
+        ("steam-boiler", tr("craft.steam_boiler")),
     ] {
         spawn_station_bench(layer, kit, atlas, recipes, station, title, None);
     }

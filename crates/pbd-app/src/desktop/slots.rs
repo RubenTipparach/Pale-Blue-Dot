@@ -128,6 +128,8 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         | Material::BlastFurnace
         | Material::AdvancedBlastFurnace
         | Material::RollingMill
+        | Material::SteamBoiler
+        | Material::SteamEngine
         | Material::GlassKiln
         | Material::Loom
         | Material::TarKiln => one(1., 3.),
@@ -302,6 +304,8 @@ pub fn load_icons(
                 .chain([Material::SawBench])
                 // `advanced-smelting`: the seven stations, by their names.
                 .chain(pbd_core::smelting::BLOCKS)
+                // `steam-and-coal-power`: the boiler and the engine.
+                .chain(pbd_core::steam::BLOCKS)
                 .map(|m| {
                     (
                         m,
@@ -471,11 +475,16 @@ pub fn own_icon(item: Item, items: &ItemIcons) -> Option<Handle<Image>> {
         Item::Block(Material::TanningRack) => Some(items.tanning_rack.clone()),
         Item::Block(Material::Still) => Some(items.still.clone()),
         Item::Block(Material::Chest) => Some(items.chest.clone()),
-        Item::Block(material) if pbd_core::smelting::BLOCKS.contains(&material) => items
-            .power
-            .iter()
-            .find(|(m, _)| *m == material)
-            .map(|(_, h)| h.clone()),
+        Item::Block(material)
+            if pbd_core::smelting::BLOCKS.contains(&material)
+                || pbd_core::steam::BLOCKS.contains(&material) =>
+        {
+            items
+                .power
+                .iter()
+                .find(|(m, _)| *m == material)
+                .map(|(_, h)| h.clone())
+        }
         Item::Block(material)
             if pbd_core::power::node_kind(material).is_some() && !material.is_lamp() =>
         {

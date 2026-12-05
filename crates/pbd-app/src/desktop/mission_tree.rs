@@ -424,7 +424,7 @@ pub fn rezoom(pan: Vec2, at: Vec2, from: &Level, to: &Level) -> Vec2 {
 }
 
 /// The branches in M33's order, with the keys of the names drawn over them.
-pub const BRANCHES: [(&str, &str); 27] = [
+pub const BRANCHES: [(&str, &str); 28] = [
     ("trunk", "mission_tree.branch.hands_tools"),
     // Survival's paths (`survival-mode` design 18), in the picker's order
     // among the starter tree's; an Explorer tree has none of them.
@@ -458,6 +458,8 @@ pub const BRANCHES: [(&str, &str); 27] = [
     ("town_works", "mission_tree.branch.town_works"),
     ("power", "mission_tree.branch.power"),
     ("automation", "mission_tree.branch.automation"),
+    // `steam-and-coal-power` design 8.
+    ("steam", "mission_tree.branch.steam"),
 ];
 
 fn branch_rank(key: &str) -> usize {

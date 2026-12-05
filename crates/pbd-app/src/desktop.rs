@@ -67,6 +67,8 @@ mod slots;
 mod smelting;
 mod solaria_towns;
 mod sounds;
+// Steam power drawn (`steam-and-coal-power`).
+mod steam;
 mod survival_kit;
 // Survival's HUD, death, drinking and wear (`survival-mode`).
 mod growth_tree;
@@ -2133,6 +2135,7 @@ pub fn run(args: &[String]) {
     .add_plugins(growth_tree::plugin)
     .add_plugins(automation::plugin)
     .add_plugins(smelting::plugin)
+    .add_plugins(steam::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()
     .init_resource::<pbd_app::build_view::BuildView>()

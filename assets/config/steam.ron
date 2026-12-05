@@ -1,0 +1,42 @@
+// Steam (`steam-and-coal-power` design 2, pbd_core::steam): what each fuel
+// is worth in a firebox, how long a bucket of water steams, what the steam
+// is worth on a shaft, and what a tender holds. One rule for the standing
+// boiler and for a locomotive's.
+//
+// Units are in the names: MJ an item, kW, seconds of world time. Validated
+// at load: every heat, power and time positive and finite, each fuel a
+// known good listed once, a charge of at least 1, and no charge of any
+// fuel outlasting a bucket of water.
+//
+// The code defaults written out; a test holds the two together.
+(
+    // What one item gives a fire, MJ. It burns for heat_mj * 1000 /
+    // boiler.fire_kw seconds.
+    fuels: [
+        (good: "log", heat_mj: 15.0),
+        (good: "charcoal", heat_mj: 25.0),
+        (good: "coal", heat_mj: 30.0),
+        (good: "coke", heat_mj: 40.0),
+    ],
+    boiler: (
+        // What a firebox burns, kW of heat.
+        fire_kw: 500.0,
+        // A bucket of water steams this long, s.
+        bucket_s: 320.0,
+        // What a steaming boiler's steam is worth on a shaft, kW, split
+        // among the engines beside it.
+        steam_kw: 8.0,
+        // Fuel items in one firing.
+        charge: 4,
+    ),
+    engine: (
+        // The most one engine turns a shaft with, kW.
+        rated_kw: 8.0,
+    ),
+    tender: (
+        // The most fire a tender holds, s of steaming.
+        fuel_s: 1920.0,
+        // And water, s of steaming.
+        water_s: 1920.0,
+    ),
+)

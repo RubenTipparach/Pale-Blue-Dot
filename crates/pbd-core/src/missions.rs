@@ -743,6 +743,13 @@ impl Catalog {
                     | "saw"
                     | "shaft-grinder"
                     | "shaft-mixer"
+                    // `steam-and-coal-power` design 8: a boiler steaming,
+                    // an engine giving a shaft its steam, and the steel
+                    // ladder's second rung on a shaft.
+                    | "boiler"
+                    | "steam"
+                    | "rolling-mill"
+                    | "shaft-furnace"
             ),
             Kind::Flow => matches!(name, "water-mill" | "water-wheel"),
             Kind::Power => name == "kwh",

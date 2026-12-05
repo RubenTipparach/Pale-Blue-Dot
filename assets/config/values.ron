@@ -334,6 +334,9 @@
         ("ship-hull", 22, goods),
         ("ship-ballast", 13, goods),
         ("ship-bulkhead", 22, goods),
+        // ---- steam-and-coal-power: the boiler and the engine.
+        ("block:steam boiler", 260, goods),
+        ("block:steam engine", 300, goods),
         ("ship-deck", 8, goods),
         ("ship-hold", 3, goods),
         ("ship-cabin", 17, goods),

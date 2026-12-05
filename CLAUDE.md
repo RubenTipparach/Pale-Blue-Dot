@@ -947,6 +947,27 @@ which wait for a request.
   - wires, poles and pylons;
   - electric lamps, stoves, boilers, motors and fences;
   - coal power beside them.
+
+  Steam and coal power came first, and are mechanical (owner, 2026-12-04:
+  "next up train stations, train tracks, advancved smelting, steam power,
+  and coal power", "implemenrt it", then "no electrical stuff yet, still
+  mechanical, but steam adds a layer of efficiency to that which is
+  dependent of water or wind"). Built on `claude/phase-2-1`
+  (`steam-and-coal-power`), unit tested, waiting on the desktop playtest:
+  - a steam boiler fired with wood, charcoal, coal or coke and water;
+  - a steam engine beside it turning a shaft, with no river or wind;
+  - the rolling mill and the advanced blast furnace run off a shaft;
+  - electricity stays locked behind `phases.ron`, which still plays 4.
+
+  Track, stations and steam trains came with them (the same words of the
+  owner's, 2026-12-04: "next up train stations, train tracks"). Built on
+  `claude/phase-2-1` (`land-transport` design 15 to 25), unit tested,
+  waiting on the desktop playtest:
+  - rail track laid cell by cell, with 60 degree bends and banked grades;
+  - a tank engine, a coach and a wagon, driven on the boiler's fire and
+    water, coupled and uncoupled;
+  - a `station` preset in the building planner, lit by lantern blocks;
+  - no switches, signals or anything electric. Cars and trucks still wait.
 - **Then the age of flight and industry** ("after mass transit we'll get
   into age of flight and mass mining, oil, industrialization, advanced power
   generation"): aircraft (M24), mass mining, oil, industry and the power

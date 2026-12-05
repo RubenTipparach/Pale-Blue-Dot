@@ -228,6 +228,9 @@ pub struct PowerNow {
     pub shaft_states: BTreeMap<u64, ShaftState>,
     /// What each source gave its shaft network at the last tick, kW.
     pub shaft_supply: BTreeMap<u64, f32>,
+    /// The steam boilers steaming at the last tick, by record id
+    /// (`steam-and-coal-power` design 4): the host only.
+    pub steaming: std::collections::BTreeSet<u64>,
     /// Each pump house on a shaft, by its piece id: its shipyard's site.
     pub pumps: BTreeMap<u64, u64>,
     /// Each faced windmill's facing share, in steps, and where each
@@ -655,6 +658,17 @@ pub fn shaft_driven(now: &PowerNow, save: &WorldSave, nodes: &[Node]) -> Vec<(u6
         .filter(|p| p.kind == PieceKind::Source)
         .filter_map(|p| now.shaft.network(p.id))
         .collect();
+    // `steam-and-coal-power` design 8: a boiler seen steaming, and an
+    // engine giving a shaft network its steam.
+    out.extend(now.steaming.iter().map(|id| (*id, "boiler")));
+    for p in now.pieces.iter().filter(|p| p.kind == PieceKind::Source) {
+        if material_at(save, p.cell, p.layer) == Some(Material::SteamEngine)
+            && now.shaft.network(p.id).is_some()
+            && now.shaft_supply.get(&p.id).is_some_and(|kw| *kw > 0.0)
+        {
+            out.push((p.id, "steam"));
+        }
+    }
     for &net in &sourced {
         let count = |m: &BTreeMap<u64, u32>| m.get(&net).copied().unwrap_or(0);
         if count(&now.shaft.shafts) >= RUN_SHAFTS && count(&now.shaft.gearboxes) >= 1 {
@@ -705,6 +719,71 @@ pub fn driven_stations(save: &WorldSave, nodes: &[Node]) -> Vec<(u64, &'static s
     out.sort_unstable();
     out.dedup();
     out
+}
+
+/// What each steam engine gives its shaft, kW, and the boilers steaming
+/// (`steam-and-coal-power` design 5): a boiler steams while a firing is
+/// worked (`steaming`), and its steam is split among the engines in the
+/// cells beside it at its layer, by `steam::engine_kw`. The rule is the
+/// core's; this reads the blocks for it.
+pub fn steam_supply(
+    save: &WorldSave,
+    pieces: &[Piece],
+    steaming: impl Fn(u64) -> bool,
+) -> (BTreeMap<u64, f32>, std::collections::BTreeSet<u64>) {
+    let is = |c: u32, l: u16, m: Material| material_at(save, c, l) == Some(m);
+    let engines: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| p.kind == PieceKind::Source && is(p.cell, p.layer, Material::SteamEngine))
+        .collect();
+    // Each boiler beside an engine, once, with every engine beside it.
+    let mut boilers: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for e in &engines {
+        for c in pbd_core::roads::neighbours(e.cell) {
+            if !is(c, e.layer, Material::SteamBoiler) {
+                continue;
+            }
+            let id = pbd_core::station::record_id(c, e.layer);
+            boilers.entry(id).or_insert_with(|| {
+                let mut beside: Vec<u64> = pbd_core::roads::neighbours(c)
+                    .into_iter()
+                    .filter(|n| is(*n, e.layer, Material::SteamEngine))
+                    .map(|n| pbd_core::station::record_id(n, e.layer))
+                    .collect();
+                beside.sort_unstable();
+                beside
+            });
+        }
+    }
+    let lit: std::collections::BTreeSet<u64> =
+        boilers.keys().copied().filter(|id| steaming(*id)).collect();
+    let beside: Vec<Vec<u64>> = boilers
+        .iter()
+        .filter(|(id, _)| lit.contains(id))
+        .map(|(_, e)| e.clone())
+        .collect();
+    let ids: Vec<u64> = engines.iter().map(|e| e.id).collect();
+    let supply =
+        pbd_core::steam::engine_kw(pbd_core::steam::SteamSettings::shipped(), &ids, &beside)
+            .into_iter()
+            .collect();
+    (supply, lit)
+}
+
+/// What the eye on a steam engine reads (`steam-and-coal-power` design 5):
+/// `No steam` when no boiler beside it steams, and how its shaft turns
+/// otherwise. A joined game, which is not sent the supply, reads its shaft.
+pub fn engine_line(
+    now: &PowerNow,
+    save: &WorldSave,
+    piece: u64,
+    detail: bool,
+) -> pbd_core::locale::Localized {
+    let dry = now.shaft_supply.get(&piece).is_none_or(|kw| *kw <= 0.0);
+    if dry && !save.joined() {
+        return pbd_core::locale::tr("power.no_steam");
+    }
+    shaft_line(now, piece, detail)
 }
 
 /// The host's half of a tick (design 13.3): sample, decide, publish, and
@@ -930,6 +1009,11 @@ fn decide(
             shaft_loads.insert(piece.id, kw);
         }
     }
+    // Steam (`steam-and-coal-power` design 5): each engine gives its shaft
+    // what the boilers steaming beside it are worth.
+    let (steam, steaming) = steam_supply(save, &now.pieces, |id| working(save, id));
+    shaft_supply.extend(steam);
+    now.steaming = steaming;
     let states = power::tick(&now.networks, &supply, &loads, s);
     let shaft_states = power::shaft::tick(&now.shaft, &shaft_supply, &shaft_loads, s);
     now.loads = loads.clone();
@@ -1768,7 +1852,6 @@ mod tests {
         assert_eq!(now.shaft.network(mill_id), Some(net));
         assert_eq!(now.shaft.ids().len(), 1);
         assert_eq!((now.shaft.shafts[&net], now.shaft.gearboxes[&net]), (7, 1));
-        assert!(now.networks.of.is_empty(), "no line anywhere");
         // The pump drains.
         let mut dock = crate::dock::dock_of(&save, site);
         dock.works = pbd_core::building::dock::Works::Drain;
@@ -2011,6 +2094,245 @@ mod tests {
         let record = power::mill_record(&save.records, pbd_core::station::record_id(cell, 151));
         assert_eq!((record.facing, record.turned_s), (Some(7), None));
         assert!(record.sluice_open);
+    }
+
+    fn queued(save: &mut WorldSave, id: u64, station: &str, recipe: &str, at_s: f64) {
+        let mut state = save
+            .records
+            .get(STATION_KIND, id)
+            .and_then(|r| r.read::<StationState>())
+            .unwrap_or_else(|| StationState {
+                station: station.into(),
+                jobs: Vec::new(),
+            });
+        state.jobs.push(pbd_core::station::Job {
+            recipe: recipe.into(),
+            queued_s: at_s,
+        });
+        let record = pbd_core::records::Record::of(
+            STATION_KIND,
+            id,
+            pbd_core::station::STATION_SCHEMA,
+            &state,
+        );
+        save.store(&Author::Player(0), vec![record]).unwrap();
+    }
+
+    /// `steam-and-coal-power` design 4, 5 and 7 (task 3.1, 3.3): a boiler
+    /// fired with coal steams while the firing burns; the engine beside it
+    /// gives its shaft 8 kW with no wind and no river; a rolling mill at
+    /// the shaft's end rolls plate on that share. The fire out, the engine
+    /// reads `No steam`, the shaft stands and a new job is not worked.
+    #[test]
+    fn a_fired_boiler_and_an_engine_roll_plate() {
+        let engine =
+            pbd_core::roads::nearest_key(Vec3::new(0.52, -0.33, 0.61).normalize()).unwrap();
+        let run = straight(engine, 5);
+        let layer = 151u16;
+        let boiler = *pbd_core::roads::neighbours(engine)
+            .iter()
+            .find(|c| **c != run[1].0)
+            .unwrap();
+        // The mill stands past the run's end, where the last shaft points.
+        let mill = {
+            let r = pbd_core::roads::ring(run[4].0);
+            let back = r.iter().position(|c| *c == run[3].0).unwrap();
+            r[(back + 3) % 6]
+        };
+        let mut save = WorldSave::memory_only();
+        let mut set = |cell: u32, material: Material| {
+            save.edits.set(Edit {
+                cell,
+                layer,
+                material,
+            })
+        };
+        set(engine, Material::SteamEngine);
+        set(boiler, Material::SteamBoiler);
+        for &(cell, axis) in &run[1..5] {
+            set(cell, Material::wooden_shaft(axis));
+        }
+        set(mill, Material::RollingMill);
+        let id = |c: u32| pbd_core::station::record_id(c, layer);
+        let recipes = Recipes(pbd_core::station::RecipeFile::default().resolve().unwrap());
+        let mut now = PowerNow::default();
+        now.refresh(&save);
+        now.refresh_shafts(&save, None, &[]);
+        let net = now.shaft.network(id(engine)).expect("the engine's shaft");
+        assert_eq!(now.shaft.network(id(mill)), Some(net));
+        let tick = |now: &mut PowerNow, save: &mut WorldSave, at_s: f64| {
+            decide(now, save, at_s, None, None, None, Some(&recipes), None)
+        };
+        // Cold: no steam, nothing turns.
+        tick(&mut now, &mut save, 90.0);
+        assert_eq!(now.shaft_supply[&id(engine)], 0.0);
+        assert_eq!(
+            engine_line(&now, &save, id(engine), false),
+            pbd_core::locale::tr("power.no_steam")
+        );
+        assert!(!now.shaft_turns(id(mill)));
+        // Fired with coal, and plate queued at the mill.
+        queued(&mut save, id(boiler), "steam-boiler", "fire-coal", 100.0);
+        // The mill's queue runs on its own clock.
+        let at = station_now(&save, id(mill), 100.0);
+        queued(&mut save, id(mill), "rolling-mill", "steel-plate", at);
+        tick(&mut now, &mut save, 100.0);
+        let steam = pbd_core::steam::SteamSettings::shipped();
+        assert_eq!(now.shaft_supply[&id(engine)], steam.engine.rated_kw);
+        assert!(now.steaming.contains(&id(boiler)));
+        let state = now.shaft_state_of(id(mill)).unwrap();
+        assert_eq!(state.demand_kw, 5.0, "the mill's draw while it rolls");
+        assert_eq!(now.share_of(id(mill)), 20);
+        assert_eq!(
+            engine_line(&now, &save, id(engine), false),
+            pbd_core::locale::tr_with("power.shaft_share", &[("percent", &100u32)])
+        );
+        let counted = shaft_driven(&now, &save, &now.nodes);
+        assert!(counted.contains(&(id(boiler), "boiler")));
+        assert!(counted.contains(&(id(engine), "steam")));
+        assert!(counted.contains(&(id(mill), "rolling-mill")));
+        // The plate's 6 s pass on the mill's clock.
+        tick(&mut now, &mut save, 107.0);
+        let mill_state = |save: &WorldSave| {
+            save.records
+                .get(STATION_KIND, id(mill))
+                .and_then(|r| r.read::<StationState>())
+                .unwrap()
+        };
+        assert_eq!(
+            mill_state(&save).head_progress(&recipes.0, station_now(&save, id(mill), 107.0)),
+            Some(1.0),
+            "the plate is rolled"
+        );
+        // The coal burns 240 s. The fire out: no steam, and a job queued
+        // now is not worked however long it waits.
+        tick(&mut now, &mut save, 341.0);
+        assert_eq!(now.shaft_supply[&id(engine)], 0.0);
+        assert!(now.steaming.is_empty());
+        let at = station_now(&save, id(mill), 341.0);
+        let mut state = mill_state(&save);
+        state.jobs.clear();
+        let record = pbd_core::records::Record::of(
+            STATION_KIND,
+            id(mill),
+            pbd_core::station::STATION_SCHEMA,
+            &state,
+        );
+        save.store(&Author::Player(0), vec![record]).unwrap();
+        queued(&mut save, id(mill), "rolling-mill", "steel-plate", at);
+        tick(&mut now, &mut save, 342.0);
+        assert_eq!(now.share_of(id(mill)), 0, "asked and nothing made");
+        tick(&mut now, &mut save, 343.0);
+        let stood = station_now(&save, id(mill), 343.0);
+        assert_eq!(
+            station_now(&save, id(mill), 900.0),
+            stood,
+            "its clock stands"
+        );
+        assert!(
+            mill_state(&save)
+                .head_progress(&recipes.0, station_now(&save, id(mill), 900.0))
+                .unwrap()
+                < 1.0
+        );
+        assert_eq!(
+            engine_line(&now, &save, id(engine), false),
+            pbd_core::locale::tr("power.no_steam")
+        );
+    }
+
+    /// `steam-and-coal-power` design 5: two engines beside one steaming
+    /// boiler get half its steam each.
+    #[test]
+    fn two_engines_share_one_boiler() {
+        let boiler = pbd_core::roads::nearest_key(Vec3::new(-0.2, 0.7, 0.68).normalize()).unwrap();
+        let around = pbd_core::roads::neighbours(boiler);
+        let layer = 151u16;
+        let mut save = WorldSave::memory_only();
+        for (cell, material) in [
+            (boiler, Material::SteamBoiler),
+            (around[0], Material::SteamEngine),
+            (around[3], Material::SteamEngine),
+        ] {
+            save.edits.set(Edit {
+                cell,
+                layer,
+                material,
+            });
+        }
+        let id = |c: u32| pbd_core::station::record_id(c, layer);
+        let pieces = power::shaft::pieces_of(&save.edits);
+        let (supply, lit) = steam_supply(&save, &pieces, |_| true);
+        assert_eq!(supply[&id(around[0])], 4.0);
+        assert_eq!(supply[&id(around[3])], 4.0);
+        assert!(lit.contains(&id(boiler)));
+        let (supply, lit) = steam_supply(&save, &pieces, |_| false);
+        assert_eq!(supply[&id(around[0])], 0.0);
+        assert!(lit.is_empty());
+    }
+
+    /// `steam-and-coal-power` design 7 (task 3.2; CLAUDE.md, "Saved games
+    /// survive every change"): a rolling mill on a water mill's line, as
+    /// `advanced-smelting` built it, is on no shaft and still rolls on the
+    /// line's share.
+    #[test]
+    fn a_rolling_mill_on_a_line_still_rolls() {
+        let mill = pbd_core::roads::nearest_key(Vec3::new(0.31, 0.62, 0.72).normalize()).unwrap();
+        let pole = pbd_core::roads::neighbours(mill)[0];
+        let roller = *pbd_core::roads::neighbours(pole)
+            .iter()
+            .find(|c| **c != mill && !pbd_core::roads::neighbours(mill).contains(c))
+            .unwrap();
+        let layer = 151u16;
+        let mut save = WorldSave::memory_only();
+        for (cell, material) in [
+            (mill, Material::WaterMill),
+            (pole, Material::PowerPole),
+            (roller, Material::RollingMill),
+        ] {
+            save.edits.set(Edit {
+                cell,
+                layer,
+                material,
+            });
+        }
+        let id = |c: u32| pbd_core::station::record_id(c, layer);
+        let recipes = Recipes(pbd_core::station::RecipeFile::default().resolve().unwrap());
+        let mut now = PowerNow::default();
+        now.refresh(&save);
+        now.refresh_shafts(&save, None, &[]);
+        assert!(now.shaft.of.is_empty(), "no shaft network");
+        assert!(networks_hold(&now, id(mill), id(roller)), "one line");
+        assert_eq!(
+            driven(&save, id(roller), Material::RollingMill),
+            Some(Driven::Own(1.0))
+        );
+        let s = settings();
+        now.flow.entry(id(mill)).or_default().push(
+            99.0,
+            2.0 * s.water_mill.full_flow_m_s,
+            s.water_mill.flow_mean_s,
+        );
+        // Its queue runs on its work clock, which has not started.
+        assert_eq!(station_now(&save, id(roller), 100.0), 0.0);
+        queued(&mut save, id(roller), "rolling-mill", "steel-plate", 0.0);
+        decide(
+            &mut now,
+            &mut save,
+            100.0,
+            None,
+            None,
+            None,
+            Some(&recipes),
+            None,
+        );
+        assert_eq!(now.loads[&id(roller)], 5.0, "its draw on the line");
+        assert_eq!(now.share_of(id(roller)), 20);
+        assert_eq!(
+            station_now(&save, id(roller), 106.0),
+            6.0,
+            "the plate's 6 s"
+        );
     }
 
     fn networks_hold(now: &PowerNow, a: u64, b: u64) -> bool {

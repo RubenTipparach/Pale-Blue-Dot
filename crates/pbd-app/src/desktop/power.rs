@@ -951,11 +951,15 @@ pub fn sluice(
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
     let detail = keys.pressed(KeyCode::AltLeft);
+    // A steam engine reads its steam (`steam-and-coal-power` design 5).
+    let is_engine = |p: &pbd_core::power::shaft::Piece| {
+        material_at(save, p.cell, p.layer) == Some(Material::SteamEngine)
+    };
     // A shaft or a gearbox reads how it turns (design 15.6).
     let shaft = now
         .pieces
         .iter()
-        .filter(|p| p.kind.is_link())
+        .filter(|p| p.kind.is_link() || is_engine(p))
         .filter_map(|p| {
             let (up, at) = foot(&fine, p.cell, p.layer)?;
             let to = at + up * SHAFT_Y - eye;
@@ -970,7 +974,11 @@ pub fn sluice(
             pbd_core::locale::Localized::empty,
             pbd_core::inventory::material_name,
         );
-        let line = pbd_app::power::shaft_line(&now, piece.id, detail);
+        let line = if is_engine(&piece) {
+            pbd_app::power::engine_line(&now, save, piece.id, detail)
+        } else {
+            pbd_app::power::shaft_line(&now, piece.id, detail)
+        };
         interact.offer(Offer::new(Act::Power, name).with_detail(line));
         return;
     }

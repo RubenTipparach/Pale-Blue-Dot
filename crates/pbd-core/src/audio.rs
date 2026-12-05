@@ -526,6 +526,8 @@ pub fn surface_family(material: Material) -> Option<Family> {
         | Material::BlastFurnace
         | Material::AdvancedBlastFurnace
         | Material::RollingMill
+        | Material::SteamBoiler
+        | Material::SteamEngine
         | Material::GlassKiln
         | Material::TarKiln => Family::Stone,
         Material::Loom

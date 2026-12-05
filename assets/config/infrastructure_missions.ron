@@ -447,6 +447,66 @@
                 (kind: drive, what: "pump|saw|shaft-grinder|shaft-mixer", count: 1),
             ],
         ),
+        // `steam-and-coal-power` design 8 (owner, 2026-12-04: "no electrical
+        // stuff yet, still mechanical, but steam adds a layer of efficiency
+        // to that which is dependent of water or wind"): the Steam branch.
+        (
+            id: "steel",
+            branch: "steam",
+            icon: "goods/steel-ingot",
+            needs: ["shafts"],
+            coins: 20,
+            objectives: [
+                (kind: craft, what: "recipe:coke", count: 2),
+                (kind: craft, what: "recipe:steel-ingot", count: 4),
+            ],
+            unlocks: ["steam-boiler"],
+        ),
+        (
+            id: "fire",
+            branch: "steam",
+            icon: "stations/steam-boiler",
+            needs: ["steel"],
+            coins: 20,
+            objectives: [
+                (kind: craft, what: "block:steam boiler", count: 1),
+                (kind: drive, what: "boiler", count: 1),
+            ],
+            unlocks: ["steam-engine"],
+        ),
+        (
+            id: "steam",
+            branch: "steam",
+            icon: "stations/steam-engine",
+            needs: ["fire"],
+            coins: 30,
+            objectives: [
+                (kind: craft, what: "block:steam engine", count: 1),
+                (kind: drive, what: "steam", count: 1),
+            ],
+        ),
+        (
+            id: "roll",
+            branch: "steam",
+            icon: "stations/rolling-mill",
+            needs: ["steel"],
+            coins: 30,
+            objectives: [
+                (kind: drive, what: "rolling-mill", count: 1),
+                (kind: craft, what: "recipe:steel-plate", count: 4),
+            ],
+        ),
+        (
+            id: "charge",
+            branch: "steam",
+            icon: "stations/advanced-blast-furnace",
+            needs: ["roll"],
+            coins: 40,
+            objectives: [
+                (kind: drive, what: "shaft-furnace", count: 1),
+                (kind: craft, what: "recipe:steel-charge", count: 1),
+            ],
+        ),
         (
             id: "hopper",
             branch: "automation",
