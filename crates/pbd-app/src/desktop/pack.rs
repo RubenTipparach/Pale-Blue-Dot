@@ -247,11 +247,13 @@ pub fn find_hold(
     mut view: ResMut<HoldView>,
     frame: Option<Res<pbd_app::planet::PlanetRenderFrame>>,
     mut panels: Query<&mut Node, (With<HoldPanel>, Without<PackCell>, Without<ChestPanel>)>,
-    (carts, cart_state, fleet, mut squares): (
+    (carts, cart_state, fleet, mut squares, wagons): (
         Query<(Entity, &pbd_app::vehicles::carts::CartThing)>,
         Option<Res<pbd_app::vehicles::carts::Carts>>,
         Option<Res<pbd_app::vehicles::Fleet>>,
         Query<(&PackCell, &mut Node), (Without<HoldPanel>, Without<ChestPanel>)>,
+        // A rail wagon's hold (`land-transport` design 19).
+        Query<(Entity, &pbd_app::rail::CarThing)>,
     ),
     (fine, mut open_chest, mut chest_panels): (
         Option<Res<PlanetFine>>,
@@ -310,7 +312,21 @@ pub fn find_hold(
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|(e, t, _)| (e, t))
         })
-        .map(|(e, t)| (e, t.cart.id, cart_size(t.cart.kind)));
+        .map(|(e, t)| (e, t.cart.id, cart_size(t.cart.kind)))
+        // Else a rail wagon in reach, at its own size.
+        .or_else(|| {
+            let feet = walkers
+                .iter()
+                .next()
+                .map(|p| p.0.as_dvec3() - frame_now.physics_center())?;
+            wagons
+                .iter()
+                .filter(|(_, car)| car.hold > 0)
+                .map(|(e, car)| (e, car, car.at.distance(feet)))
+                .filter(|(_, _, d)| *d <= HOLD_REACH_M)
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(e, car, _)| (e, car.id, car.hold))
+        });
     let found_cart = with_cart.filter(|_| *screen == Screen::Pack);
     // An open chest comes first (`storage-chests` design 3).
     let found = if chest.is_some() {

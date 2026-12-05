@@ -870,6 +870,14 @@ positive and finite, `span_cells` at least 1. Zero is a valid loss.
 
 ### 16. Phase 4 is mechanical only (owner, 2026-12-04)
 
+> **Steam joins the shafts (2026-12-04, `steam-and-coal-power`).** The
+> owner: "no electrical stuff yet, still mechanical, but steam adds a layer
+> of efficiency to that which is dependent of water or wind". A steam
+> engine beside a fired boiler is a third shaft source, beside the windmill
+> and the water wheel, and the rolling mill and the advanced blast furnace
+> are shaft consumers. The 8 kW a wooden shaft carries is unchanged. The
+> rule and its numbers are that change's (`pbd_core::steam`, `steam.ron`).
+
 The owner, 2026-12-04, verbatim: "Merge current pr, then implement the new
 power system. Move electromagnetic energy to phase 5. And the wires and
 pylons with it. Phase 5 will also deal with coal energy as well. Phase 4

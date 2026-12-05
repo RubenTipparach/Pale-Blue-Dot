@@ -17,3 +17,4 @@
   - [ ] 2.1d.2 How they look in the game, by day and at night, and the panels in use: for the desktop session's playtest.
 - [ ] 2.2 The hot air balloon (design 4). Verify: written up with its own mockup step in `vehicle-yards`.
 - [ ] 2.3 The electrolyser and hydrogen; helium pockets and the gas well. Verify: written up with their mockup.
+- [x] 2.4 Rung 2 on a shaft (owner, 2026-12-04: "no electrical stuff yet, still mechanical"): the rolling mill and the advanced blast furnace are shaft consumers and their recipes take no motor; one a save has on a line still runs from it. Built and tested in `steam-and-coal-power` (design 7, tasks 2.5 and 3.2), which replaces 2.1b's "only on power from the line".

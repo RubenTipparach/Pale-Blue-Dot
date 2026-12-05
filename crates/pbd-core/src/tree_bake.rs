@@ -515,6 +515,22 @@ pub fn crown_mean(bake: &[u32]) -> [f32; 3] {
     m.map(|v| (v / n) as f32)
 }
 
+/// How much of its frame a baked tree fills (`intro-cutscene` design 58,
+/// the far canopy): the share of the top view's pixels that are drawn, and
+/// the mean share of a side view's. The top view spans the model's width
+/// both ways, a side view its width and height.
+pub fn crown_fill(bake: &[u32]) -> (f32, f32) {
+    let filled = |view: usize| {
+        (0..VIEW_H)
+            .flat_map(|y| (0..VIEW_W).map(move |x| y * STRIP_W + view * VIEW_W + x))
+            .filter(|i| bake.get(*i).is_some_and(|p| p >> 24 != 0))
+            .count() as f32
+            / (VIEW_W * VIEW_H) as f32
+    };
+    let side = (0..VIEWS).map(filled).sum::<f32>() / VIEWS as f32;
+    (filled(TOP_VIEW), side)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

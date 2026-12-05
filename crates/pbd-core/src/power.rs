@@ -191,6 +191,8 @@ impl Default for PowerSettings {
                 row(SHAFT_GRINDER, 2.0, Some(0.5)),
                 row(SHAFT_MIXER, 2.5, Some(0.5)),
                 row(SHAFT_SAW, 2.0, None),
+                row(SHAFT_ROLLING_MILL, 5.0, None),
+                row(SHAFT_BLAST_FURNACE, 4.0, None),
             ],
         }
     }
@@ -211,6 +213,9 @@ pub const MILLSTONES: &str = "millstones";
 pub const SHAFT_GRINDER: &str = "shaft-grinder";
 pub const SHAFT_MIXER: &str = "shaft-mixer";
 pub const SHAFT_SAW: &str = "shaft-saw";
+/// The steel ladder's second rung on a shaft (`steam-and-coal-power` 7).
+pub const SHAFT_ROLLING_MILL: &str = "shaft-rolling-mill";
+pub const SHAFT_BLAST_FURNACE: &str = "shaft-blast-furnace";
 
 impl PowerSettings {
     /// The shipped file, parsed and checked.
@@ -311,6 +316,8 @@ impl PowerSettings {
             SHAFT_GRINDER,
             SHAFT_MIXER,
             SHAFT_SAW,
+            SHAFT_ROLLING_MILL,
+            SHAFT_BLAST_FURNACE,
         ] {
             if !seen.contains(code) {
                 return Err(format!("no appliance row {code}"));

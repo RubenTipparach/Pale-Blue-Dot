@@ -65,6 +65,10 @@ block:
     name: trestle
   water_wheel:
     name: water wheel
+  steam_boiler:
+    name: steam boiler
+  steam_engine:
+    name: steam engine
   hopper:
     name: hopper
   bin:
@@ -194,6 +198,7 @@ blueprint:
     palisade: Palisade
     shop: Shop
     stable: Stable
+    station: Station
     stone-wall: Stone wall
     stone-wall-towers: Stone wall with towers
     tower: Tower
@@ -623,6 +628,7 @@ craft:
   loom: LOOM
   tar_kiln: TAR KILN
   hangar_bench: HANGAR BENCH
+  steam_boiler: STEAM BOILER
   assemble: Assemble
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
@@ -1214,6 +1220,36 @@ infra_mission:
     objective:
       "0": "Drive a machine"
     title: "Put it to work"
+  steel:
+    help: "Bake coke, then smelt steel at a blast furnace."
+    objective:
+      "0": "Bake coke"
+      "1": "Smelt steel"
+    title: "Make steel"
+  fire:
+    help: "Fire a steam boiler with fuel and a bucket of water."
+    objective:
+      "0": "Make a steam boiler"
+      "1": "Fire it"
+    title: "Fire a boiler"
+  steam:
+    help: "Set a steam engine beside a fired boiler and run a shaft from it."
+    objective:
+      "0": "Make a steam engine"
+      "1": "Turn a shaft with steam"
+    title: "Raise steam"
+  roll:
+    help: "Set a rolling mill beside a turning shaft."
+    objective:
+      "0": "Drive a rolling mill"
+      "1": "Roll steel plate"
+    title: "Roll steel"
+  charge:
+    help: "Set an advanced blast furnace beside a turning shaft."
+    objective:
+      "0": "Drive the furnace"
+      "1": "Smelt a full charge"
+    title: "A full charge"
   sluice:
     help: "Shut the sluice at night."
     objective:
@@ -1326,6 +1362,9 @@ interact:
     talk: "Talk to {thing}"
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
+    uncouple: "Uncouple {thing}"
+    stoke: "Stoke {thing}"
+    fill_tender: "Fill {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
     shut_sluice: "Shut the {thing} sluice"
@@ -1356,6 +1395,8 @@ intro:
     question: "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"
     goodbye: "We'll be keeping an eye on you!"
   hint: "Press {key:missions} to open missions at any time, and pick any available missions you like to unlock new gear!"
+  # The skip hint under the cutscene (`intro-cutscene` design 59).
+  skip_hint: "Hold Space to skip"
 inventory:
   fish: fish
 item:
@@ -1772,6 +1813,16 @@ item:
     name: hand cart
   horse-cart:
     name: horse cart
+  rail-track:
+    name: rail track
+  rail-wheel:
+    name: rail wheel
+  wagon:
+    name: wagon
+  coach:
+    name: coach
+  tank-engine:
+    name: tank engine
   incubator:
     name: incubator
   inner-tube:
@@ -2519,6 +2570,7 @@ mission_tree:
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
     stone: STONE PATH
+    steam: STEAM
     stoneworks: STONEWORKS
     tools: CARPENTRY TOOLS
     town: TOWN
@@ -2972,6 +3024,7 @@ power:
   needs_support: Needs a support
   shaft_share: Turning {percent}%
   shaft_still: Still
+  no_steam: No steam
   facing: Facing {percent}%
   side_on: Side on
   pump: Pump {percent}%
@@ -3183,6 +3236,18 @@ recipe:
     name: GEARBOX
   water-wheel:
     name: WATER WHEEL
+  steam-boiler:
+    name: STEAM BOILER
+  steam-engine:
+    name: STEAM ENGINE
+  fire-wood:
+    name: WOOD FIRE
+  fire-charcoal:
+    name: CHARCOAL FIRE
+  fire-coal:
+    name: COAL FIRE
+  fire-coke:
+    name: COKE FIRE
   power-pole:
     name: POWER POLE
   electric-lamp:
@@ -3343,6 +3408,16 @@ recipe:
     name: HAND CART
   horse-cart:
     name: HORSE CART
+  rail-track:
+    name: RAIL TRACK
+  rail-wheel:
+    name: RAIL WHEEL
+  wagon:
+    name: WAGON
+  coach:
+    name: COACH
+  tank-engine:
+    name: TANK ENGINE
   incubator:
     name: INCUBATOR
   inner-tube:
@@ -3393,6 +3468,44 @@ recipe:
     name: CHEST
   workbench:
     name: WORKBENCH
+rail:
+  car:
+    tank_engine: tank engine
+    coach: coach
+    wagon: wagon
+  refused:
+    not_beside: Not at the end of a track
+    taken: Track is laid here
+    pentagon: Track cannot be laid here
+    sharp: Too sharp a turn
+    bend_too_soon: Too soon after a bend
+    bank_too_high: Too steep here
+    too_long: This track is full
+    short: The track is too short
+    car_there: No room on the track
+    train_there: A train is on it
+    moving: The train is in use
+    wet: Needs dry ground
+  no_ground: Too far
+  no_track: No track in hand
+  no_track_here: Needs track
+  laid: Track laid
+  taken_up: Track taken up
+  set_down: "Set down the {car}"
+  car_taken_up: "Took up the {car}"
+  empty_first: Empty the wagon first
+  uncouple_first: Uncouple it first
+  coupled: Coupled
+  uncoupled: Uncoupled
+  stoked: Stoked
+  filled: Filled
+  firebox_full: The firebox is full
+  tank_full: The tank is full
+  no_fuel: No fuel in hand
+  no_water: No water in hand
+  no_steam: No steam
+  tender: "Fire {fire} min  Water {water} min"
+  unsaved: Not saved
 roads:
   bill:
     line: "Stakes {stakes}  Gravel {gravel}  {left} of {cells} left  Turns {turns}"
@@ -3645,6 +3758,8 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  steam-boiler:
+    name: steam boiler
   coke-oven:
     name: coke oven
   blast-furnace:

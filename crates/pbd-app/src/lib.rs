@@ -85,6 +85,7 @@ pub mod place;
 pub mod planet;
 #[cfg(feature = "desktop")]
 pub mod power;
+pub mod rail;
 #[cfg(feature = "desktop")]
 pub mod render_origin;
 pub mod repro;

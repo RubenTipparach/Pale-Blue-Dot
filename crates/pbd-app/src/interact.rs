@@ -57,6 +57,8 @@ pub enum Reader {
     /// A finished shipyard's pump house and gantry crane (`vehicle-yards`
     /// design 11).
     Yard,
+    /// The railway's cars (`land-transport` design 19 and 20).
+    Rail,
 }
 
 /// A thing F can do.
@@ -167,6 +169,18 @@ pub enum Act {
     Work,
     /// Take or let go a hex ship's helm (`vehicle-yards` 11.4).
     Steer,
+    /// Step down from a rail car (`land-transport` design 19).
+    LeaveTrain,
+    /// Take an engine's footplate, and its regulator.
+    DriveTrain,
+    /// Step into a coach or a wagon.
+    BoardTrain,
+    /// Put the fuel in hand in an engine's firebox (design 20).
+    Stoke,
+    /// Pour the water bucket in hand into an engine's tank.
+    FillTender,
+    /// Part a standing train at the coupling stood beside.
+    Uncouple,
 }
 
 /// One row of the table: an act, the verb the prompt names it by (the
@@ -185,11 +199,13 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 61] = [
+pub const ACTS: [Row; 67] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
     row(Act::GetOff, "get_off", Reader::Carts),
+    // A rail car ridden: F steps down (`land-transport` design 19).
+    row(Act::LeaveTrain, "step_down", Reader::Rail),
     // A laid bedroll aimed at by night: before the stations about it (Day
     // pass 2: F by a bedroll at the fire opened the campfire).
     row(Act::Sleep, "sleep", Reader::Survival),
@@ -244,6 +260,13 @@ pub const ACTS: [Row; 61] = [
     row(Act::Drive, "drive", Reader::Carts),
     row(Act::Hitch, "hitch", Reader::Carts),
     row(Act::Unhitch, "unhitch", Reader::Carts),
+    // The railway: a coupling stood beside, an engine fed from the hand,
+    // then a car stepped into.
+    row(Act::Uncouple, "uncouple", Reader::Rail),
+    row(Act::Stoke, "stoke", Reader::Rail),
+    row(Act::FillTender, "fill_tender", Reader::Rail),
+    row(Act::DriveTrain, "drive", Reader::Rail),
+    row(Act::BoardTrain, "board", Reader::Rail),
     row(Act::Mend, "mend", Reader::Mend),
     row(Act::Light, "light", Reader::Lamps),
     row(Act::Kindle, "light", Reader::Fire),

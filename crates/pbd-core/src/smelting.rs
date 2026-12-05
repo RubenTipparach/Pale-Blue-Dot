@@ -3,8 +3,11 @@
 //!
 //! Each is an ordinary station ([`crate::station::STATIONS`]) whose recipes
 //! are in `assets/config/recipes.ron`; the advanced blast furnace and the
-//! rolling mill are appliances on the line ([`crate::power::node_kind`]),
-//! whose queues run on their work clocks and so stand still with no power.
+//! rolling mill are driven: by a shaft network they are on
+//! ([`crate::power::shaft`], `steam-and-coal-power` design 7) or, where a
+//! save has one on a power line, by that line
+//! ([`crate::power::node_kind`]). Their queues run on their work clocks and
+//! so stand still with no drive.
 
 use crate::terrain::Material;
 
@@ -19,7 +22,7 @@ pub const BLOCKS: [Material; 7] = [
     Material::TarKiln,
 ];
 
-/// The ones that run only on power from the line.
+/// The ones that run only while a shaft or a line drives them.
 pub const POWERED: [Material; 2] = [Material::AdvancedBlastFurnace, Material::RollingMill];
 
 #[cfg(test)]

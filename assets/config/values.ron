@@ -135,6 +135,12 @@
         ("wheel", 12, goods),
         ("hand-cart", 45, goods),
         ("horse-cart", 90, goods),
+        // ---- land-transport design 22: the railway
+        ("rail-track", 6, goods),
+        ("rail-wheel", 18, goods),
+        ("wagon", 140, goods),
+        ("coach", 180, goods),
+        ("tank-engine", 600, goods),
         // ---- player-building design B8: a door, planks and an iron fitting
         ("door", 24, goods),
         // ---- goods: furniture (`furniture` design 2), by their planks.
@@ -328,6 +334,9 @@
         ("block:glass kiln", 70, goods),
         ("block:loom", 60, goods),
         ("block:tar kiln", 70, goods),
+        // ---- steam-and-coal-power: the boiler and the engine.
+        ("block:steam boiler", 260, goods),
+        ("block:steam engine", 300, goods),
         // ---- vehicle-yards 11.1: a hex ship's blocks (a made good's
         // worth is derived from its recipe).
         ("ship-keel", 32, goods),

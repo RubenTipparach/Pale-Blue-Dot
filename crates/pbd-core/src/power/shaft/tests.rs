@@ -420,3 +420,49 @@ fn a_shafts_end_or_a_gearbox_reaches_a_station() {
     assert!(!reaches(here, L + 1, &ring, &at(&[(0, 1, M::Gearbox)])));
     assert!(!reaches(here, L, &ring, &at(&[])));
 }
+
+/// `steam-and-coal-power` design 5 and 7: a steam engine is a source and
+/// the rolling mill and the advanced blast furnace consumers, each with its
+/// row; one engine's 8 kW rolls at full share, and both smelters at work on
+/// it (9 kW asked) run at 85%. With no steam nothing moves.
+#[test]
+fn a_steam_engine_drives_the_steel_ladders_second_rung() {
+    let of = |m: Material, q: i32| Piece::of_block(m, cell(q, 0), L).unwrap();
+    let engine = of(Material::SteamEngine, 0);
+    assert_eq!(engine.kind, PieceKind::Source);
+    let mill = of(Material::RollingMill, 3);
+    let furnace = Piece::of_block(Material::AdvancedBlastFurnace, cell(2, 1), L).unwrap();
+    assert_eq!(mill.kind, PieceKind::Consumer);
+    assert_eq!(furnace.kind, PieceKind::Consumer);
+    let s = PowerSettings::default();
+    let row = |m: Material| s.appliance(shaft_code(m).unwrap()).unwrap().draw_kw;
+    assert_eq!(row(Material::RollingMill), 5.0);
+    assert_eq!(row(Material::AdvancedBlastFurnace), 4.0);
+    assert_eq!(drive_name(Material::RollingMill), Some("rolling-mill"));
+    assert_eq!(
+        drive_name(Material::AdvancedBlastFurnace),
+        Some("shaft-furnace")
+    );
+    // engine - shaft - gearbox - mill, the furnace on the gearbox's side 1.
+    let pieces = [engine, shaft(1, 0, 0), gearbox(2, 0), mill, furnace];
+    let n = nets(&pieces);
+    let net = n.network(engine.id).unwrap();
+    assert_eq!(n.network(mill.id), Some(net));
+    assert_eq!(n.network(furnace.id), Some(net));
+    let run = |kw: f32, loads: &[(u64, f32)]| {
+        let supply = [(engine.id, kw)].into_iter().collect();
+        let loads = loads.iter().copied().collect();
+        tick(&n, &supply, &loads, &s)[&net]
+    };
+    // One shaft cell and a gearbox: 8 * 0.995 * 0.97 = 7.72 kW for 5.
+    let rolling = run(8.0, &[(mill.id, 5.0)]);
+    assert!(rolling.turns());
+    assert_eq!(rolling.share, s.full());
+    // Both at work: 7.72 of 9 asked, 17 twentieths.
+    let both = run(8.0, &[(mill.id, 5.0), (furnace.id, 4.0)]);
+    assert_eq!(both.share, 17);
+    // The fire out: nothing turns and nothing is rolled.
+    let cold = run(0.0, &[(mill.id, 5.0)]);
+    assert!(!cold.turns());
+    assert_eq!(cold.share, 0);
+}

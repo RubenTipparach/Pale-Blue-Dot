@@ -393,7 +393,7 @@ fn the_sun_is_drawn_from_outside_the_shell_by_its_own_quad() {
     for line in [
         "if (length(camera) < sky.atmosphere.x) {",
         "let light = sun_disc_light(clamp(dot(direction,sun),-1.0,1.0),camera,sun);",
-        "let handover = smoothstep(0.0,GROUND_HANDOVER_M,max(altitude-shell,0.0));",
+        "let handover = smoothstep(0.0,handover_m(),max(altitude-shell,0.0));",
         "let through = mix(vec3<f32>(1.0),exp(-beta*depth),handover);",
         "return vec4<f32>(light.rgb*through,0.0);",
     ] {

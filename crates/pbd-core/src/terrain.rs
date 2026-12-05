@@ -251,6 +251,13 @@ pub enum Material {
     /// A water wheel: the mill's wheel on a timber frame, with no house and
     /// no dynamo. A source for a shaft network only.
     WaterWheel = 103,
+    // `steam-and-coal-power` design 4 and 5: steam on the shaft network.
+    /// A steam boiler: a station fired with fuel and a bucket of water. It
+    /// steams while a firing burns.
+    SteamBoiler = 104,
+    /// A steam engine: beside a steaming boiler it is a source for a shaft
+    /// network, with no wind and no river.
+    SteamEngine = 105,
     /// Flowing water (`water-flow`): Luanti's flowing liquid on the hex grid,
     /// at a level from 7 (beside its source) down to 0, a thin film. A
     /// `Fall` is the same with Luanti's "flowing down" set: the cell below is
@@ -399,6 +406,8 @@ impl Material {
                 | Material::Gearbox
                 | Material::ShaftTrestle
                 | Material::WaterWheel
+                | Material::SteamBoiler
+                | Material::SteamEngine
         )
     }
 
@@ -473,7 +482,7 @@ impl Material {
     /// Every material, in code order. Codes need not be contiguous: two
     /// branches each take their own numbers, and a gap is a code another
     /// build holds.
-    pub const ALL: [Material; 71] = [
+    pub const ALL: [Material; 73] = [
         Material::Air,
         Material::Stone,
         Material::Soil,
@@ -545,6 +554,8 @@ impl Material {
         Material::Gearbox,
         Material::ShaftTrestle,
         Material::WaterWheel,
+        Material::SteamBoiler,
+        Material::SteamEngine,
     ];
 
     /// Every light, in material order. The column pass's lamp kind is the
@@ -718,6 +729,8 @@ pub fn material_code(material: Material) -> u8 {
         Material::Gearbox => 101,
         Material::ShaftTrestle => 102,
         Material::WaterWheel => 103,
+        Material::SteamBoiler => 104,
+        Material::SteamEngine => 105,
         // Flowing water (`water-flow` E4): 64 + level, 72 + level falling,
         // the material's own code, far from the blocks' run.
         flowing @ crate::flowing_water!() => flowing as u16 as u8,
@@ -797,6 +810,8 @@ pub fn material_of(code: u8) -> Option<Material> {
         101 => Material::Gearbox,
         102 => Material::ShaftTrestle,
         103 => Material::WaterWheel,
+        104 => Material::SteamBoiler,
+        105 => Material::SteamEngine,
         64..=79 => Material::flowing((code - 64) % 8, code >= 72),
         _ => return None,
     })

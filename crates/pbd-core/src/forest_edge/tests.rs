@@ -348,3 +348,39 @@ fn the_bands_are_pinned() {
 
 const SEQUOIA_V4_BAND_DIGEST: u64 = 17111098475337979155;
 const SOLARIA_V5_BAND_DIGEST: u64 = 4167864395150231721;
+
+/// The far canopy (design 58, the seamless arrival): its shading is the
+/// shader's, its cover grows with the density and the view's slant, and a
+/// full cover is the crowns' shaded colour.
+#[test]
+fn the_far_canopy_is_the_shader_s() {
+    use crate::tree_kit::{CANOPY_GAP_SHADE, CANOPY_SHADE, Canopy, canopy_cover, canopy_over};
+    let surface = include_str!("../../../../assets/shaders/planet_surface.wgsl");
+    for line in [
+        format!("const CANOPY_SHADE: f32 = {CANOPY_SHADE:?};"),
+        format!("const CANOPY_GAP_SHADE: f32 = {CANOPY_GAP_SHADE:?};"),
+        "let cover = 1.0 - exp(-f32(density)/256.0*(c.w + side*tan_view));".to_string(),
+        "let gaps = albedo*(1.0 - CANOPY_GAP_SHADE*k);".to_string(),
+        "return mix(gaps, crown, k);".to_string(),
+    ] {
+        assert!(surface.contains(&line), "{line}");
+    }
+    let c = Canopy {
+        colour: [0.4, 0.1, 0.05],
+        top_m2: 40.0,
+        side_m2: 30.0,
+    };
+    let cell = 3.9;
+    assert_eq!(canopy_cover(0.0, &c, cell, 0.0), 0.0);
+    let (a, b, slant) = (
+        canopy_cover(20.0, &c, cell, 0.0),
+        canopy_cover(60.0, &c, cell, 0.0),
+        canopy_cover(20.0, &c, cell, 2.0),
+    );
+    assert!(0.0 < a && a < b && b < 1.0 && a < slant, "{a} {b} {slant}");
+    let full = canopy_over([0.5; 3], c.colour, 1.0);
+    for (f, k) in full.iter().zip(c.colour) {
+        assert!((f - k * CANOPY_SHADE).abs() < 1e-6);
+    }
+    assert_eq!(canopy_over([0.5; 3], c.colour, 0.0), [0.5; 3]);
+}

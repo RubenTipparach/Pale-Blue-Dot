@@ -97,5 +97,10 @@
         (code: "shaft-grinder", draw_kw: 2.0, time_scale: Some(0.5)),
         (code: "shaft-mixer", draw_kw: 2.5, time_scale: Some(0.5)),
         (code: "shaft-saw", draw_kw: 2.0),
+        // The rolling mill and the advanced blast furnace beside a shaft's
+        // end or a gearbox (`steam-and-coal-power` design 7): the draws
+        // they have on the line.
+        (code: "shaft-rolling-mill", draw_kw: 5.0),
+        (code: "shaft-blast-furnace", draw_kw: 4.0),
     ],
 )

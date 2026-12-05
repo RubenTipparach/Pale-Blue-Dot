@@ -80,6 +80,12 @@ const SUN_COLOUR: vec3<f32> = vec3<f32>(1.0,0.93,0.80);
 const GROUND_RAYLEIGH_GAIN: f32 = 0.0795775;
 const GROUND_GAIN_FROM: f32 = 0.3;
 const GROUND_HANDOVER_M: f32 = 200.0;
+// `intro-cutscene` design 58: the climb it takes is at least what the eye
+// covers in `sky::HANDOVER_S` at its own rate (`sky.city.w`, metres): the
+// owner's 200 m at a walker's or a flier's pace, and a second's worth of the
+// saucer's fall, which crossed 200 m between two frames, so the veil over
+// the ground went off in one.
+fn handover_m() -> f32 { return max(GROUND_HANDOVER_M, sky.city.w); }
 // Farther out the tint over the ground thins again (the owner, from orbit:
 // "it should read more as blueish green still from a distance"): from the
 // full tint FAR_FROM_M past the shell to ORBIT_GROUND_GAIN of it by FAR_TO_M.
@@ -188,7 +194,7 @@ fn fragment(in: SunVaryings) -> @location(0) vec4<f32> {
     }
     let beta = sky.scatter.xyz*sky.atmosphere.z+vec3<f32>(sky.atmosphere.w);
     let altitude = max(length(camera)-sky.center_radius.w,0.0);
-    let handover = smoothstep(0.0,GROUND_HANDOVER_M,max(altitude-shell,0.0));
+    let handover = smoothstep(0.0,handover_m(),max(altitude-shell,0.0));
     let through = mix(vec3<f32>(1.0),exp(-beta*depth),handover);
     return vec4<f32>(light.rgb*through,0.0);
 }
@@ -284,7 +290,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // GROUND_HANDOVER_M, and with it the haze's colour goes from the sky's to
     // the dome's own blue tint, the look the owner kept.
     let past_shell = max(altitude-shell,0.0);
-    let handover = smoothstep(0.0,GROUND_HANDOVER_M,past_shell);
+    let handover = smoothstep(0.0,handover_m(),past_shell);
     let limb_light = smoothstep(GROUND_GAIN_FROM,0.94,column_opacity);
     let tint = mix(1.0,ORBIT_GROUND_GAIN,smoothstep(FAR_FROM_M,FAR_TO_M,past_shell));
     let rayleigh_gain = select(1.0,

@@ -35,48 +35,89 @@ Phase 5, but for the hand cart and the horse cart, which are phase 3 (owner,
 Design 15 to 24. Supersedes the four tasks this section held (track
 pieces, cut and fill, platforms, the three cars).
 
-- [x] 3.1 The write-up: design 15 to 24, the spec delta, these tasks.
+- [x] 3.1 The write-up: design 15 to 25, the spec delta, these tasks.
       Verify: `openspec validate --all`.
-- [ ] 3.2 `pbd_core::rail::track`: the chain-of-cells rule (straight or
+- [x] 3.2 `pbd_core::rail::track`: the chain-of-cells rule (straight or
       60 degrees, no pentagon, bends four cells apart), the rounded centre
       line, the derived grade and bank, the record. Verify: core tests
       that a hexagon of six bends closes, a sharp turn, a pentagon and a
       close bend are refused, a terrace is climbed at one in eight, a bank
-      over 3 m is refused, the arc's radius is near 9.8 m, and the record
-      reads back.
-- [ ] 3.3 `pbd_core::rail::train`: cars and trains as records, the
+      over 3 m is refused, the arc's radius is as measured (about 7.7 m,
+      design 25), and the record reads back. Proven: `rail::tests` in
+      `pbd-core` (10).
+- [x] 3.3 `pbd_core::rail::train`: cars and trains as records, the
       kinematic step (regulator, load, grade, no steam), the buffer stop,
       coupling on meeting, uncoupling, the tender by `steam::Tender`.
       Verify: core tests of each.
-- [ ] 3.4 The goods, recipes, values, names and icons (`rail-track`,
+- [x] 3.4 The goods, recipes, values, names and icons (`rail-track`,
       `rail-wheel`, `wagon`, `coach`, `tank-engine`). Verify: the recipe
       book, goods, values, trade and locale tests.
-- [ ] 3.5 `tools/art/rail_models.py` bakes the engine, coach, wagon, the
+- [x] 3.5 `tools/art/rail_models.py` bakes the engine, coach, wagon, the
       two wheels and the buffer stop into `rail_props.glb`. Verify: its
       `--check`, and a model test that every part reads, is textured and
       has whole normals.
-- [ ] 3.6 The app: laying and taking up track, its span drawn lit as the
+- [x] 3.6 The app: laying and taking up track, its span drawn lit as the
       terrain is, platforms' edges. Verify: app tests that a laid track
       is in the save and back on reopening, and that a refused lay keeps
       the good.
-- [ ] 3.7 The app: setting cars down, boarding, driving, stoking and
+- [x] 3.7 The app: setting cars down, boarding, driving, stoking and
       filling, the wagon's hold, coupling and uncoupling, taking a car
       up. Verify: app tests that a train left with a loaded wagon is where
       it was on reopening, that stepping down keeps the record, that a
       stoke takes the fuel and a fill gives the bucket back.
-- [ ] 3.8 The `station` preset in the building planner. Verify: the
+- [x] 3.8 The `station` preset in the building planner. Verify: the
       preset tests.
-- [ ] 3.9 An old save opens unchanged. Verify: an app test that a save
+- [x] 3.9 An old save opens unchanged. Verify: an app test that a save
       with no rail record reads the same records after the rail systems
-      have run.
-- [ ] 3.10 A Rail branch of the infrastructure missions (design 24),
-      after the Steam branch lands.
+      have run. 3.5 to 3.9 proven: `rail::tests` in `pbd-app` (7).
+      How the span, the cars and the platform edges look is 3.12's.
 - [ ] 3.11 Switches and sidings off one track; signals. Not designed
       (design 16); wait for a mockup.
 - [ ] 3.12 How it looks and plays: the track's span, the three cars, the
       wheels turning, a train driven round a loop and up a grade, a
       platform's edge, by day and at night; a train seen moving by a
       joined player. For the desktop session's playtest.
+
+### The rest of the railway (owner, 2026-12-05: "Build the rest of train stuff.")
+
+Design 26 to 34.
+
+- [x] 3.13 The write-up: design 26 to 34, the spec deltas, these tasks.
+      Verify: `openspec validate --all`.
+- [ ] 3.14 Design 26: the cars read "Freight car", "Passenger car" and
+      "Tank engine". Verify: the locale test, and a test that the three
+      kinds are all there are.
+- [ ] 3.15 Design 27: the coal cart. Verify: core and app tests of a
+      stroke from the freight car behind and the one ahead, each refusal,
+      and a saved engine keeping its fire.
+- [ ] 3.16 Design 28: two tracks join. Verify: core tests of a join in
+      line, turned round, refused, and of a join cut short read back; an
+      app test that a train on the joined track is where it was after a
+      reload.
+- [ ] 3.17 Design 29 and 30: smoke and the lamp, the lamp baked on the
+      engine. Verify: `rail_models.py --check`, tests of the puff's
+      timing and of the lamp lit only at night with fire.
+- [ ] 3.18 Design 31: the four cues, cut from CC0 recordings, with their
+      rows and sources. Verify: the cue book test, `inspect_sfx.py check`.
+- [ ] 3.10 Design 32: the Rail branch (this was the task left open on
+      2026-12-04). Verify: the tree's count test and a test that each
+      mission is done by its events.
+- [ ] 3.19 Design 33: rail records and a moving train sent to a joined
+      player, protocol 13. Verify: protocol round trips, server tests of
+      what is published and to whom, app tests of a joined game following
+      a train and refusing to write.
+- [ ] 3.20 Design 34: old saves. Verify: an app test that a save from
+      before this round reads the same records after the rail systems
+      have run.
+- [ ] 3.21 How the rest looks, sounds and plays: a join laid, the coal
+      cart shovelled from, smoke trailing, the lamp at night, the four
+      sounds heard, the Rail missions played through, a train driven past
+      a joined player (the Mac hosting, the laptop joining). For the
+      desktop session's playtest.
+- [x] 3.22 Design 35: `--lay-rail <cells> [metres]`, a capture instrument
+      that lays a straight track and sets the three cars on it coupled.
+      Verify: an app test that it leaves one track of that length and one
+      train of the three cars, on the save.
 
 ## 4. Verification (waits for phase 5)
 

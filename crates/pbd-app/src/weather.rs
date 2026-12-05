@@ -224,6 +224,15 @@ fn sample_field(
     let thin = crate::sky::cloud_cover();
     weather.rain *= thin * thin;
     weather.cover *= thin;
+    // Over the deck nothing is over the eye (`intro-cutscene` design 58): the
+    // cover a whole frame is lit under (the sea's sun, the sky, the haze) is
+    // the cover over the camera, and above the clouds' tops it is none, so
+    // the planet seen from above is lit as its far sphere is, and a cloud
+    // cell's edge crossed far over the deck does not dim the whole world.
+    if !crate::sky::handover_old() {
+        weather.cover *=
+            above_deck_share(body_local.length() as f32 - crate::planet::planet_radius());
+    }
     let cell = field::CloudCell {
         cover: weather.cover,
         ..b
@@ -1284,5 +1293,43 @@ mod tests {
         let clear = rain_sky_light(1.0, 0.0);
         assert!(clear.min_element() >= 0.0 && clear.max_element() <= 1.0);
         assert!(rain_sky_light(-0.5, 1.0).max_element() < storm.max_element());
+    }
+}
+
+/// How much of the cover under the camera is over it, by its height over the
+/// sea (`intro-cutscene` design 58): all of it under the clouds' base, none
+/// over their tops, and in the layer as much as lies over the eye.
+pub fn above_deck_share(altitude_m: f32) -> f32 {
+    let base = crate::sky::cloud_radius() - crate::planet::planet_radius();
+    1.0 - smoothstep_f(base, base + crate::sky::CLOUD_THICKNESS, altitude_m)
+}
+
+fn smoothstep_f(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[cfg(test)]
+mod deck_tests {
+    use super::*;
+
+    /// `intro-cutscene` design 58: under the clouds the cover is over the
+    /// eye; over their tops none is, eased through the layer.
+    #[test]
+    fn over_the_deck_no_cover_is_over_the_eye() {
+        let base = crate::sky::cloud_radius() - crate::planet::planet_radius();
+        let top = base + crate::sky::CLOUD_THICKNESS;
+        assert_eq!(above_deck_share(0.0), 1.0);
+        assert_eq!(above_deck_share(base), 1.0);
+        assert_eq!(above_deck_share(top), 0.0);
+        assert_eq!(above_deck_share(3_000.0), 0.0);
+        let mid = above_deck_share(0.5 * (base + top));
+        assert!((mid - 0.5).abs() < 1e-3, "{mid}");
+        let mut last = 1.0;
+        for h in 0..1000 {
+            let s = above_deck_share(h as f32);
+            assert!(s <= last + 1e-6);
+            last = s;
+        }
     }
 }

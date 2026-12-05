@@ -19,21 +19,24 @@ SHALL make steel in larger charges on power.
   1 coke in the pack
 - **THEN** they are taken and 2 steel ingots come out when it finishes
 
-### Requirement: The rolling mill needs hydro power
+### Requirement: The rolling mill needs a drive
 
 A rolling mill SHALL roll steel ingots into steel bars and steel plates only
-while it is powered from a hydro dam, and a coal plant SHALL need steel bar
-and steel plate to build.
+while it is driven: by a turning shaft network it is on, or, where a save
+already has one on a power line, by that line (`steam-and-coal-power`
+design 7, which replaced "only while it is powered from a hydro dam" on the
+owner's word of 2026-12-04, "no electrical stuff yet, still mechanical").
 
-#### Scenario: A mill with no power
+#### Scenario: A mill with no drive
 
-- **WHEN** a rolling mill has steel ingots queued and no power reaches it
+- **WHEN** a rolling mill has steel ingots queued and neither a turning
+  shaft nor a powered line reaches it
 - **THEN** it rolls nothing and shows that it has no power
 
-#### Scenario: A powered mill
+#### Scenario: A driven mill
 
-- **WHEN** power from a hydro dam reaches the mill and 2 steel ingots are
-  queued for plate
+- **WHEN** a turning shaft reaches the mill and 2 steel ingots are queued
+  for plate
 - **THEN** they are taken and 1 steel plate comes out when it finishes
 
 ### Requirement: Glass is made from sand
