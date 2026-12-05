@@ -1204,3 +1204,96 @@ Proved by unit tests (`yard::tests`: the nearest piece the stages allow,
 built and placeless pieces passed over, the next stage once one is done, a
 house's piece always open, the refusal's count). How it reads in the
 world is for the desktop's playtest.
+
+## Hammer markers: where to finish (owner, 2026-12-04)
+
+The owner, at the same shipyard after the NEXT PIECE tick went in: "can you
+try and use something and see if the markers show up for where to finish
+the build? I feel like these should be like hammer icons telling you where
+to go to finish".
+
+**What Part 1 found** (stills in `docs/screenshots/shipyard-markers/`,
+`before-*.png`, the owner's `yard-cp` save at 162/167, GPU captures): the
+compass's tick is there and points one way, but it is one tick on a strip
+at the top of the screen; the five pieces left read nowhere in the view.
+The ghosts that may be built now do swell, but a ghost 30 m off at night
+is a faint cyan tint, and a dig piece has no ghost worth the name (it is a
+cell of ground to take out). The player is told how many are left and
+roughly which way, never where each one stands.
+
+**The rule: one shared predicate.** `yard::open_pieces(pieces, built,
+distance, range_m, cap)` in the core returns a site's pieces that may be
+built now, nearest first, at most `cap`, within `range_m`. "May be built
+now" is the one rule `nearest_open` already uses (not built, allowed by
+`may_build_in` at the site's stage; a house's, wall's or well's piece
+always is); `nearest_open` and `open_pieces` share it (`is_open`), so the
+compass, the markers and the bot cannot disagree.
+
+**Which site.** The player's site is the one `next_piece_near` already
+picks: every site with a piece within `ghost_reach_m`, the one whose open
+piece is nearest. Its open pieces get markers; no other site's do.
+
+**What a marker is.** A screen-space HUD icon, a UI node, never a 3D
+billboard (owner, through the coordinator: "the markers are on the UI
+layer, so they don't scale or do anything funny"):
+- the tool the piece wants, from the item icons the hotbar draws (their
+  1 px outline is a UI icon's, so it stays): a hammer for a wood piece, the
+  mallet for a stone piece (`costs.tool_of`), and for a dig piece the
+  shovel or the pickaxe by `Tool::for_material` of the block in the cell;
+- a fixed pixel size, a whole multiple of the UI kit's scale like the
+  hotbar's icons; it never changes size with distance and has no
+  perspective. Only its screen position follows the piece's aim point
+  (`reference`, the same point the tick uses);
+- no distance fade: shown inside `range_m`, gone past it.
+
+**How many.** At most `cap` (8) markers, the nearest open pieces first,
+so a 500-piece house site shows the eight next to the player, not a swarm.
+
+**Off screen.** The nearest open piece, when it is behind the player or
+outside the view, gets its icon pinned at the screen's side edge toward it (held in the middle band of the height, 0.3 to 0.7, off the compass and the hotbar) with
+the compass's own pointer (`compass-pointer`) beside it turned to point
+the way, so the player knows which way to turn. Only the nearest one; the
+others show when turned to.
+
+**Never over a panel.** The markers show only while playing on foot with
+no panel or menu open: the game's own `Screen::Playing` and the walker's
+captured cursor, the state every panel already sets, never a list of
+panels. On the plain HUD their root sits at a global z below every HUD
+panel (`GlobalZIndex(-1)`), so the site panel, the missions, the hotbar
+and the compass draw over them.
+
+**Cost.** A fixed pool of `cap` + 1 nodes spawned once; nothing spawned
+or despawned in play. The open pieces are chosen every
+`refresh_s` (0.25 s; a dig piece's block is read from the world for its
+icon, only for the chosen few), and each frame only the chosen pieces are
+projected (`world_to_viewport`) and their nodes moved, written only on a
+change.
+
+**Captures.** The markers are HUD like the compass and the site panel,
+and show wherever those show, captures included; a demo that wants a
+clean frame hides the HUD as it does now.
+
+**Tunables** in `building_planner.ron`, `markers: (range_m, cap,
+size_px, edge_px, refresh_s)`, validated.
+
+Proved by unit tests (`yard::tests`: which pieces get a marker, nearest
+first, capped, in range, a held stage's pieces left out). How they read in
+the world: after stills at the same spots, `after-*.png`.
+
+**The UI's layers (owner, 2026-12-04).** The owner's order, top to bottom:
+menu, map, pack, goals and compass (the HUD), then the overlay (the
+markers). The game had no shared z-order, only numbers set screen by
+screen, so it is now one enum, `ui_kit::UiLayer` (`Overlay` -1, `Hud` 0,
+`Pack` 20, `Map` 30, `Menu` 40), and the markers take `Overlay`. The other
+screens are not moved to it in this change; where they stand today:
+- match the order: the HUD roots (compass, hotbar, site panel) at the
+  default 0; the station screens and talk (`menu::layer()` at 10), the
+  map (9) and the pause blackout (9) all above the HUD;
+- do not match: the map (9) sits *under* the pack (`pack.rs` 10, its
+  drag layer 20) and the menus (`timber_layer` 10), where the owner wants
+  it over the pack; the missions panel (`missions.rs` 12) and the mission
+  tree (11, 12, 30) and the path picker (12, 25) sit above the pack and
+  the menus though they are goals (HUD); toasts (6), the equipment panels
+  (5, 15), the survival HUD (5, 10) and the husbandry hearts (5) are HUD
+  above 0; growth tree 11, chat 8 and survival places 10 are unplaced.
+  Moving each onto `UiLayer` is a later change.

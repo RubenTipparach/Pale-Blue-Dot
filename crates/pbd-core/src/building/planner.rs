@@ -118,6 +118,24 @@ pub struct Tunables {
     pub cost_scale: f32,
     /// Town walls and wells (design 21).
     pub walls: WallTunables,
+    /// The tool icons over the pieces to build now ("Hammer markers").
+    pub markers: MarkerTunables,
+}
+
+/// The hammer markers ("Hammer markers: where to finish").
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkerTunables {
+    /// Metres: the farthest piece that gets a marker.
+    pub range_m: f32,
+    /// Markers at most, nearest first.
+    pub cap: usize,
+    /// UI pixels (scaled by `UiScale`, as the hotbar is): an icon's side.
+    pub size_px: u32,
+    /// UI pixels: the off-screen marker's inset from the screen edge.
+    pub edge_px: u32,
+    /// Seconds between choosing which pieces are marked.
+    pub refresh_s: f32,
 }
 
 impl Tunables {
@@ -141,6 +159,12 @@ impl Tunables {
             ));
         }
         unit("refund_share", self.refund_share)?;
+        let m = &self.markers;
+        if !(m.range_m > 0.0) || !(m.refresh_s > 0.0) || m.size_px == 0 || m.cap > 32 {
+            return Err(format!(
+                "markers {m:?}: range and refresh above 0, size above 0, cap 0..32"
+            ));
+        }
         for c in &self.ghost_tint {
             unit("ghost_tint", *c)?;
         }

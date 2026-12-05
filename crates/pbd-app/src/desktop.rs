@@ -62,6 +62,7 @@ mod sea_gather;
 mod ship_breaking;
 mod ship_builder;
 mod showcase;
+mod site_markers;
 mod slots;
 // Advanced smelting's stations drawn (`advanced-smelting`).
 mod smelting;
@@ -2128,6 +2129,7 @@ pub fn run(args: &[String]) {
     .add_plugins(furniture::plugin)
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
+    .add_plugins(site_markers::plugin)
     // A shipyard's dock: its gate and pump (`vehicle-yards` design 11).
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)

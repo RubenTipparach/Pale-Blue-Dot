@@ -294,6 +294,38 @@ pub fn nearest_open<'a>(
     best
 }
 
+/// A site's pieces that may be built now, nearest first, within
+/// `range_m` and at most `cap` of them ("Hammer markers: where to finish",
+/// `building-planner` design). The same rule as [`nearest_open`]: not
+/// built, allowed by the stage order, with a place (`distance` is `Some`).
+/// Ties keep the site's own order.
+pub fn open_pieces<'a>(
+    pieces: impl IntoIterator<Item = &'a Piece> + Clone,
+    built: &BTreeMap<u64, Piece>,
+    distance: impl Fn(&Piece) -> Option<f32>,
+    range_m: f32,
+    cap: usize,
+) -> Vec<(&'a Piece, f32)> {
+    if cap == 0 {
+        return Vec::new();
+    }
+    let now = stage(pieces.clone(), built);
+    let mut out: Vec<(&'a Piece, f32)> = pieces
+        .clone()
+        .into_iter()
+        .filter(|p| !super::site::is_built(built, p))
+        .filter_map(|p| {
+            distance(p)
+                .filter(|d| d.is_finite() && *d <= range_m)
+                .map(|d| (p, d))
+        })
+        .filter(|(p, _)| may_build_in(now, pieces.clone(), built, p).is_ok())
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out.truncate(cap);
+    out
+}
+
 /// What a finished yard's works say while pieces are left (owner,
 /// 2026-12-04: "I'm not told where to go to fix it"): how many, or the
 /// plain refusal when none is (a piece marked to take down).
@@ -412,6 +444,48 @@ mod tests {
         let (p, d) = nearest_open(pieces.iter(), &BTreeMap::new(), at).expect("open");
         assert_eq!(*p, pieces[1]);
         assert_eq!(d, 3.0);
+    }
+
+    #[test]
+    fn markers_go_on_the_open_pieces_nearest_first() {
+        // The bay waits on the structure; the built pump house has none.
+        let pieces = [
+            yard_piece(1, Part::Scaffold),
+            yard_piece(30, Part::Office),
+            yard_piece(12, Part::PumpHouse),
+            yard_piece(20, Part::Gantry),
+        ];
+        let built = built_of(&[&pieces[2]]);
+        let marked = open_pieces(pieces.iter(), &built, by_cell, 100.0, 8);
+        let ids: Vec<u64> = marked.iter().map(|(p, _)| p.id()).collect();
+        assert!(!ids.contains(&pieces[0].id()), "a held stage's piece");
+        assert!(!ids.contains(&pieces[2].id()), "a built piece");
+        assert!(!ids.is_empty());
+        assert!(marked.windows(2).all(|w| w[0].1 <= w[1].1), "nearest first");
+        // Each marked piece is one nearest_open would also offer.
+        let (first, _) = nearest_open(pieces.iter(), &built, by_cell).expect("open");
+        assert_eq!(marked[0].0, first);
+    }
+
+    #[test]
+    fn markers_are_capped_and_kept_in_range() {
+        let pieces: Vec<Piece> = (1..=20)
+            .map(|c| Piece::new("stone", Shape::Floor { cell: c, layer: 1 }))
+            .collect();
+        let at = |p: &Piece| match p.shape {
+            Shape::Floor { cell, .. } => Some(cell as f32),
+            _ => None,
+        };
+        let none = BTreeMap::new();
+        let marked = open_pieces(pieces.iter(), &none, at, 100.0, 5);
+        let d: Vec<f32> = marked.iter().map(|m| m.1).collect();
+        assert_eq!(d, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        let near = open_pieces(pieces.iter(), &none, at, 3.5, 8);
+        assert_eq!(near.len(), 3);
+        assert!(open_pieces(pieces.iter(), &none, at, 100.0, 0).is_empty());
+        // A placeless piece gets no marker.
+        let placeless = open_pieces(pieces.iter(), &none, |_| None, 100.0, 8);
+        assert!(placeless.is_empty());
     }
 
     #[test]

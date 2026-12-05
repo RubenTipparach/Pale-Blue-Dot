@@ -14,7 +14,15 @@
     ghost_reach_m: 40.0,         // metres: how near the ghost and the HUD show
     ghost_night: 0.12,           // 0..1: the ghost's brightness at night against the day's
     ghost_pulse: 0.6,            // 0..1: how far a buildable ghost swells above its opacity
-    ghost_pulse_s: 1.6,          // seconds: one swell of a buildable ghost and back
+    ghost_pulse_s: 1.6,
+    // The tool icons over the pieces to build now ("Hammer markers").
+    markers: (
+        range_m: 60.0,           // metres: the farthest piece marked
+        cap: 8,                  // markers at most, nearest first
+        size_px: 32,             // UI pixels: an icon's side, twice the 16 px art (as large as a hotbar icon reads)
+        edge_px: 24,             // UI pixels: the off-screen marker's inset from the edge
+        refresh_s: 0.25,         // seconds: how often the marked pieces are chosen
+    ),          // seconds: one swell of a buildable ghost and back
     strokes: (wall: 2, floor: 1, roof_cell: 1, stair: 2, post: 1, lantern: 1, door: 1, rampart: 2, tower: 4, well: 2), // halved (owner, 2026-12-04: "too many hammer strikes, maybe like half that")
     stroke_s: 0.5,               // seconds: the beat of the mallet and every hammer
     first_stroke_s: 0.23,        // seconds: the first stroke after F (a swing's windup, anticipation and hit)

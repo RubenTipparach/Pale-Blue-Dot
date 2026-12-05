@@ -1585,3 +1585,36 @@ mod tests {
         }
     }
 }
+
+/// The UI's layers, lowest first (owner, 2026-12-04: "menu, map, pack,
+/// goals/compass, then overlay"): a node's `GlobalZIndex` comes from its
+/// layer, so a higher layer always draws over a lower one. Only the
+/// hammer markers take theirs from here so far; the screens that still set
+/// their own number are listed in `building-planner` design, "Hammer
+/// markers: where to finish".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UiLayer {
+    /// Markers over the world: under every panel.
+    Overlay,
+    /// The HUD: missions, the compass, the site panel, the hotbar.
+    Hud,
+    /// The pack.
+    Pack,
+    /// The map.
+    Map,
+    /// The menus: pause, settings, the stations' screens.
+    Menu,
+}
+
+impl UiLayer {
+    /// The layer's `GlobalZIndex`.
+    pub const fn z(self) -> GlobalZIndex {
+        GlobalZIndex(match self {
+            UiLayer::Overlay => -1,
+            UiLayer::Hud => 0,
+            UiLayer::Pack => 20,
+            UiLayer::Map => 30,
+            UiLayer::Menu => 40,
+        })
+    }
+}
