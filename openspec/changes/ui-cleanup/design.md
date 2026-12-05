@@ -738,3 +738,12 @@ The plan, keeping the board's shape, size, slices and carving:
   steps), where white would read at about 2.4:1 and the dark cut at over 7.
 
 Nothing else on the frames changes.
+
+## 12. The close on the frame's corner (owner, 2026-12-05)
+
+The owner, on the game's pack and craft capture with the X inside the
+craft frame's top-right corner: "Why not just put the x on the corner?".
+The close moves onto the frame's corner: its 16 px square stands 3 native
+px past the frame's top and right edges, over the corner of the moulding
+(`ui_kit::CLOSE_OUT`), on every panel that has one. Design 1.1's place on
+the inset is replaced; the piece, its states and what it does are not.

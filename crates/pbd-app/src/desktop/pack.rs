@@ -1132,8 +1132,8 @@ mod tests {
             5,
             "an oak lintel over each column, STATS, PACK and CRAFT, over a raft's HOLD and over a chest"
         );
-        // One square close per lintelled panel, standing inside its frame
-        // (`ui-cleanup` design 1.1; `one_close_x` shows the rightmost).
+        // One square close per lintelled panel, on its frame's corner
+        // (`ui-cleanup` design 12; `one_close_x` shows the rightmost).
         let mut xs = world.query_filtered::<(&ChildOf, &Node, &ImageNode), With<menu::CloseX>>();
         let xs: Vec<(Entity, Node, Handle<Image>)> = xs
             .iter(world)
@@ -1141,7 +1141,6 @@ mod tests {
             .collect();
         assert_eq!(xs.len(), 5, "STATS, PACK, CRAFT, HOLD and CHEST");
         let close = world.resource::<UiKit>().image("close-idle");
-        let inset = world.resource::<UiKit>().inset(Set::Stone);
         for (parent, node, image) in xs {
             assert_eq!(image, close, "the kit's square close");
             assert_eq!(
@@ -1149,7 +1148,13 @@ mod tests {
                 Some(rock.clone()),
                 "its parent is the frame"
             );
-            assert_eq!((node.top, node.right), (px(inset), px(inset)));
+            assert_eq!(
+                (node.top, node.right),
+                (
+                    px(-pbd_app::ui_kit::CLOSE_OUT),
+                    px(-pbd_app::ui_kit::CLOSE_OUT)
+                )
+            );
             assert_eq!((node.width, node.height), (px(16), px(16)));
         }
         // No rock is stretched: the hold and a container grow on the stone

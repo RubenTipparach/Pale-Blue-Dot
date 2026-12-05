@@ -871,14 +871,18 @@ pub fn close_button(kit: &UiKit, set: Set, at: Node) -> impl Bundle {
     )
 }
 
-/// Where a panel's close stands: in its top-right corner inside the frame,
-/// on the content inset's top and right lines (`ui-cleanup` design 1.1).
-pub fn close_corner(kit: &UiKit, set: Set) -> Node {
-    let inset = kit.inset(set);
+/// How far a panel's close stands out past the frame's top and right edges,
+/// native px: it sits on the frame's corner (`ui-cleanup` design 12).
+pub const CLOSE_OUT: f32 = 3.0;
+
+/// Where a panel's close stands: on the frame's top-right corner, over the
+/// moulding, standing [`CLOSE_OUT`] past its edges (owner, 2026-12-05: "Why
+/// not just put the x on the corner?"; `ui-cleanup` design 12).
+pub fn close_corner(_kit: &UiKit, _set: Set) -> Node {
     Node {
         position_type: PositionType::Absolute,
-        top: px(inset),
-        right: px(inset),
+        top: px(-CLOSE_OUT),
+        right: px(-CLOSE_OUT),
         width: px(CLOSE),
         height: px(CLOSE),
         ..default()

@@ -239,3 +239,7 @@ after screenshots goes with the after shots alone.
 - [x] 11.1 `oak/lintel` is the wood board; `stone/lintel` made from it in the STONE ramp by `ui_kit_finish.py`.
 - [x] 11.2 `title_board` takes the set: stone panels the stone board and `LABEL`, timber menus the oak board.
 - [ ] 11.3 For the desktop session's screenshots: the pack and craft boards in stone, the pause menu's still oak.
+
+## 12. The close on the corner (design 12)
+
+- [x] 12.1 `close_corner` stands the X on the frame's top-right corner, `CLOSE_OUT` past its edges; the pack test pins it.

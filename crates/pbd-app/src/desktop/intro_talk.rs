@@ -413,13 +413,7 @@ pub fn show(
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
     if let (Some((l, _)), Some(who), false) = (on, typing, held) {
         let index = lines.iter().position(|x| x == l).unwrap_or(0) as u64;
-        sfx.keep(
-            ("intro_talk", index),
-            "talk",
-            Where::Menu,
-            0.0,
-            PITCH[who],
-        );
+        sfx.keep(("intro_talk", index), "talk", Where::Menu, 0.0, PITCH[who]);
     }
     let want = on.map(|(l, n)| (l.t0.to_bits(), n.min(l.len()), 0));
     if shown.0 == want {
