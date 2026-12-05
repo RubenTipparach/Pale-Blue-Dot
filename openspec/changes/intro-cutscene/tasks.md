@@ -278,7 +278,7 @@ now." Written up in the design before code.
 - [x] 30.9 Stills of Asleep, the beam, Aboard, the question and the morning
   (`docs/screenshots/intro-engine/r6-*`; M4 Max, fast build, 2880 by
   1800 scaled to 1440 by 900).
-- [ ] 30.10 The game's own campfire cell drawn as the baked pit (a separate
+- [x] 30.10 The game's own campfire cell drawn as the baked pit (a separate
   change, taken in `cooking` design S9, tasks 10).
 - [ ] 30.11 The owner's look at the round-6 video (the coordinator records
   it once the three round-6 agents have landed).
