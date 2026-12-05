@@ -123,7 +123,7 @@ const FADE_IN_S: f64 = 1.0;
 pub const SKIP_HOLD_S: f32 = 1.0;
 
 /// How long the skip hint stays after the last press, then fades, s.
-const HINT_STAY_S: f32 = 2.5;
+const HINT_STAY_S: f32 = 3.0;
 const HINT_FADE_S: f32 = 0.5;
 
 /// Where the cutscene is.
@@ -529,7 +529,7 @@ pub fn start(
     if let Some(kit) = kit {
         let bar = talk::spawn_bar(&mut commands, &kit);
         commands.entity(bar).insert(IntroUi);
-        spawn_skip_hint(&mut commands, &kit, bar);
+        spawn_skip_hint(&mut commands, &kit);
     }
 }
 
@@ -605,6 +605,25 @@ pub fn save_roots(world: &mut World) {
     });
 }
 
+/// MEASUREMENT (design 59): `PBD_INTRO_PRESS_AT=<s>` counts as a key press
+/// as the cutscene's clock passes that time, for stills of the skip hint
+/// (a scripted run cannot press keys on this Mac). Unset, nothing.
+fn pressed_by_instrument(t: f64, dt: f32) -> bool {
+    static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    AT.get_or_init(|| {
+        std::env::var("PBD_INTRO_PRESS_AT")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+    })
+    .is_some_and(|at| {
+        let hit = t >= at && t - f64::from(dt) < at;
+        if hit {
+            info!("INTRO press (measurement) at {t:.2}");
+        }
+        hit
+    })
+}
+
 /// The keys under it (design 59): Space held for [`SKIP_HOLD_S`] skips it;
 /// any key (but Escape), mouse button or pad button shows the skip hint.
 /// Escape is left to the menus, which open the pause menu over it. Before
@@ -627,7 +646,8 @@ pub fn input(
     let dt = time.delta_secs();
     let pressed = keys.get_just_pressed().any(|k| *k != KeyCode::Escape)
         || mouse.get_just_pressed().next().is_some()
-        || pads.iter().any(|p| p.get_just_pressed().next().is_some());
+        || pads.iter().any(|p| p.get_just_pressed().next().is_some())
+        || pressed_by_instrument(intro.shown_t(), dt);
     intro.idle_s = if pressed { 0.0 } else { intro.idle_s + dt };
     if keys.pressed(KeyCode::Space) {
         intro.hold_s += dt;
@@ -655,13 +675,17 @@ pub struct SkipHintPart;
 #[derive(Component)]
 pub struct SkipHintFill;
 
-/// The hint's words' size, pt: the dialog bar's.
-const HINT_PT: f32 = 15.0;
+/// The hint's words' size, pt: a little under the dialog bar's.
+const HINT_PT: f32 = 12.0;
 
-/// "Hold Space to skip" in a stone frame over the dialog bar's right end,
-/// its bar under the words; hidden until a press (design 59). A child of the
-/// dialog bar's layer, shown whether a line is up or not, and gone with it.
-fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit, over: Entity) {
+/// The hint's gap from the screen's right and bottom edges, UI units.
+const HINT_EDGE: f32 = 8.0;
+
+/// "Hold Space to skip" in a small stone frame in the screen's bottom-right
+/// corner (the owner: "Space to skip should be on the corner"), its bar
+/// under the words; hidden until a press (design 59). The dialog bar stands
+/// clear above it (`intro_talk::BAR_BOTTOM`). Gone with the cutscene's UI.
+fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit) {
     use pbd_app::ui_kit::{self as ui, Set};
     let clear = Color::WHITE.with_alpha(0.0);
     let mut frame = kit.nine(Set::Stone, "frame");
@@ -673,12 +697,11 @@ fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit, over: 
     commands
         .spawn((
             SkipHint,
-            ChildOf(over),
+            IntroUi,
             Node {
                 position_type: PositionType::Absolute,
-                right: px(0),
-                bottom: percent(100),
-                margin: UiRect::bottom(px(4)),
+                right: px(HINT_EDGE),
+                bottom: px(HINT_EDGE),
                 ..default()
             },
             Visibility::Visible,
@@ -690,10 +713,10 @@ fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit, over: 
                     frame,
                     SkipHintPart,
                     Node {
-                        padding: UiRect::axes(px(12), px(9)),
+                        padding: UiRect::axes(px(9), px(6)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Stretch,
-                        row_gap: px(4),
+                        row_gap: px(3),
                         ..default()
                     },
                 ))
@@ -717,8 +740,8 @@ fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit, over: 
                             SkipHintPart,
                             Node {
                                 width: percent(100),
-                                height: px(10),
-                                padding: UiRect::new(px(5), px(5), px(3), px(4)),
+                                height: px(8),
+                                padding: UiRect::new(px(4), px(4), px(2), px(3)),
                                 ..default()
                             },
                         ))

@@ -233,8 +233,10 @@ pub struct DialogRest;
 #[derive(Component)]
 pub struct DialogFull;
 
-/// The bar's margin from the bottom, per cent of the screen (M41's 4%).
-const MARGIN_PCT: f32 = 4.0;
+/// The bar's gap from the bottom, UI units: clear above the skip hint in
+/// the corner below it (design 59; its 12 pt row, bar and frame, and its
+/// 8-unit edge, about 40 units), so the two never overlap at any width.
+pub const BAR_BOTTOM: f32 = 52.0;
 
 /// The bar's margins from the sides, per cent of the screen (design 44:
 /// the owner, "more padding on left and right too").
@@ -266,7 +268,7 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 position_type: PositionType::Absolute,
                 left: Val::Percent(SIDE_PCT),
                 right: Val::Percent(SIDE_PCT),
-                bottom: Val::Percent(MARGIN_PCT),
+                bottom: px_val(BAR_BOTTOM),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
