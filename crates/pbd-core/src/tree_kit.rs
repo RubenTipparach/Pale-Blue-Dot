@@ -1642,6 +1642,11 @@ pub fn build_kit(tex: &Textures) -> Kit {
         for (c, v) in crate::tree_bake::crown_mean(&leafy).iter().enumerate() {
             words[h + 10 + c] = f(*v);
         }
+        // The far canopy (`intro-cutscene` design 58): the area it covers
+        // seen from above and from the side, m² at size one (words 13, 14).
+        let (top, side) = crate::tree_bake::crown_fill(&leafy);
+        words[h + 13] = f(m.width * m.width * top);
+        words[h + 14] = f(m.width * m.height * side);
         words.extend(leafy);
         words.extend(leafy_relief);
         if lk.deciduous {
@@ -1658,6 +1663,119 @@ pub fn build_kit(tex: &Textures) -> Kit {
         words,
         vertex_max,
     }
+}
+
+/// What a biome's forest looks like where its trees are not drawn
+/// (`intro-cutscene` design 58, the far canopy): the mean colour of its
+/// trees' crowns as the far billboards draw them (each variant's baked
+/// crown mean, met to the near leaves' brightness as `tree_albedo_bare`
+/// meets it; linear), and the ground a tree covers seen from above and
+/// from the side, m², over its species' shares and the trees' sizes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Canopy {
+    pub colour: [f32; 3],
+    pub top_m2: f32,
+    pub side_m2: f32,
+}
+
+/// The mean of a tree's size squared: `size_in`'s 0.85 to 1.2.
+pub const SIZE_SQ_MEAN: f32 = 0.85 * 0.85 + 0.85 * 0.35 + 0.35 * 0.35 / 3.0;
+
+/// A biome's [`Canopy`] on a world's roster, from the kit's words, at its
+/// table's `density` (trees per 256 cells of `cell_m2`); `None` where it
+/// grows no tree. Its colour is what is seen from above: each species'
+/// crowns over the share of the ground they cover that no taller species'
+/// crowns already hide (a giant redwood's over a glowcap's).
+pub fn canopy(
+    kit: &Kit,
+    roster: &crate::flora_kit::Roster,
+    biome: usize,
+    density: f32,
+    cell_m2: f32,
+) -> Option<Canopy> {
+    let mix = *roster.trees.get(biome)?;
+    let total: f32 = mix.iter().map(|(_, s)| s).sum();
+    if mix.is_empty() || total <= 0.0 {
+        return None;
+    }
+    let w = |i: u32| f32::from_bits(kit.words[i as usize]);
+    let lum = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let mut out = Canopy::default();
+    // Per species: its share, crown colour, top area and height.
+    let mut layers = Vec::new();
+    for (species, share) in mix {
+        let si = species.index();
+        let sh = si * SPECIES_WORDS;
+        let near = [w(sh + 8), w(sh + 9), w(sh + 10)].map(|c| c * w(sh + 11));
+        let k = share / total;
+        let mut layer = ([0.0f32; 3], 0.0f32, 0.0f32);
+        for v in 0..VARIANTS {
+            let mi = (si * VARIANTS + v) as usize;
+            let h = VARIANT_BASE + mi as u32 * VARIANT_WORDS;
+            let baked = [w(h + 10), w(h + 11), w(h + 12)];
+            let met = (lum(near) / lum(baked).max(1e-4)).clamp(0.5, 2.0);
+            let kv = 1.0 / VARIANTS as f32;
+            for (l, b) in layer.0.iter_mut().zip(baked) {
+                *l += kv * b * met;
+            }
+            layer.1 += kv * w(h + 13) * SIZE_SQ_MEAN;
+            layer.2 += kv * kit.models.get(mi).map_or(0.0, |m| m.height);
+            out.top_m2 += k * w(h + 13) * SIZE_SQ_MEAN * kv;
+            out.side_m2 += k * w(h + 14) * SIZE_SQ_MEAN * kv;
+        }
+        layers.push((k, layer.0, layer.1, layer.2));
+    }
+    // Tallest first: what each layer shows past those over it.
+    layers.sort_by(|a, b| b.3.total_cmp(&a.3));
+    let per_m2 = density.max(0.0) / 256.0 / cell_m2.max(1e-3);
+    let (mut open, mut seen, mut colour) = (1.0f32, 0.0f32, [0.0f32; 3]);
+    for (k, c, top, _) in &layers {
+        let cover = 1.0 - (-per_m2 * k * top).exp();
+        let shown = open * cover;
+        for i in 0..3 {
+            colour[i] += shown * c[i];
+        }
+        seen += shown;
+        open *= 1.0 - cover;
+    }
+    if seen > 1e-6 {
+        out.colour = colour.map(|c| c / seen);
+    } else {
+        // No density: the share-weighted mean.
+        for (k, c, _, _) in &layers {
+            for (o, ci) in out.colour.iter_mut().zip(c) {
+                *o += k * ci;
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The crowns' own shading as the far billboards draw them, which a flat
+/// ground's light does not have, and the share of the light the shade
+/// between them takes (`intro-cutscene` design 58, measured on the
+/// approach's stills; `planet_surface.wgsl`'s `CANOPY_SHADE`,
+/// `CANOPY_GAP_SHADE`).
+pub const CANOPY_SHADE: f32 = 0.55;
+pub const CANOPY_GAP_SHADE: f32 = 0.7;
+
+/// A ground's colour under its canopy where the trees are not drawn, in
+/// linear light: the gaps in the crowns' shade as often as they cover, and
+/// the crowns over `cover` of it (`canopy_ground`'s mix).
+pub fn canopy_over(ground: [f32; 3], crown: [f32; 3], cover: f32) -> [f32; 3] {
+    std::array::from_fn(|c| {
+        let gap = ground[c] * (1.0 - CANOPY_GAP_SHADE * cover);
+        gap + (crown[c] * CANOPY_SHADE - gap) * cover
+    })
+}
+
+/// How much of the ground a forest covers (`intro-cutscene` design 58):
+/// `density` trees per 256 cells of `cell_m2`, each covering its canopy's
+/// top area and, seen `tan_view` off straight down, its side area times
+/// that; trees standing at random, so the gaps fall off as an exponential.
+pub fn canopy_cover(density: f32, canopy: &Canopy, cell_m2: f32, tan_view: f32) -> f32 {
+    let per_m2 = density.max(0.0) / 256.0 / cell_m2.max(1e-3);
+    1.0 - (-per_m2 * (canopy.top_m2 + canopy.side_m2 * tan_view.max(0.0))).exp()
 }
 
 #[cfg(test)]

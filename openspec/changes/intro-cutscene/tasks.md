@@ -705,6 +705,37 @@ now." Written up in the design before code.
   sphere's bake.
 - [x] 58.5 Tests and digests; before and after stills
   (`docs/screenshots/intro-engine/`); the frame cost.
+- [x] 58.7 The far canopy (owner: "Just make sure the transition from
+  no trees to trees is seamless"): forested ground past the trees and the
+  far sphere wear their crowns' colour and cover; the trees' reach
+  dissolves by time; 0.25 s stills of each arrival before and after, the
+  forests' colour measured per frame.
+- [x] 58.8 The planet's darkening on the way down: the cover over the
+  eye (none over the deck), the veil's hand-over by time, the far sphere
+  lit by the sun's air, the cloud and the sky as the terrain is; every
+  world's hand-overs shot every 0.25 s before and after.
+- [ ] 58.9 The sea under the veil on the fade sphere against the live sea
+  (olive to teal across the dissolve): for the owner, with stills.
 - [ ] 58.6 The owner's look at it, and whether the home planet takes it
   (version 18) and the far sphere a canopy colour.
 
+## 59. In the game: the opening, hold Space to skip, Esc pauses (design 59)
+
+- [x] 59.1 A new world plays it after the loading screen (the arming
+  system, ordered after the warm-up); the existing first-sleep trigger
+  kept; played marked at the end; the pose held while it is owed.
+- [x] 59.2 Hold Space to skip; Escape no longer skips.
+- [x] 59.3 The hint: shown on any key, mouse or pad button, fading after
+  3 s, its fill with the hold; `intro.skip_hint`.
+- [x] 59.4 Esc opens the pause menu over the paused cutscene (clock,
+  typing, warble, music); Resume returns to it; the title, a load or Quit
+  abandon it.
+- [x] 59.5 App tests (the hold, the tap, the pause and resume, the
+  arming); fmt, clippy, `openspec validate --all`.
+- [x] 59.6 In the game (`--world <new name>`): it plays after loading,
+  armed on the READY frame; the hint, the fill mid-hold, the pause over
+  it, after resume, the morning after a skip (stills
+  `opening-skip-pause.jpg`, `opening-after-skip.jpg`). The title's New
+  game and Main menu were not clicked through in the game (no pointer
+  driving); the arming from the title and the abandon are App tests.
+- [ ] 59.7 The owner's look at it.

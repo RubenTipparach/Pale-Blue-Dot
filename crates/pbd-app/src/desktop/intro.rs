@@ -5,7 +5,8 @@
 //!
 //! - **The timeline** is one [`IntroCutscene`] resource, the only writer of
 //!   the camera while it plays. `Screen::Cutscene` holds every input through
-//!   `MenuOpen`; Escape skips it.
+//!   `MenuOpen`; Space held skips it, and Escape opens the pause menu over
+//!   it, paused (design 59).
 //! - **The route and the rig** are `pbd_core::intro`'s, sampled from the
 //!   cutscene's own clock. Their places are f64 in the system frame; each
 //!   frame they are carried into the planet's by the sky rotation and made
@@ -21,9 +22,11 @@
 //!   pipeline cache has been quiet for 15 frames; then `INTRO_WARMED`,
 //!   `INTRO_PLAY` and a fade in. `INTRO_DONE` or `INTRO_SKIPPED` at the end.
 //!
-//! The first sleep in a bedroll in a world starts it (`survival_places`),
-//! once per world (`WorldSave::intro_played`); `--intro` plays it at once,
-//! and `--cutscene-done` marks it played.
+//! A new world plays it as its opening, after the loading screen (design
+//! 59); an older world that has not played it plays it on its first sleep
+//! in a bedroll (`survival_places`); once per world
+//! (`WorldSave::intro_played`, marked when it ends). `--intro` plays it at
+//! once, and `--cutscene-done` marks it played.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -116,6 +119,13 @@ const RING_RAD_S: f64 = 6.0;
 /// The fade in from black, s.
 const FADE_IN_S: f64 = 1.0;
 
+/// How long Space is held to skip it, s (design 59).
+pub const SKIP_HOLD_S: f32 = 1.0;
+
+/// How long the skip hint stays after the last press, then fades, s.
+const HINT_STAY_S: f32 = 3.0;
+const HINT_FADE_S: f32 = 0.5;
+
 /// Where the cutscene is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IntroState {
@@ -181,6 +191,19 @@ pub struct IntroCutscene {
     /// Which world the engine's planet is, and the frame of the one being
     /// visited (design 23t), written by `intro_planet::drive`.
     pub(super) live: super::intro_planet::LiveFrame,
+    /// A new world's opening is owed in the open world (design 59): set
+    /// when it opens new, cleared when the opening ends or is skipped.
+    pub owed: bool,
+    /// This run is a new world's opening.
+    opening: bool,
+    /// Left part way (the title, a load): ended with nothing of its end.
+    aborted: bool,
+    /// The clock before the cutscene moved it to its night.
+    clock_before: Option<pbd_core::daylight::Clock>,
+    /// How long Space has been held, s.
+    pub hold_s: f32,
+    /// Seconds since a key or button was last pressed under it.
+    pub idle_s: f32,
 }
 
 /// Where the cutscene's camera is this frame, for the worlds' placing.
@@ -268,6 +291,27 @@ impl IntroCutscene {
     pub(super) fn driving(&self) -> bool {
         matches!(self.state, IntroState::Warming | IntroState::Playing) && self.voyage.is_some()
     }
+
+    /// It is under a menu (the pause menu and its pages): its clock stands
+    /// (design 59).
+    pub fn paused(&self, screen: Screen) -> bool {
+        self.driving() && screen != Screen::Cutscene
+    }
+
+    /// Whether the walker's pose is the cutscene's and not to be saved: while
+    /// it drives, and while a new world's opening is owed (design 59).
+    pub fn holds_pose(&self) -> bool {
+        self.driving() || self.owed
+    }
+
+    /// How much of the skip hint shows, 0 to 1: after a press, and while
+    /// Space is held.
+    pub fn hint_alpha(&self) -> f32 {
+        if self.hold_s > 0.0 {
+            return 1.0;
+        }
+        (1.0 - (self.idle_s - HINT_STAY_S) / HINT_FADE_S).clamp(0.0, 1.0)
+    }
 }
 
 /// The black over the screen while it warms, and the fade in.
@@ -326,6 +370,7 @@ pub fn start(
     // days at which the moons light the camp most with the sun well down
     // (Lantern high and near full), the darkest hour where none would.
     let camp_dir = camp.normalize().as_vec3();
+    intro.clock_before = Some(sun.clock);
     let secs = pbd_core::moonlight::to_moonlit_night(
         &aubade.0,
         sun.clock,
@@ -420,6 +465,9 @@ pub fn start(
     intro.warm_frames = 0;
     intro.quiet = 0;
     intro.skipped = false;
+    intro.aborted = false;
+    intro.hold_s = 0.0;
+    intro.idle_s = f32::INFINITY;
     intro.clock_ran = std::mem::replace(&mut sun.running, false);
     intro.state = IntroState::Warming;
     *screen = Screen::Cutscene;
@@ -481,6 +529,7 @@ pub fn start(
     if let Some(kit) = kit {
         let bar = talk::spawn_bar(&mut commands, &kit);
         commands.entity(bar).insert(IntroUi);
+        spawn_skip_hint(&mut commands, &kit);
     }
 }
 
@@ -556,19 +605,306 @@ pub fn save_roots(world: &mut World) {
     });
 }
 
-/// Escape skips it. Before the menus' own Escape, which it consumes.
-pub fn skip(
-    mut keys: ResMut<ButtonInput<KeyCode>>,
+/// MEASUREMENT (design 59): `PBD_INTRO_PRESS_AT=<s>` counts as a key press
+/// as the cutscene's clock passes that time, for stills of the skip hint
+/// (a scripted run cannot press keys on this Mac). Unset, nothing.
+fn pressed_by_instrument(t: f64, dt: f32) -> bool {
+    static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    AT.get_or_init(|| {
+        std::env::var("PBD_INTRO_PRESS_AT")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+    })
+    .is_some_and(|at| {
+        let hit = t >= at && t - f64::from(dt) < at;
+        if hit {
+            info!("INTRO press (measurement) at {t:.2}");
+        }
+        hit
+    })
+}
+
+/// The keys under it (design 59): Space held for [`SKIP_HOLD_S`] skips it;
+/// any key (but Escape), mouse button or pad button shows the skip hint.
+/// Escape is left to the menus, which open the pause menu over it. Before
+/// the menus' own systems, after the input's.
+pub fn input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    pads: Query<&Gamepad>,
+    time: Res<Time>,
     screen: Res<Screen>,
     mut intro: ResMut<IntroCutscene>,
 ) {
-    if *screen == Screen::Cutscene
-        && matches!(intro.state, IntroState::Warming | IntroState::Playing)
-        && keys.just_pressed(KeyCode::Escape)
+    let live = matches!(intro.state, IntroState::Warming | IntroState::Playing);
+    if !live || *screen != Screen::Cutscene {
+        // under the pause menu the hint goes, and comes back on a press
+        intro.hold_s = 0.0;
+        intro.idle_s = f32::INFINITY;
+        return;
+    }
+    let dt = time.delta_secs();
+    let pressed = keys.get_just_pressed().any(|k| *k != KeyCode::Escape)
+        || mouse.get_just_pressed().next().is_some()
+        || pads.iter().any(|p| p.get_just_pressed().next().is_some())
+        || pressed_by_instrument(intro.shown_t(), dt);
+    intro.idle_s = if pressed { 0.0 } else { intro.idle_s + dt };
+    if keys.pressed(KeyCode::Space) {
+        intro.hold_s += dt;
+        intro.idle_s = 0.0;
+        if intro.hold_s >= SKIP_HOLD_S {
+            info!("INTRO skip held {:.2} s", intro.hold_s);
+            intro.hold_s = 0.0;
+            intro.skipped = true;
+            intro.state = IntroState::Done;
+        }
+    } else {
+        intro.hold_s = 0.0;
+    }
+}
+
+/// The skip hint's root.
+#[derive(Component)]
+pub struct SkipHint;
+
+/// A part of the skip hint that fades with it.
+#[derive(Component)]
+pub struct SkipHintPart;
+
+/// The skip hint's fill, as long as the hold.
+#[derive(Component)]
+pub struct SkipHintFill;
+
+/// The hint's words' size, pt: a little under the dialog bar's.
+const HINT_PT: f32 = 12.0;
+
+/// The hint's gap from the screen's right and bottom edges, UI units.
+const HINT_EDGE: f32 = 8.0;
+
+/// "Hold Space to skip" in a small stone frame in the screen's bottom-right
+/// corner (the owner: "Space to skip should be on the corner"), its bar
+/// under the words; hidden until a press (design 59). Drawn over the
+/// dialog bar where they meet (the owner: "Draw it on top of dialog, don't
+/// move dialog position"). Gone with the cutscene's UI.
+fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit) {
+    use pbd_app::ui_kit::{self as ui, Set};
+    let clear = Color::WHITE.with_alpha(0.0);
+    let mut frame = kit.nine(Set::Stone, "frame");
+    frame.color = clear;
+    let mut bar = kit.nine(Set::Stone, "bar");
+    bar.color = clear;
+    let mut fill = kit.whole(Set::Stone, "fill-progress");
+    fill.color = clear;
+    commands
+        .spawn((
+            SkipHint,
+            IntroUi,
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(HINT_EDGE),
+                bottom: px(HINT_EDGE),
+                ..default()
+            },
+            Visibility::Visible,
+            GlobalZIndex(5_150),
+        ))
+        .with_children(|layer| {
+            layer
+                .spawn((
+                    frame,
+                    SkipHintPart,
+                    Node {
+                        padding: UiRect::axes(px(9), px(6)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Stretch,
+                        row_gap: px(3),
+                        ..default()
+                    },
+                ))
+                .with_children(|panel| {
+                    panel.spawn((
+                        Text::new(ui::tr("intro.skip_hint").as_str()),
+                        TextFont {
+                            font_size: HINT_PT,
+                            ..default()
+                        },
+                        TextColor(ui::TEXT.with_alpha(0.0)),
+                        TextShadow {
+                            offset: Vec2::splat(1.0),
+                            color: ui::INK.with_alpha(0.0),
+                        },
+                        SkipHintPart,
+                    ));
+                    panel
+                        .spawn((
+                            bar,
+                            SkipHintPart,
+                            Node {
+                                width: percent(100),
+                                height: px(8),
+                                padding: UiRect::new(px(4), px(4), px(2), px(3)),
+                                ..default()
+                            },
+                        ))
+                        .with_children(|bar| {
+                            bar.spawn((
+                                fill,
+                                SkipHintPart,
+                                SkipHintFill,
+                                Node {
+                                    width: percent(0),
+                                    height: percent(100),
+                                    ..default()
+                                },
+                            ));
+                        });
+                });
+        });
+}
+
+/// The hint's fade and its fill, from the hold and the last press.
+#[allow(clippy::type_complexity)]
+pub fn show_skip_hint(
+    intro: Res<IntroCutscene>,
+    mut parts: Query<
+        (
+            Option<&mut ImageNode>,
+            Option<&mut TextColor>,
+            Option<&mut TextShadow>,
+        ),
+        With<SkipHintPart>,
+    >,
+    mut fill: Query<&mut Node, With<SkipHintFill>>,
+) {
+    let alpha = intro.hint_alpha();
+    for (image, text, shadow) in &mut parts {
+        if let Some(mut image) = image
+            && (image.color.alpha() - alpha).abs() > 1e-3
+        {
+            image.color.set_alpha(alpha);
+        }
+        if let Some(mut text) = text
+            && (text.0.alpha() - alpha).abs() > 1e-3
+        {
+            text.0.set_alpha(alpha);
+        }
+        if let Some(mut shadow) = shadow
+            && (shadow.color.alpha() - alpha).abs() > 1e-3
+        {
+            shadow.color.set_alpha(alpha);
+        }
+    }
+    let want = percent((intro.hold_s / SKIP_HOLD_S).clamp(0.0, 1.0) * 100.0);
+    for mut node in &mut fill {
+        if node.width != want {
+            node.width = want;
+        }
+    }
+}
+
+/// Whether the world a run opens may play its opening: not a scripted run
+/// (design 59).
+#[derive(Resource, Clone, Copy, Default)]
+pub struct OpeningAllowed(pub bool);
+
+/// What [`arm_opening`] carries between frames.
+#[derive(Default)]
+pub struct OpeningSeen {
+    /// The world opening it last read.
+    serial: Option<u64>,
+    /// The title was the front door last frame.
+    front: bool,
+    /// The opening is to be armed once the player is in the world.
+    pending: bool,
+}
+
+/// A new world's opening (design 59): a world opened with no saved pose
+/// whose intro has not played owes it; it is armed when the player is in
+/// the world (not on the title, no load pending), so the loading screen
+/// hands straight to its black hold. Before `start`, in its chain.
+#[allow(clippy::too_many_arguments)]
+pub fn arm_opening(
+    allowed: Res<OpeningAllowed>,
+    save: Option<Res<pbd_app::saves::WorldSave>>,
+    screen: Res<Screen>,
+    front: Res<super::menu::FrontDoor>,
+    load: Res<super::menu::LoadRequest>,
+    mut intro: ResMut<IntroCutscene>,
+    mut seen: Local<OpeningSeen>,
+) {
+    let Some(save) = save else {
+        return;
+    };
+    if seen.serial != Some(save.serial()) {
+        seen.serial = Some(save.serial());
+        intro.owed = owes_opening(allowed.0, &save);
+        seen.pending = intro.owed;
+        if intro.owed {
+            info!("INTRO_OPENING owed: a new world");
+        }
+    }
+    // in again from the title: owed still, it plays again
+    if seen.front && !front.0 {
+        seen.pending = intro.owed;
+    }
+    seen.front = front.0;
+    if seen.pending
+        && intro.owed
+        && *screen == Screen::Playing
+        && !front.0
+        && load.0.is_none()
+        && intro.can_start()
+        && !intro.armed
     {
-        keys.clear_just_pressed(KeyCode::Escape);
-        intro.skipped = true;
+        seen.pending = false;
+        intro.armed = true;
+        intro.opening = true;
+        info!("INTRO_OPENING plays");
+    }
+}
+
+/// Whether a world just opened owes the opening: a new one (no pose saved)
+/// that has not played it, in a run that plays it.
+pub fn owes_opening(allowed: bool, save: &pbd_app::saves::WorldSave) -> bool {
+    allowed && save.slot().is_some() && save.pose.is_none() && !save.intro_played()
+}
+
+/// Left part way (design 59): the title, or a load from the worlds page,
+/// while it was paused under the menu. It ends as a skip does, abandoned.
+pub fn abandon(screen: Res<Screen>, mut intro: ResMut<IntroCutscene>) {
+    if intro.driving()
+        && !matches!(
+            *screen,
+            Screen::Cutscene | Screen::Pause | Screen::Settings | Screen::Saves
+        )
+    {
+        info!("INTRO abandoned at {:.2} s ({:?})", intro.t, *screen);
+        intro.aborted = true;
         intro.state = IntroState::Done;
+    }
+}
+
+/// Over the black hold, the flash, the dialog bar and the hint.
+const MENU_OVER_Z: i32 = 6_000;
+
+/// The pause menu's pages over the cutscene's own layers while it is paused
+/// under them, and back to their own height after (design 59).
+pub fn raise_menus(
+    screen: Res<Screen>,
+    intro: Res<IntroCutscene>,
+    mut panels: Query<(Entity, &mut GlobalZIndex), With<super::menu::Panel>>,
+    mut raised: Local<HashMap<Entity, i32>>,
+) {
+    let over = intro.paused(*screen);
+    for (entity, mut z) in &mut panels {
+        if over {
+            if let std::collections::hash_map::Entry::Vacant(slot) = raised.entry(entity) {
+                slot.insert(z.0);
+                z.0 = MENU_OVER_Z;
+            }
+        } else if let Some(was) = raised.remove(&entity) {
+            z.0 = was;
+        }
     }
 }
 
@@ -585,6 +921,7 @@ pub fn advance(
     mut black: Query<&mut BackgroundColor, With<IntroBlack>>,
     count: Option<Res<pbd_app::loading::FrameCount>>,
     live: Option<Res<super::intro_planet::LivePlanet>>,
+    screen: Res<Screen>,
 ) {
     let frame = count.map_or(0, |c| c.0);
     let Some(voyage) = intro.voyage.as_ref().map(|v| v.duration) else {
@@ -625,8 +962,9 @@ pub fn advance(
             }
         }
         IntroState::Playing => {
-            // the clock waits on a world not yet in place (design 23t)
-            if !live.as_ref().is_some_and(|l| l.hold) {
+            // the clock waits on a world not yet in place (design 23t), and
+            // stands under the pause menu (design 59)
+            if !live.as_ref().is_some_and(|l| l.hold) && !intro.paused(*screen) {
                 intro.t += time.delta_secs_f64();
             }
             let alpha = (1.0 - intro.t / FADE_IN_S).clamp(0.0, 1.0) as f32;
@@ -792,30 +1130,54 @@ pub fn finish(world: &mut World) {
         let mut intro = world.resource_mut::<IntroCutscene>();
         let camp = intro.camp.map(|c| c.up);
         intro.voyage = None;
-        let slept = intro.after_sleep.take();
+        let aborted = std::mem::take(&mut intro.aborted);
+        let opening = std::mem::take(&mut intro.opening);
+        let marks = !aborted && (opening || intro.started_by_sleep);
+        // a new world's opening ends at the morning too, skipped or not (design 59)
+        let to_morning = (!aborted && opening && !intro.morning).then_some(0.0);
+        let slept = intro.after_sleep.take().filter(|_| !aborted);
         // counted for the missions whether its night went on the clock in the morning or now
-        let counted = slept.is_some() || std::mem::take(&mut intro.slept) && intro.started_by_sleep;
+        let counted = !aborted
+            && (slept.is_some() || std::mem::take(&mut intro.slept) && intro.started_by_sleep);
+        intro.slept = false;
         intro.morning = false;
         intro.started_by_sleep = false;
+        if !aborted && opening {
+            intro.owed = false;
+        }
+        let before = intro.clock_before.take().filter(|_| aborted);
         (
-            intro.skipped,
+            (intro.skipped, aborted, marks),
             intro.clock_ran,
             intro.saved.take(),
             intro.t,
-            (slept, counted),
+            (slept.or(to_morning), counted, before),
             camp,
         )
     };
-    let (slept, counted) = slept;
-    if skipped {
+    let ((skipped, aborted, marks), (slept, counted, before)) = (skipped, slept);
+    if aborted {
+        info!("INTRO_ABANDONED at {t:.2} s");
+    } else if skipped {
         info!("INTRO_SKIPPED at {t:.2} s");
     } else {
         info!("INTRO_DONE at {t:.2} s");
     }
-    *world.resource_mut::<Screen>() = Screen::Playing;
+    // Played once it ends or is skipped; left part way, it plays again.
+    if marks && let Some(mut save) = world.get_resource_mut::<pbd_app::saves::WorldSave>() {
+        save.mark_intro_played();
+    }
+    // Left for the title or a load, the screen is theirs.
+    if !aborted {
+        *world.resource_mut::<Screen>() = Screen::Playing;
+    }
     if let Some(mut sun) = world.get_resource_mut::<pbd_app::sky::Sun>() {
         if clock_ran {
             sun.running = true;
+        }
+        // Left part way: the clock as it was before the cutscene's night.
+        if let Some(before) = before {
+            sun.clock = before;
         }
         // The night slept through under it, to the camp's first light (design 23p).
         if let Some(secs) = slept {
@@ -2061,8 +2423,10 @@ pub fn stage_sound(
     mut belly: Query<&mut SpotLight, With<super::intro_models::BellyLight>>,
     mut flash: Query<&mut BackgroundColor, With<IntroFlash>>,
     live: Option<Res<super::intro_planet::LivePlanet>>,
+    screen: Res<Screen>,
 ) {
-    let held = live.as_ref().is_some_and(|l| l.hold);
+    // the talk warble is not asked for under the pause menu (design 59)
+    let held = live.as_ref().is_some_and(|l| l.hold) || intro.paused(*screen);
     let playing = intro.state == IntroState::Playing;
     let t = intro.shown_t();
     if let Some(music) = music.as_deref_mut() {
@@ -2335,5 +2699,295 @@ mod tests {
         let b = Quat::from_rotation_y(0.1) * a;
         let half = turn_toward(a, b, 0.5);
         assert!((half.angle_between(a) - 0.05).abs() < 1e-4);
+    }
+
+    // --- design 59: the opening, hold Space to skip, Esc pauses ---
+
+    use super::super::menu::{self, FrontDoor, LoadRequest};
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
+
+    const STEP_S: f32 = 0.1;
+
+    fn test_voyage() -> Voyage {
+        Voyage::new(
+            &pbd_core::system::System::shipped(),
+            Start {
+                clock: pbd_core::daylight::Clock::at(0, 22.0),
+                camp_up: DVec3::new(0.2, 0.9, 0.1).normalize(),
+                ground_m: 4_860.0,
+                home_generator: None,
+            },
+        )
+    }
+
+    /// The cutscene playing, its keys read and its clock run as the game
+    /// does (`input` and the menus' Escape in `PreUpdate`, `advance` in
+    /// `Update`), a tenth of a second a frame.
+    fn cutscene_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<StandardMaterial>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<pbd_app::loading::PipelineWatch>()
+            .insert_resource(Screen::Cutscene)
+            .insert_resource(FrontDoor(false))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                STEP_S,
+            )));
+        let intro = IntroCutscene {
+            voyage: Some(Arc::new(test_voyage())),
+            state: IntroState::Playing,
+            idle_s: f32::INFINITY,
+            ..default()
+        };
+        app.insert_resource(intro)
+            .add_systems(PreUpdate, (input, menu::toggle).chain())
+            .add_systems(Update, advance);
+        // the first frame's step is nought: past it
+        app.update();
+        app
+    }
+
+    /// One frame with `held` keys down (pressed this frame if they were not).
+    fn frame(app: &mut App, held: &[KeyCode]) {
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.clear();
+            let down: Vec<KeyCode> = keys.get_pressed().copied().collect();
+            for k in down {
+                if !held.contains(&k) {
+                    keys.release(k);
+                }
+            }
+            for &k in held {
+                keys.press(k);
+            }
+        }
+        app.update();
+    }
+
+    fn intro(app: &App) -> &IntroCutscene {
+        app.world().resource::<IntroCutscene>()
+    }
+
+    /// Space held for the hold time skips; a tap does not, and shows the
+    /// hint with its fill, which empties on release.
+    #[test]
+    fn holding_space_skips_and_a_tap_does_not() {
+        let mut app = cutscene_app();
+        assert_eq!(intro(&app).hint_alpha(), 0.0, "hidden at first");
+        for _ in 0..4 {
+            frame(&mut app, &[KeyCode::Space]);
+        }
+        let i = intro(&app);
+        assert_eq!(i.state, IntroState::Playing, "a tap does not skip");
+        assert!(i.hold_s > 0.3 && i.hold_s < SKIP_HOLD_S, "{}", i.hold_s);
+        assert_eq!(i.hint_alpha(), 1.0, "the hint shows while held");
+        frame(&mut app, &[]);
+        assert_eq!(intro(&app).hold_s, 0.0, "a release starts it again");
+        assert_eq!(intro(&app).state, IntroState::Playing);
+        // the hint fades a few seconds after the last press
+        for _ in 0..40 {
+            frame(&mut app, &[]);
+        }
+        assert_eq!(intro(&app).hint_alpha(), 0.0, "faded");
+        // any other key shows it again, and does not skip
+        frame(&mut app, &[KeyCode::KeyW]);
+        assert_eq!(intro(&app).hint_alpha(), 1.0);
+        frame(&mut app, &[]);
+        // held for the hold time: skipped
+        let frames = (SKIP_HOLD_S / STEP_S).ceil() as usize + 1;
+        for _ in 0..frames {
+            frame(&mut app, &[KeyCode::Space]);
+        }
+        let i = intro(&app);
+        assert_eq!(
+            i.state,
+            IntroState::Done,
+            "held for {SKIP_HOLD_S} s, it skips"
+        );
+        assert!(i.skipped);
+    }
+
+    /// Escape opens the pause menu over it and does not skip it; its clock
+    /// stands under the menu; Escape (or Resume) goes back to it where it
+    /// was, and it plays on.
+    #[test]
+    fn escape_pauses_and_resume_returns_to_the_cutscene() {
+        let mut app = cutscene_app();
+        for _ in 0..5 {
+            frame(&mut app, &[]);
+        }
+        let before = intro(&app).t;
+        assert!(before > 0.3, "it plays: {before}");
+        frame(&mut app, &[KeyCode::Escape]);
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Pause);
+        assert_eq!(
+            intro(&app).state,
+            IntroState::Playing,
+            "Escape does not skip"
+        );
+        assert_eq!(intro(&app).hint_alpha(), 0.0, "nor shows the hint");
+        frame(&mut app, &[KeyCode::KeyW]);
+        assert_eq!(intro(&app).hint_alpha(), 0.0, "not under the menu");
+        let paused = intro(&app).t;
+        for _ in 0..10 {
+            frame(&mut app, &[]);
+        }
+        assert_eq!(intro(&app).t, paused, "its clock stands under the menu");
+        // Space under the menu is the menu's, not a skip
+        for _ in 0..15 {
+            frame(&mut app, &[KeyCode::Space]);
+        }
+        assert_eq!(intro(&app).state, IntroState::Playing);
+        // Resume goes back to it
+        assert_eq!(
+            menu::under_cutscene(Screen::Playing, Some(intro(&app))),
+            Screen::Cutscene
+        );
+        // and so does Escape
+        frame(&mut app, &[KeyCode::Escape]);
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Cutscene);
+        // where it was, playing on from that frame
+        let back = intro(&app).t - paused;
+        assert!((back - f64::from(STEP_S)).abs() < 1e-6, "{back}");
+        frame(&mut app, &[]);
+        assert!(
+            intro(&app).t > paused + f64::from(STEP_S),
+            "and it plays on"
+        );
+        // with no cutscene, back to play is play
+        assert_eq!(
+            menu::under_cutscene(Screen::Playing, Some(&IntroCutscene::default())),
+            Screen::Playing
+        );
+    }
+
+    fn temporary(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pbd-opening-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn arming_app(save: pbd_app::saves::WorldSave, allowed: bool, front: bool) -> App {
+        let mut app = App::new();
+        app.insert_resource(save)
+            .insert_resource(OpeningAllowed(allowed))
+            .insert_resource(if front {
+                Screen::Title
+            } else {
+                Screen::Playing
+            })
+            .insert_resource(FrontDoor(front))
+            .init_resource::<LoadRequest>()
+            .init_resource::<IntroCutscene>()
+            .add_systems(Update, arm_opening);
+        app.update();
+        app
+    }
+
+    /// A new world arms the opening; a world that has played it, an older
+    /// world with a pose, and a scripted run do not; a new world behind the
+    /// title waits for the player to go in.
+    #[test]
+    fn a_new_world_arms_the_opening_and_an_old_one_does_not() {
+        use pbd_app::saves::{self, WorldSave};
+        let mode = pbd_core::survival::WorldMode::Explorer;
+        let root = temporary("arm");
+        let new = saves::create_in(&root, "New", 11, mode).unwrap();
+        let app = arming_app(WorldSave::open(root.clone(), new.clone()), true, false);
+        assert!(
+            intro(&app).armed && intro(&app).owed,
+            "a new world plays it"
+        );
+        assert!(
+            intro(&app).holds_pose(),
+            "and keeps no pose while it is owed"
+        );
+        // a scripted run does not
+        let app = arming_app(WorldSave::open(root.clone(), new.clone()), false, false);
+        assert!(!intro(&app).armed && !intro(&app).owed);
+        // behind the title it waits; going in arms it
+        let mut app = arming_app(WorldSave::open(root.clone(), new.clone()), true, true);
+        assert!(!intro(&app).armed && intro(&app).owed, "not on the title");
+        app.world_mut().resource_mut::<FrontDoor>().0 = false;
+        *app.world_mut().resource_mut::<Screen>() = Screen::Playing;
+        app.update();
+        assert!(intro(&app).armed, "in from the title");
+        // played: not again
+        let played = saves::create_in(&root, "Played", 11, mode).unwrap();
+        let mut save = WorldSave::open(root.clone(), played.clone());
+        save.mark_intro_played();
+        save.drain();
+        drop(save);
+        let app = arming_app(WorldSave::open(root.clone(), played), true, false);
+        assert!(!intro(&app).armed && !intro(&app).owed, "played once");
+        // an older world, played in but not slept in: its first sleep plays it
+        let old = saves::create_in(&root, "Old", 11, mode).unwrap();
+        let mut save = WorldSave::open(root.clone(), old.clone());
+        save.snapshot(
+            pbd_app::saves::Pose {
+                position: Vec3::new(0.0, 4_900.0, 0.0),
+                heading: Vec3::X,
+                pitch: 0.0,
+                selected: 0,
+            },
+            100.0,
+        );
+        save.drain();
+        drop(save);
+        let old = saves::list(&root)
+            .into_iter()
+            .find(|s| s.id == old.id)
+            .unwrap();
+        let app = arming_app(WorldSave::open(root.clone(), old), true, false);
+        assert!(!intro(&app).armed && !intro(&app).owed, "an old world");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Main menu from the pause menu leaves it (design 59): it ends
+    /// abandoned, the clock as it was before its night, the screen left at
+    /// the title, the world not marked played and the opening still owed.
+    #[test]
+    fn leaving_for_the_title_abandons_it_unplayed() {
+        use pbd_app::saves::{self, WorldSave};
+        let root = temporary("abandon");
+        let slot =
+            saves::create_in(&root, "Left", 11, pbd_core::survival::WorldMode::Explorer).unwrap();
+        let before = pbd_core::daylight::Clock::at(0, 9.0);
+        let sun = pbd_app::sky::Sun {
+            clock: pbd_core::daylight::Clock::at(0, 23.0),
+            ..default()
+        };
+        let mut app = App::new();
+        app.insert_resource(WorldSave::open(root.clone(), slot))
+            .insert_resource(Screen::Title)
+            .insert_resource(sun)
+            .init_resource::<IntroNow>()
+            .insert_resource(IntroCutscene {
+                voyage: Some(Arc::new(test_voyage())),
+                state: IntroState::Playing,
+                opening: true,
+                owed: true,
+                clock_before: Some(before),
+                ..default()
+            })
+            .add_systems(Update, (abandon, finish).chain());
+        app.update();
+        let i = intro(&app);
+        assert_eq!(i.state, IntroState::Done);
+        assert!(i.voyage.is_none() && i.owed, "over, and still owed");
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Title);
+        assert!(!app.world().resource::<WorldSave>().intro_played());
+        assert_eq!(app.world().resource::<pbd_app::sky::Sun>().clock, before);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

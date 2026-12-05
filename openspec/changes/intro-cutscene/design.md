@@ -6016,6 +6016,281 @@ also needs Fire and is a trunk leaf.
       means are taken only on a band's cells. No GPU pass times (the
       frame log has none on this Mac).
 
+    - **The far canopy: no trees to trees, seamless (owner, 2026-12-04,
+      on the stills above: "Just make sure the transition from no trees to
+      trees is seamless").** This was the plan's *Not in this*; the owner's
+      word approves the change to how forests look from orbit.
+      - *Seen* (the same runs, the cutscene's clock every 0.25 s from 70 to
+        78 s; `PBD_CANOPY_OFF=1` is the build without it, a measurement
+        switch): above the trees' cutoff altitude (`foliage_draw_cutoff_altitude`,
+        the fine band's reach plus 600 m) no tree is drawn at all, and the
+        far sphere's map and every terrain cell past the trees' reach wear
+        their ground. So on Sequoia the forests are tan and olive ground
+        until 74.5 s, and at 74.8 s every tree within the reach appears in
+        one frame: the share of the land the forest-colour classifier finds
+        goes 0.24 to 0.59 between two stills (0.23 to 0.37 from 73.8 to 74.5
+        s, while the forests are bare ground).
+      - *The canopy*, decided from the trees' own data:
+        - `tree_bake::crown_fill`: each baked tree's share of its top view
+          and its side views that is drawn; with the model's width and
+          height, the ground a tree covers from above and from the side
+          (kit words 13 and 14 of each variant).
+        - `tree_kit::canopy`: per biome, its species' crowns' colour as the
+          far billboards draw them (each variant's baked crown mean, met to
+          the near leaves' brightness as the shader meets it), layered
+          tallest first at the table's density, so what is seen from above
+          is the tall trees' crowns over the short ones' (Sequoia's giant
+          redwoods over its glowcaps: rust, not the glowcaps' pink); and
+          the cells a tree covers from above and from the side.
+        - `tree_kit::canopy_cover`: of the ground, `1 - exp(-n (top + side
+          tan(view)))` for `n` trees a square metre standing at random, the
+          record's density (its band's level, as the trees roll).
+        - The crowns are shaded as the billboards are (`CANOPY_SHADE` 0.3:
+          their relief's dark side and each other's shadows, which a flat
+          ground's light has not) and the gaps between them lie in their
+          shade as often as they cover (`CANOPY_GAP_SHADE` 0.7). Both are
+          measured on the approach's stills (below), held between Rust and
+          the shader by a test.
+      - *Where it is drawn*: `planet_surface.wgsl`'s `canopy_ground`, on
+        every cap whose cell stands trees by the world's rule (its tops,
+        its density, not cleared or flooded), over the part of it the trees
+        are not drawing: past their reach, above the cutoff, on a level
+        that stands none, and the part of their timed fade not yet in
+        (`1 - show_amount(far_show(..))`, the trees' own dither gate). The
+        far sphere's map (`body_albedo::canopy`) the same, from above. The
+        trees then take over from it where they are drawn.
+      - *The trees' reach dissolves by time* (`planet::TreeReach`,
+        `reach_gate`): crossing the cutoff the trees come in, or go out,
+        over the trees' fade time (0.5 s), through the dither every ring
+        already uses, instead of in one frame; the canopy under them is the
+        complement of the same gate. A fade is a moment in time, never a
+        place (CLAUDE.md, priority 1).
+      - *Measured after* (the same 0.25 s stills, the forest classifier's
+        share of the land and the forests' mean luminance, sRGB):
+        - **Sequoia**: the share stays 0.66 to 0.71 from 73.5 to 75.2 s
+          (0.23 to 0.41 before; no frame shows the forests as bare ground),
+          and across the trees' arrival at 74.5 to 74.8 s the forests' mean
+          luminance moves 62.4 to 60.3 (3 %).
+        - **Solaria**: over its descent (203 to 206 s) the land's green mean
+          luminance runs 111.5, 103.5, 102.8, 99.5, 82.1, 80.7 against
+          124.1, 113.9, 104.1, 98.1, 81.9, 80.0 before; its trees come in
+          over 204.0 to 204.8 s with no step beyond the descent's own.
+        - Earlier, at 73.2 to 73.5 s, the whole picture darkens by about a
+          fifth, sea and sand as well as the forests (the sea's green 98 to
+          81, the sand's red 213 to 132 with the canopy; 102 to 88 and 201
+          to 144 without): the
+          far sphere's light against the terrain tiers' at their hand-over.
+          It is not the trees' and is not changed here; the forests now go
+          through it as the rest of the land does.
+      - *The home planet*: its generator is not changed. The canopy is
+        drawn, not generated, so it is on every world, the home planet
+        too: from orbit its forests take their crowns' green over their
+        ground's (measured at 46, 50 and 55 s of the cutscene, before and
+        after: the forests a shade deeper and more even, the deserts,
+        fields and sea as they were). Its trees come in by the timed fade
+        too.
+      - *Frame cost* (the Mac, `fast`, the Sequoia descent from 66 to 82 s,
+        the last 700 frames, `PBD_CANOPY_OFF=1` and on interleaved twice,
+        one build; a busy machine, a check): median wall 17.4 / 17.2 ms
+        without against 17.4 / 17.3 with, p95 25.2 / 24.0 against 24.8 /
+        24.7. Nothing measurable: one exponential and a few lookups on a
+        forested cap's fragments.
+      - *Stills*: `docs/screenshots/intro-engine/forest-canopy-arrival-before-after.jpg`:
+        Sequoia 73.0 to 75.8 s and Solaria 203.0 to 205.8 s, every 0.25 s,
+        before and after.
+      - *Left*: the canopy is the crowns' mean, so from orbit a forest is
+        an even colour where the drawn trees are a texture; the far
+        billboards' season (bare deciduous crowns in winter) is not in it
+        yet (the cutscene's worlds are evergreen); the 73.5 s hand-over
+        step above.
+
+    - **The whole planet darkening on the way down (coordinator, on the
+      far-canopy numbers: the planet darkens by about a fifth at 73.2 to
+      73.5 s; "lods-share-one-look").** Measured term by term before the
+      fix; three causes, none of them the far sphere's own hand-over:
+      - *Found*: the far sphere gives way to the terrain at **66.6 to 67.6 s**
+        on Sequoia (`INTRO_FAR_FADE`; Necromoria 116.8 to 117.8, Metropoline
+        151.6 to 152.6, Solaria 185.9 to 186.9; the departures 105.7, 140.3,
+        174.6, 219.8 s), so at 73.5 s there is no sphere left. At 73.3 to
+        73.5 s the log has `Weather here: cover 0.31` then `cover 1.00`: the
+        camera, 3.2 km up, crossed a cloud cell's edge in the weather field
+        and the **cover under the camera** (`Weather::cover`), which the
+        sea's sun (`planet_water`: `1 - cover x 0.85`), the sky's dome and
+        its scatter (`dome_air`) and the terrain's haze read for the whole
+        frame, jumped from a third to a full deck. The sea's green 98 to 81,
+        the sand's red 213 to 132, the clouds and the limb greyed.
+      - *Fix 1, the cover over the eye*: the cover the whole frame is lit
+        under is the cover **over** the camera: all of it under the clouds'
+        base, none over their tops (300 m and 750 m), eased through the
+        layer (`weather::above_deck_share`). Over the deck the planet is lit
+        as the far sphere is, with no deck over it; under the clouds nothing
+        changes. Measured after (0.1 s stills, 73.0 to 74.0 s): the sand's
+        luminance 187 to 195, rising with the view, no drop; the sea 89, 88,
+        89, 88, 85, 82, 86, 90 (a dip of 4 % a still).
+      - *Then a second step at 74.6 s* (once the first was gone): frame
+        109 to 77, the sea 105 to 86. The atmosphere's veil over the ground
+        (`sky_atmosphere.wgsl`, the column drawn on the shell's front face
+        from outside, `high-haze`) comes in over the first **200 m** over the
+        shell's top (the owner's "transition to it over 200 m", set for a
+        climb), and from inside it is not drawn at all. The saucer falls
+        through the shell's top at 400 to 800 m/s, so the 200 m went by
+        between two frames and the veil went off in one.
+      - *Fix 2, the veil by time*: the climb the hand-over takes is at least
+        what the eye covers in a second (`sky::HandoverBand`, `HANDOVER_S`
+        1 s, held while falling and let down over 3 s at rest, a world's
+        swap not counted as a rate; `sky.city.w` to the shader's
+        `handover_m()`): the owner's 200 m at a walker's or a flier's pace,
+        a second of the saucer's fall. Measured (0.1 s stills, 74.3 to 74.8
+        s): the frame 99, 105, 109, 77, 77, 83 with fix 1 alone; 61, 63, 65,
+        68, 76, 83 with both, the veil thinning over the second before the
+        shell instead of in the frame at it.
+      - *Fix 3, the far sphere lit as the ground is*: `far_body.wgsl` lit its
+        map by the star alone (`SUN_NOW`) over an ambient floor, where the
+        terrain takes the sun after its air (`sun_air` at the place's sun
+        height), cut by the cloud over the place (`cloud_shadow` 0.8 of the
+        cloud map's cover), and the sky's light (`sh_irradiance` of the sky's
+        SH, clear to the deck by the cover). The sphere now takes the same
+        three: the sun's air line for line, the cloud from its own cloud
+        map, and the sky's light on level ground from the planet's table at
+        nine sun heights (`planet::far_sky_fill`, clear and under the deck).
+        Measured at one moment with both drawn (`PBD_FAR_HOLD`, a
+        measurement switch holding the fade sphere over the planet at a
+        share, 0 whole, 1 gone): the land, terrain over sphere in linear
+        light, 0.93 / 0.91 / 0.89 before and **1.00 / 0.99 / 0.99** after at
+        73.5 s; 0.78 / 0.80 / 0.90 before and 0.90 / 0.94 / 1.04 after at
+        74.4 s.
+      - *The canopy's shade re-measured* (fix 1 lit the ground over the deck
+        by the clear sky, where `CANOPY_SHADE` 0.3 had been set under the
+        deck the wrong cover gave): 0.55, so the canopy region's luminance
+        runs 50, 49, 50 into the trees' 54, 56, 58, 62 over 74.3 to 74.9 s
+        (0.1 s stills), no step.
+      - *The +15 % at 75.0 s near the saucer*: in the 0.25 s stills the
+        camera pitches toward the horizon there (the limb's bright air fills
+        more of the frame), and at 74.75 s a few sea cells by the saucer are
+        drawn near black (dark hexagons in the shallows) until the fine set
+        landing at 75.1 s replaces them. Neither is the trees or the canopy.
+        The dark cells are left for their own look (a far tier's sea cells
+        before their set lands).
+      - *Per world* (`docs/screenshots/intro-engine/world-handovers-before-after.jpg`:
+        every hand-over every 0.25 s, before (`PBD_HANDOVER_OLD=1`, a
+        measurement switch: the three fixes off) and after, each still with
+        the mean luminance of its surface, the frame without space and
+        cloud): the largest frame-to-frame step in the Sequoia descent goes
+        from **28 % at 73.2 to 73.5 s** to 18 % at 75.8 to 76.0 s (the sun's
+        glint on the sea as the view turns, in both); Metropoline's and
+        Solaria's departures and Necromoria's arrival keep steps of 40 to
+        66 % that are their cuts (the warp's lines ending, the camera cut
+        to the aboard shot), the same before and after; the home planet at
+        its departure (28 to 31 s) and its morning (224 to 232 s) moves 1 %
+        at most. Necromoria has no air: none of the three fixes touches it.
+      - *Left*: during the fade (66.6 to 67.6 s on Sequoia, the world a
+        disc a few hundred pixels across) the fade sphere's sea is under the
+        atmosphere's veil and the live sea is not (the water pass draws over
+        the veil), so the sea goes olive to teal across the dissolve. The
+        fix is the sea and the veil drawn alike, sphere and terrain: the
+        live sea taking the veil, or the fade sphere's sea left to the live
+        water; both change the sea's look from orbit on every world with
+        air, so it is put to the owner with stills, not built here.
+      - *Saves and worlds*: nothing generated moves; the cover change is how
+        the weather lights the frame over the clouds (every world, the home
+        planet too: from above the deck it is lit as under no deck), the
+        veil's band is the hand-over's pace, and the far sphere's lighting
+        is drawn.
+
+59. **In the game: the opening of a new world, hold Space to skip, Esc
+    pauses (owner, 2026-12-04: "Integrate with the game. Hold space to
+    skip, esc brings up menu. If people press a button show hold space to
+    skip").** Written before the code.
+    - *Today* (`desktop/intro.rs`, item 23g): the cutscene starts on the
+      first sleep in a bedroll of a world (`survival_places::run_sleep`),
+      which marks the world's `intro_played` as it starts; `--intro` plays
+      it at once. `Screen::Cutscene` holds every input through `MenuOpen`,
+      and `intro::skip` (`PreUpdate`) ends it on Escape, so a player who
+      reaches for the menu loses the cutscene. Nothing tells a player it
+      can be skipped.
+    - *When it plays* (recommendation taken, ask only with screenshots):
+      it is the game's opening. A **new world** (one opened with no saved
+      pose and the intro not played: `WorldSave::pose` is `None`) plays it
+      the moment the loading screen lifts, the camp laid where the player
+      stands as `--intro` does today, once per world. The arming system
+      runs in the same `Update` chain as `intro::start`, ordered after
+      `loading::warm`, so the frame the loading screen's root is despawned
+      is the frame the cutscene's black hold is spawned: no frame of the
+      world between them. It arms only while the player is in the world
+      (`Screen::Playing`, not the title's front door, no load pending), so
+      a fresh world behind the title waits for Continue. An **existing
+      world** that has not played it keeps the first-sleep trigger; saves
+      are unchanged (`intro_played` is the same small file). Scripted
+      launches never get the opening: `--capture`, `--showcase`, `--join`,
+      the flight and walk scripts (`--route`, `--tour`, `--stroll`,
+      `--walk-distance`, `--coast-walk`, `--stand`), `--frame-log`,
+      `--intro` (which plays it itself), `--intro-done` and
+      `--cutscene-done` keep the world as they find it.
+    - *Played means finished*: the world is marked played when the
+      cutscene ends or is skipped, not when it starts (the sleep path
+      today marks it at the start). A cutscene left part way (quit to the
+      title, a load, the app closed) leaves the world un-played, so it plays
+      again next time. While a new world's opening is owed, the pose is not
+      written (the autosave and a load's leaving snapshot stand down, as the
+      autosave already does while the cutscene drives), so the world is
+      still new when it is opened again.
+    - *The opening's end*: as the sleep's, at the camp's first light (the
+      morning shot moves the clock; a skip moves it to first light too),
+      the world as after the cutscene. It is not a sleep: no sleep is
+      counted for the missions and the path picker shows when the missions
+      offer it, as in any new world. The sleep path's end is unchanged
+      (the night counted, the hint and the picker).
+    - *Hold Space to skip*: Space held for 1.0 s skips (`INTRO_SKIPPED`,
+      the same end as today's skip); a release before then starts the hold
+      again from nothing. Escape no longer skips.
+    - *The hint*: hidden at first. Any key (but Escape), mouse button or
+      gamepad button pressed while the cutscene has the screen shows it,
+      Space too; it stays 3 s after the last press and fades over 0.5 s
+      (the owner: "it should disappear after 3 seconds of no key press").
+      It sits in the screen's bottom-right corner, 8 units from the edges
+      (the owner: "Space to skip should be on the corner"), at 12 pt,
+      drawn over the dialog bar where they meet; the bar keeps its place
+      (the owner: "Draw it on top of dialog, don't move dialog position").
+      Over the dialog bar's right end, clear of it: a stone frame of the UI kit
+      (`Set::Stone` "frame", no outline), the words "Hold Space to skip" in
+      the dialog bar's VT323 at its size and colours, and under them the
+      kit's stone bar with its progress fill, which grows with the hold and
+      empties on release. It goes under the pause menu and comes back on
+      the next press. Its words are `intro.skip_hint` in the locale file.
+    - *Esc pauses*: Escape while the cutscene plays opens the game's pause
+      menu over it (`Screen::back(Cutscene)` is `Pause`). While a menu is
+      up the cutscene is paused: its clock stands, so the camera, the
+      saucer, the worlds, the dialog's typing and the one-shot effects
+      hold; the talk warble is not asked for; the world's bus is paused as
+      every pause does (`sounds::screens`), and the music bus now pauses
+      with it (`audio::play_music` pauses the stream and resumes it where
+      it was). The pause menu's layers are raised over the cutscene's own
+      (its black, its flash, its bar), and the in-play HUD stays hidden.
+      Resume, Escape and Back from the pause menu return to
+      `Screen::Cutscene`, not `Playing`. Settings and the worlds page step
+      back to the pause menu as usual. Main menu (the title), a load from
+      the worlds page, or Quit leave it: the cutscene ends as a skip does
+      but **abandoned**: the roots, the render origin, the walker and the
+      planet put back, the clock as it was before the cutscene moved it,
+      no morning, no sleep counted, the world not marked played (a load
+      waits the frame this takes). Every other input stays held under
+      `Screen::Cutscene`.
+    - *Tests*: an App test drives the input system: Space held for the
+      hold time skips, a tap does not, a key shows the hint; Escape opens
+      the pause menu, the clock stands while it is up, Resume returns to
+      the cutscene at the same time; a new world arms the opening and a
+      world that has played it (or has a pose) does not.
+    - *Seen* (the Mac, the `fast` build, `--world <new name>`, keys sent to
+      the window): `READY` and `INTRO_OPENING plays` are logged on the same
+      frame, and the black hold follows the loading screen; a key shows the
+      hint, Space held half a second fills half its bar, a full second
+      skips to the morning (`INTRO_SKIPPED`, the clock at first light, the
+      first missions); Escape opens the pause menu over the cutscene with
+      the hint gone, Escape again plays on from the same shot
+      (`docs/screenshots/intro-engine/opening-skip-pause.jpg`,
+      `opening-after-skip.jpg`). The hint sits over the dialog bar's right
+      end whether a line is up or not, so it never covers the words.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
