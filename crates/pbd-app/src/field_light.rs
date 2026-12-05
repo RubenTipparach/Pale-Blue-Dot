@@ -1669,6 +1669,10 @@ pub struct BakedField {
     /// leaves the bake as it is.
     probes: Vec<(Vec3, u16)>,
     digest: Option<u64>,
+    /// The probes' finest cells under one set (its pointer): looked up once a
+    /// set, not on every light change (the shipyard playtest: 130 ms a
+    /// change for five towns' probes, a change a second while building).
+    probe_cells: Option<(usize, Vec<(Option<usize>, u16)>)>,
 }
 
 impl BakedField {
@@ -1842,6 +1846,7 @@ fn bake_town_outsides(
     let mut kept = 0usize;
     for (mesh, mut state) in &mut outsides {
         let state = &mut *state;
+        let _town = SpentGuard(std::time::Instant::now(), state.probes.len(), "town");
         // What this town's light comes from under this set.
         if state.bounds.is_none() {
             let Some(m) = meshes.get(&mesh.0) else {
@@ -1876,7 +1881,26 @@ fn bake_town_outsides(
         if let (BakeSource::Field(..), Some(digest)) = (want, state.digest)
             && matches!(state.baked, Some(BakeSource::Field(..)))
             && !state.probes.is_empty()
-            && probes_digest(&fine, &contact, &state.probes) == digest
+            && {
+                let set = std::sync::Arc::as_ptr(&fine.set) as usize;
+                if state.probe_cells.as_ref().is_none_or(|(s, _)| *s != set) {
+                    // MEASUREMENT (vehicle-yards, frame spikes while building).
+                    let looked = std::time::Instant::now();
+                    let _probes = state.probes.len();
+                    let _guard = scopeguard_spent(looked, _probes);
+                    let at = state
+                        .probes
+                        .iter()
+                        .map(|&(dir, lo)| (contact.finest_cell(dir), lo))
+                        .collect();
+                    state.probe_cells = Some((set, at));
+                }
+                let _digest = SpentGuard(std::time::Instant::now(), state.probes.len(), "digest");
+                state
+                    .probe_cells
+                    .as_ref()
+                    .is_some_and(|(_, at)| fine.set.columns.light_digest(at) == digest)
+            }
         {
             state.baked = Some(want);
             state.pending = None;
@@ -1975,6 +1999,7 @@ fn bake_town_outsides(
             });
             state.digest = Some(probes_digest(&fine, &contact, &probes));
             state.probes = probes;
+            state.probe_cells = None;
             state.pending = None;
             log_bake_change(frame, false, uv_1(m), &done);
             if let Some(m) = meshes.get_mut(&mesh.0) {
@@ -1989,6 +2014,18 @@ fn bake_town_outsides(
     if kept > 0 {
         crate::planet::lod::spent(&format!("town bake kept: {kept} towns"), started);
     }
+}
+
+/// MEASUREMENT (vehicle-yards, frame spikes while building): logs how long
+/// a town's probe cells took to look up, when it is dropped.
+struct SpentGuard(std::time::Instant, usize, &'static str);
+impl Drop for SpentGuard {
+    fn drop(&mut self) {
+        crate::planet::lod::spent(&format!("town {}: {} probes", self.2, self.1), self.0);
+    }
+}
+fn scopeguard_spent(at: std::time::Instant, probes: usize) -> SpentGuard {
+    SpentGuard(at, probes, "lookup")
 }
 
 /// A mesh's baked `(sky, block)` per vertex, if it carries them.

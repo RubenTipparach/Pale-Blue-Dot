@@ -99,6 +99,9 @@ pub struct SpendConfig {
     pub jump_pts: f32,
     pub climb_pts_per_m: f32,
     pub spear_throw_pts: f32,
+    /// One stroke of a dock's hand pump (`vehicle-yards` design 17).
+    #[serde(default)]
+    pub pump_stroke_pts: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -663,6 +666,7 @@ impl SurvivalConfig {
         non_negative("stamina.spend.jump_pts", sp.jump_pts)?;
         non_negative("stamina.spend.climb_pts_per_m", sp.climb_pts_per_m)?;
         non_negative("stamina.spend.spear_throw_pts", sp.spear_throw_pts)?;
+        non_negative("stamina.spend.pump_stroke_pts", sp.pump_stroke_pts)?;
 
         let w = &self.water;
         positive("water.max", w.max)?;

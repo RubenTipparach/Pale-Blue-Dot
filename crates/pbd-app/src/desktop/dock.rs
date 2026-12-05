@@ -60,6 +60,9 @@ pub struct DockTitle;
 pub struct DockLine;
 #[derive(Component)]
 pub struct DockSaid;
+/// The basin's water while the pump house is open: "Water 5 layers".
+#[derive(Component)]
+pub struct DockWater;
 #[derive(Component)]
 pub struct PumpRow;
 #[derive(Component)]
@@ -83,25 +86,43 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     },
                 ))
                 .with_children(|panel| {
-                    menu::lintel(panel, kit, tr("dock.title"));
-                    panel.spawn((
-                        KitText::new(tr("dock.title"), ui_kit::TEXT).shadow(ui_kit::INK),
-                        DockTitle,
-                    ));
+                    // The title is the lintel's alone (the line under it
+                    // said it again), the gantry's when the panel is on it.
+                    menu::lintel_inside(panel, kit, tr("dock.title"), DockTitle);
                     panel.spawn((
                         KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
                         DockLine,
                     ));
+                    panel.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        DockWater,
+                    ));
+                    // Two even columns, so every plaque fits and none is
+                    // left alone on a wrapped row; Pump across both.
+                    let grid = Node {
+                        display: Display::Grid,
+                        grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+                        column_gap: px(6),
+                        row_gap: px(4),
+                        ..default()
+                    };
                     let row = Node {
                         column_gap: px(6),
                         flex_wrap: FlexWrap::Wrap,
                         ..default()
                     };
-                    panel.spawn((row.clone(), PumpRow)).with_children(|row| {
+                    panel.spawn((grid, PumpRow)).with_children(|row| {
                         for action in Action::ALL {
                             button(row, kit, action.text(), DockButton::Act(action));
                         }
-                        button(row, kit, tr("dock.pump"), DockButton::Pump);
+                        row.spawn(Node {
+                            grid_column: GridPlacement::span(2),
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        })
+                        .with_children(|wide| {
+                            button(wide, kit, tr("dock.pump"), DockButton::Pump);
+                        });
                     });
                     panel.spawn((row, GantryRow)).with_children(|row| {
                         for (words, along, across) in [
@@ -129,6 +150,10 @@ fn button(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, act: 
         });
 }
 
+/// Whether the aimed works may be worked: yes, or the pump's own refusal,
+/// or `None` for a yard still unfinished.
+type Ready = Result<(), Option<pbd_core::building::dock::Refused>>;
+
 /// The built pump house or gantry of a finished shipyard the eye is on,
 /// within reach: its site, and whether it is the gantry.
 fn aimed(
@@ -137,8 +162,8 @@ fn aimed(
     built: &BTreeMap<u64, pbd_core::building::Piece>,
     eye: Vec3,
     look: Vec3,
-) -> Option<(u64, bool, bool)> {
-    let mut best: Option<(f32, (u64, bool, bool))> = None;
+) -> Option<(u64, bool, Ready)> {
+    let mut best: Option<(f32, (u64, bool, Ready))> = None;
     for &id in sites.by_id.keys() {
         let Some(yard) = Yard::of(sites, &data.presets, id) else {
             continue;
@@ -156,7 +181,14 @@ fn aimed(
             }
             let score = to.length();
             if best.as_ref().is_none_or(|(s, _)| score < *s) {
-                best = Some((score, (id, gantry, yard.working(built))));
+                // The pump house works once it, the gate and the dock walls
+                // stand (`dock::pump_ready`); the gantry with the whole yard.
+                let ready = if gantry {
+                    yard.working(built).then_some(()).ok_or(None)
+                } else {
+                    yard.pump_ready(built).map_err(Some)
+                };
+                best = Some((score, (id, gantry, ready)));
             }
         }
     }
@@ -203,11 +235,14 @@ pub fn open(
     if !keys.just_pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Yard) {
         return;
     }
-    if !working {
-        note.say(
-            time.elapsed_secs(),
-            pbd_core::building::dock::Refused::Unfinished.text(),
-        );
+    // The pump's own need ("Build the gate first"), or how many pieces the
+    // gantry's yard still wants.
+    if let Err(why) = working {
+        let text = match why {
+            Some(r) if r != pbd_core::building::dock::Refused::Unfinished => r.text(),
+            _ => pbd_app::construction::unfinished_note(&sites, site, &builds.pieces),
+        };
+        note.say(time.elapsed_secs(), text);
         return;
     }
     let place = Yard::of(&sites, &data.presets, site).map(|yard| {
@@ -271,14 +306,42 @@ pub fn press(
     }
 }
 
-/// A hand at the pump (design 16): while the pump house panel is open, the
-/// use key or the Pump plaque held works the pump by hand.
+/// How many strokes land between `from` and `to` seconds of a hold: the
+/// first at `first_s`, then one every `beat_s` (the hammer's beat,
+/// `building_planner.ron`).
+pub fn strokes_between(from: f32, to: f32, first_s: f32, beat_s: f32) -> u32 {
+    let by = |t: f32| {
+        if t < first_s {
+            0
+        } else {
+            ((t - first_s) / beat_s.max(0.05)).floor() as u32 + 1
+        }
+    };
+    by(to).saturating_sub(by(from))
+}
+
+/// A hand at the pump (design 16, 17): while the pump house panel is open,
+/// the use key or the Pump plaque held works the pump by hand, a stroke on
+/// the hammer's beat. F pressed on the pump house opens the panel, so held
+/// on from there it pumps. Each stroke the core allows is handed to the
+/// pump ([`pbd_app::dock::DockDrives`]'s strokes) and costs a little
+/// stamina in Survival; a refused one says why ("Shut the gate first", "The
+/// dock is dry").
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn hand_at_pump(
     screen: Res<Screen>,
     keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
     buttons: Query<(&Interaction, &DockButton)>,
-    panel: Res<DockPanel>,
+    mut panel: ResMut<DockPanel>,
+    (sites, data, builds): (
+        Option<Res<Sites>>,
+        Option<Res<PlannerData>>,
+        Option<Res<pbd_app::builds::Builds>>,
+    ),
+    (fine, save): (Option<Res<PlanetFine>>, Option<ResMut<WorldSave>>),
     mut drives: ResMut<pbd_app::dock::DockDrives>,
+    mut held_s: Local<Option<f32>>,
 ) {
     let held = *screen == Screen::Dock
         && !panel.gantry
@@ -289,6 +352,47 @@ pub fn hand_at_pump(
     let now: std::collections::BTreeSet<u64> = panel.site.filter(|_| held).into_iter().collect();
     if drives.hands != now {
         drives.hands = now;
+    }
+    let (true, Some(site)) = (held, panel.site) else {
+        *held_s = None;
+        return;
+    };
+    let (Some(sites), Some(data), Some(builds), Some(fine), Some(mut save)) =
+        (sites, data, builds, fine, save)
+    else {
+        return;
+    };
+    let tun = &data.tun;
+    let from = held_s.unwrap_or(0.0);
+    let to = from + time.delta_secs();
+    *held_s = Some(to);
+    let landed = strokes_between(from, to, tun.first_stroke_s, tun.stroke_s);
+    if landed == 0 {
+        return;
+    }
+    let Some(yard) = Yard::of(&sites, &data.presets, site) else {
+        return;
+    };
+    let basin = yard.basin();
+    let materials: BTreeMap<(u32, u16), pbd_core::terrain::Material> = {
+        let cells = Cells::new(&fine, &save, basin.iter().map(|&(c, _)| c));
+        basin
+            .iter()
+            .filter_map(|&(c, l)| Some(((c, l), cells.material(c, l)?)))
+            .collect()
+    };
+    let read = move |c: u32, l: u16| materials.get(&(c, l)).copied();
+    match pbd_app::dock::hand_stroke(&mut save, &yard, &builds.pieces, &read) {
+        Ok(()) => {
+            *drives.strokes.entry(site).or_insert(0) += landed;
+            panel.said = None;
+            for _ in 0..landed {
+                let _ = save.survival_act(pbd_server::survival::Act::Burst(
+                    pbd_core::survival::stamina::Burst::PumpStroke,
+                ));
+            }
+        }
+        Err(why) => panel.said = Some(why.text()),
     }
 }
 
@@ -344,6 +448,7 @@ pub fn paint(
         Query<&mut KitText, With<DockTitle>>,
         Query<&mut KitText, With<DockLine>>,
         Query<&mut KitText, With<DockSaid>>,
+        Query<&mut KitText, With<DockWater>>,
     )>,
     mut rows: Query<(&mut Node, Has<PumpRow>), Or<(With<PumpRow>, With<GantryRow>)>>,
     (mut since, mut needs): (Local<f32>, Local<bool>),
@@ -434,6 +539,15 @@ pub fn paint(
         );
     for mut t in &mut texts.p1() {
         set(&mut t, state.text());
+    }
+    let water = if panel.gantry {
+        Localized::empty()
+    } else {
+        let layers = pbd_app::dock::wet_layers(&yard, &read);
+        ui_kit::tr_with("dock.water", &[("count", &layers)])
+    };
+    for mut t in &mut texts.p3() {
+        set(&mut t, water.clone());
     }
 }
 
@@ -660,6 +774,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(Screen::Playing)
             .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time>()
             .init_resource::<DockPanel>()
             .init_resource::<pbd_app::dock::DockDrives>()
             .add_systems(Update, hand_at_pump);
@@ -673,6 +788,25 @@ mod tests {
             .iter()
             .copied()
             .collect()
+    }
+
+    /// `vehicle-yards` 17: strokes land on the hammer's beat, the first at
+    /// `first_s` and one every `beat_s` after, however the frames fall.
+    #[test]
+    fn strokes_land_on_the_hammers_beat() {
+        assert_eq!(strokes_between(0.0, 0.2, 0.23, 0.5), 0);
+        assert_eq!(strokes_between(0.2, 0.25, 0.23, 0.5), 1, "the first");
+        assert_eq!(strokes_between(0.25, 0.7, 0.23, 0.5), 0);
+        assert_eq!(strokes_between(0.7, 0.75, 0.23, 0.5), 1, "a beat on");
+        // Ten seconds in frames of a sixtieth: the same as in one step.
+        let mut t = 0.0f32;
+        let mut n = 0;
+        for _ in 0..600 {
+            n += strokes_between(t, t + 1.0 / 60.0, 0.23, 0.5);
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(n, strokes_between(0.0, t, 0.23, 0.5));
+        assert_eq!(n, 20);
     }
 
     #[test]

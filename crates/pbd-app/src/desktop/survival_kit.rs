@@ -83,6 +83,219 @@ fn kit_items() -> Vec<(Item, u16)> {
     items
 }
 
+/// The kits `--yard-kit <smelt|yard>` gives (vehicle-yards, "Desktop
+/// playtest of PR #176"). Each is small enough to leave room in the pack
+/// for what the bot digs, and carries a stack of dirt for its get-out
+/// routine (CLAUDE.md, "A bot is never stuck").
+/// `smelt`: the seven stations, a water mill and poles, and the chains'
+/// inputs.
+pub const SMELT_KIT: [&str; 7] = [
+    "coal",
+    "iron-ingot",
+    "block:sand",
+    "fibre",
+    "log",
+    "wool",
+    "block:dirt",
+];
+/// `yard`: what the yards' and hangars' pieces cost, and a ship's blocks.
+pub const YARD_KIT: [&str; 33] = [
+    "block:dirt",
+    "mallet",
+    "iron-hammer",
+    "log",
+    "planks",
+    "stone",
+    "crushed-stone",
+    "cement",
+    "gravel",
+    "rope",
+    "iron-ingot",
+    "steel-plate",
+    "steel-bar",
+    "iron-fittings",
+    "glass",
+    "ship-keel",
+    "ship-hull",
+    "ship-ballast",
+    "ship-bulkhead",
+    "ship-deck",
+    "ship-hold",
+    "ship-cabin",
+    "ship-hatch",
+    "ship-mast",
+    "ship-sail",
+    "ship-rudder",
+    "ship-helm",
+    "ship-capstan",
+    "ship-rail",
+    "ship-lantern",
+    "ship-oar-bench",
+    "ship-gangway",
+    "ship-propeller",
+];
+
+/// `--yard-kit`: the kit named, topped up to full stacks on the world's
+/// first frame and every five seconds after, as a player fetches goods from
+/// the store a site's bill outruns the pack (a shipyard's is 786 stone).
+pub fn give_yard_kit(
+    launch: Res<super::Launch>,
+    hotbar: Option<ResMut<Hotbar>>,
+    save: Option<ResMut<pbd_app::saves::WorldSave>>,
+    time: Res<Time>,
+    sites: Option<Res<pbd_app::construction::Sites>>,
+    builds: Option<Res<pbd_app::builds::Builds>>,
+    data: Option<Res<pbd_app::construction::PlannerData>>,
+    mut done: Local<Option<(u64, f32)>>,
+) {
+    let (Some(mut hotbar), Some(mut save), Some(sites), Some(builds), Some(data)) =
+        (hotbar, save, sites, builds, data)
+    else {
+        return;
+    };
+    let Some(kit) = launch.yard_kit.as_deref() else {
+        return;
+    };
+    let now = time.elapsed_secs();
+    if done.is_some_and(|(serial, at)| serial == save.serial() && now - at < 5.0) {
+        return;
+    }
+    let first = done.is_none_or(|(serial, _)| serial != save.serial());
+    *done = Some((save.serial(), now));
+    let mut items: Vec<(Item, u16)> = Vec::new();
+    let codes: &[&str] = if kit == "smelt" {
+        for m in [
+            Material::CokeOven,
+            Material::BlastFurnace,
+            Material::AdvancedBlastFurnace,
+            Material::RollingMill,
+            Material::GlassKiln,
+            Material::Loom,
+            Material::TarKiln,
+            Material::WaterMill,
+        ] {
+            items.push((Item::Block(m), 1));
+        }
+        items.push((Item::Block(Material::PowerPole), 8));
+        &SMELT_KIT
+    } else {
+        &YARD_KIT
+    };
+    for code in codes {
+        match pbd_core::station::item_named(code) {
+            Some(item @ Item::Good(good)) => items.push((item, good.stack_limit())),
+            Some(item) => items.push((item, 64)),
+            None => warn!("--yard-kit: no item {code}"),
+        }
+    }
+    // The yard kit (owner, 2026-12-04: materials never sit in the pack):
+    // the pack keeps its tools and one stack of dirt to climb out by; the
+    // site's goods go into its supply crate, topped up there, and any of
+    // them in the pack are moved into it.
+    if kit == "yard" {
+        // Once a run: the crate filled once, never a refill (owner,
+        // 2026-12-04: "every time it removes log you put more in").
+        static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        // Again only when the game says a good is short (the bot reads it).
+        static SHORT_SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let short_now = super::construction::SITE_SHORT.load(std::sync::atomic::Ordering::Relaxed);
+        if FILLED.load(std::sync::atomic::Ordering::Relaxed)
+            && SHORT_SEEN.swap(short_now, std::sync::atomic::Ordering::Relaxed) == short_now
+        {
+            return;
+        }
+        let mut slots = hotbar.0.clone();
+        let dirt = Item::Block(Material::Dirt);
+        let short = 64u16.saturating_sub(u16::try_from(slots.count(dirt)).unwrap_or(u16::MAX));
+        if short > 0 {
+            slots.give(dirt, short);
+        }
+        // The site's tools in the pack: the mallet for stone, the hammer
+        // for wood (2026-12-04: no hammer, and "build scaffolding" sat on F).
+        for (item, _) in items.iter().copied().filter(|(i, _)| item_is_tool(*i)) {
+            if slots.count(item) == 0 {
+                slots.give(item, 1);
+            }
+        }
+        // The site with a crate, and what its unbuilt pieces still need.
+        let site = sites.by_id.iter().find_map(|(id, shown)| {
+            pbd_app::construction::supply_of(&save, *id).map(|c| (c, shown))
+        });
+        if let Some((c, shown)) = site {
+            let need = pbd_core::building::site::still_needed(
+                &shown.charted,
+                &builds.pieces,
+                data.costs_for(shown.body.bill),
+                &data.tun,
+            )
+            .unwrap_or_default();
+            let mut hold = pbd_app::chests::read(&save, c.cell, c.layer);
+            // The whole bill, once (2026-12-04: the first line read 30 of
+            // 80): every good the unbuilt pieces need, the ones the kit
+            // lacks too, in full stacks while slots last; past twenty
+            // stacks the rest rides on its good's last stack (a playtest
+            // crate, never a player's). The pack's copies move in.
+            for slot in hold.slots.iter_mut() {
+                *slot = None;
+            }
+            for (name, n) in &need {
+                let Some(item) = pbd_core::station::item_named(name) else {
+                    warn!("--yard-kit: no item {name}");
+                    continue;
+                };
+                let carried = slots.count(item);
+                if carried > 0 && !item_is_tool(item) && item != dirt {
+                    slots.take_item(item, u16::try_from(carried).unwrap_or(u16::MAX));
+                }
+                let limit = u32::from(item.stack_limit().max(1));
+                let mut left = *n;
+                while left > 0 {
+                    let take = left.min(limit);
+                    if let Some(slot) = hold.slots.iter_mut().find(|s| s.is_none()) {
+                        *slot = Some(pbd_core::inventory::Stack::new(item, take as u16));
+                        left -= take;
+                    } else if let Some(st) = hold
+                        .slots
+                        .iter_mut()
+                        .rev()
+                        .flatten()
+                        .find(|st| st.item == item)
+                    {
+                        st.count = u16::try_from(u32::from(st.count) + left).unwrap_or(u16::MAX);
+                        left = 0;
+                    } else {
+                        warn!("--yard-kit: crate full before {name}");
+                        left = 0;
+                    }
+                }
+            }
+            info!("YARD_KIT crate stocked with the bill: {need:?}");
+            pbd_app::chests::store(&mut save, c.cell, c.layer, &hold, &slots);
+            FILLED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if slots != hotbar.0 {
+            hotbar.0 = slots;
+        }
+        if first {
+            info!("YARD_KIT given");
+        }
+        return;
+    }
+    let mut slots = hotbar.0.clone();
+    for (item, n) in items {
+        let short = n.saturating_sub(u16::try_from(slots.count(item)).unwrap_or(u16::MAX));
+        if short > 0 {
+            slots.give(item, short);
+        }
+    }
+    if slots != hotbar.0 {
+        hotbar.0 = slots;
+    }
+    if first {
+        info!("YARD_KIT given");
+    }
+}
+
 /// `--intro-done`: the intro's results owned, once: stone axe, shovel and
 /// pickaxe in the tool slot (recorded in the save), a workbench and a
 /// campfire in the pack. The missions are marked by
@@ -187,4 +400,11 @@ mod tests {
             }
         }
     }
+}
+
+/// A tool the kit gives (kept in the pack).
+fn item_is_tool(item: Item) -> bool {
+    ["mallet", "iron-hammer"]
+        .iter()
+        .any(|c| pbd_core::station::item_named(c) == Some(item))
 }

@@ -85,6 +85,7 @@ fn yard() -> Yard {
         .init_resource::<Interact>()
         .init_resource::<Striking>()
         .init_resource::<pbd_app::construction::SiteStrike>()
+        .init_resource::<crate::desktop::digging::SiteDig>()
         .init_resource::<FarmNote>()
         .init_resource::<SiteTick>()
         .add_message::<pbd_app::missions::Did>()
@@ -171,17 +172,26 @@ fn f_on_a_shipyards_pieces_digs_refuses_and_builds() {
     );
     y.hold_f(2);
     assert!(y.built(&dig), "the open cell is marked dug");
-    // The gate, a stage 2 piece, while the dig remains: refused with its
-    // reason, nothing built.
+    // The gate, a stage 2 piece, while the dig remains: not built. F digs
+    // the nearest dig block in reach instead (`building-planner`, "One
+    // rule"), silently with a tool carried, and with no shovel or pickaxe carried says so; with none in
+    // reach, the stage's reason.
     let gate = y.first(Part::Gate);
     y.look_at(&gate);
     y.hold_f(120);
     assert!(!y.built(&gate), "not before the dig is done");
+    let said = y.said();
     assert!(
-        y.said()
-            .eq_ignore_ascii_case(&pbd_core::building::yard::Refused::Clearing.text()),
-        "said: {}",
-        y.said()
+        [
+            pbd_core::building::yard::Refused::Clearing.text(),
+            pbd_app::ui_kit::tr("shipyard.needs_shovel"),
+            pbd_app::ui_kit::tr("shipyard.needs_pickaxe"),
+        ]
+        .iter()
+        .any(|l| said.eq_ignore_ascii_case(l))
+            // Or it digs (or marks open) a dig block in reach, silently.
+            || said.is_empty(),
+        "said: {said}"
     );
     // The dig done: the gate struck with the hammer from the pack's goods.
     {
@@ -336,4 +346,22 @@ fn f_on_a_hangars_pieces_builds_the_floor_and_refuses_a_wall() {
     y.look_at(&flag);
     y.hold_f(60 * 30);
     assert!(y.built(&flag), "the flag is laid: {}", y.said());
+}
+
+/// F digs the nearest dig block in reach, the higher on a tie, and none
+/// past reach (`building-planner`, "One rule").
+#[test]
+fn f_picks_the_nearest_dig_block_in_reach() {
+    use bevy::math::Vec3;
+    let eye = Vec3::new(0.0, 100.0, 0.0);
+    let blocks = [
+        Vec3::new(3.0, 100.0, 0.0), // 3 m
+        Vec3::new(0.0, 98.0, 1.0),  // ~2.24 m, the nearest
+        Vec3::new(0.0, 100.0, 9.0), // past reach
+    ];
+    assert_eq!(super::nearest_dig(eye, 4.0, blocks), Some(1));
+    // A tie: the higher one.
+    let tie = [Vec3::new(0.0, 98.0, 0.0), Vec3::new(0.0, 102.0, 0.0)];
+    assert_eq!(super::nearest_dig(eye, 4.0, tie), Some(1));
+    assert_eq!(super::nearest_dig(eye, 1.0, blocks), None);
 }

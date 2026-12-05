@@ -320,3 +320,24 @@ first record kind is `city-sites`' `site`, so group 3 is built now, for it.
 - **"fix cell number yes":** the exact keys ship first, as `exact-cell-keys`.
 - **"no world time is only in game":** the world clock, and every process on
   it, advances only while the world is played.
+
+## Found 2026-12-04: world-authored records of a `_` kind read as damaged
+
+Every load of the bot's save `yard-cp` warned "N damaged lines skipped"
+(92, then 138). Measured with `crates/pbd-save/tests/damaged_lines.rs` (an
+instrument: it lists each line `parse_entry` refuses, with its number and
+kind): all 138 were `rec @wtown-growth:town_life/<id> town_life ...`, 46
+towns written two and then three times, and no other kind. None of the
+suspects (the crate stocking, the planner's Request, scaffolding and site
+records, full-pack tosses) wrote a bad line.
+
+The writer was right. `Author::parse` checked the kind inside the author
+token with `is_word`, which has no `_`; the record's own kind had already
+moved to `is_kind` (`town_jobs`, `lost_villager`), and the token was
+missed. So every record a world process wrote for a kind with `_` was
+dropped on reload, and the town's life state came back fresh each time.
+
+Fix: the token's kind is checked with `is_kind`. The lines already in
+saves read back whole, so nothing is migrated and nothing is lost. Pinned
+by `world_authored_record_with_underscore_kind_round_trips`
+(`pbd-core` `records` tests).

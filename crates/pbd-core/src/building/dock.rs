@@ -8,7 +8,10 @@
 //! through the gate's sluices a metered few cells a second ([`fill`]),
 //! opens the gate only on a full basin, and pumps the basin dry only while
 //! something works the pump: a hand at it, or a mechanical source's share
-//! ([`PumpDrive`]). One rule for single player and the server.
+//! ([`PumpDrive`]). By hand (design 17) the player holds F at the pump
+//! house and each stroke lifts a set part of a layer out over the gate
+//! ([`stroke_cells`], [`hand_stroke`]). One rule for single player and the
+//! server.
 //!
 //! The dock's state is never stored: it is read from what the pump house
 //! was last told (the dock's record, [`Works`]) and the water in the basin
@@ -164,6 +167,10 @@ impl Action {
 pub enum Refused {
     /// The yard is not finished (decision 10): its gate and pump do nothing.
     Unfinished,
+    /// The caisson gate is not built: nothing holds the sea out.
+    GateFirst,
+    /// A dock wall is not built: nothing holds the basin's water in.
+    WallsFirst,
     GateOpen,
     Flooded,
     ShutFirst,
@@ -176,6 +183,8 @@ impl Refused {
     pub fn key(self) -> &'static str {
         match self {
             Refused::Unfinished => "dock.refused.unfinished",
+            Refused::GateFirst => "shipyard.refused.gate_first",
+            Refused::WallsFirst => "dock.refused.walls_first",
             Refused::GateOpen => "dock.refused.gate_open",
             Refused::Flooded => "dock.refused.flooded",
             Refused::ShutFirst => "dock.refused.shut_first",
@@ -193,7 +202,7 @@ impl Refused {
 /// The works after `action`, or why not: Flood with the gate shut and the
 /// basin not full; Drain with the gate shut and water in it; Open only when
 /// the basin is level with the sea; Shut only an open gate. Nothing works
-/// in a yard that is not finished.
+/// while the pump is not ready ([`pump_ready`]).
 pub fn act(working: bool, works: Works, water: Water, action: Action) -> Result<Works, Refused> {
     if !working {
         return Err(Refused::Unfinished);
@@ -211,6 +220,39 @@ pub fn act(working: bool, works: Works, water: Water, action: Action) -> Result<
         Action::OpenGate => Ok(Works::Open),
         Action::ShutGate if !open => Err(Refused::Shut),
         Action::ShutGate => Ok(Works::Shut),
+    }
+}
+
+/// Whether a shipyard's pump house works yet (owner, 2026-12-04: "pump
+/// house should totally work without having to finish the whole thing"):
+/// once it stands, with what the water physically needs: the gate that
+/// holds the sea out, and every dock wall that holds the basin in. The rest
+/// of the yard (keel blocks, rails, office, scaffolding) does not matter
+/// to the pump. The first piece missing, or `Ok`. `pieces` are the yard's
+/// charted pieces, `built` the world's.
+pub fn pump_ready<'a>(
+    pieces: impl IntoIterator<Item = &'a super::Piece>,
+    built: &std::collections::BTreeMap<u64, super::Piece>,
+) -> Result<(), Refused> {
+    use super::shipyard::Part;
+    let (mut house, mut gate, mut walls) = (false, true, true);
+    for p in pieces {
+        let up = super::site::is_built(built, p);
+        match super::yard::part_of(p) {
+            Some(Part::PumpHouse) => house |= up,
+            Some(Part::Gate) => gate &= up,
+            Some(Part::DockWall) => walls &= up,
+            _ => {}
+        }
+    }
+    if !house {
+        Err(Refused::Unfinished)
+    } else if !gate {
+        Err(Refused::GateFirst)
+    } else if !walls {
+        Err(Refused::WallsFirst)
+    } else {
+        Ok(())
     }
 }
 
@@ -252,40 +294,87 @@ pub fn fill(dry: impl IntoIterator<Item = (u32, u16)>, n: usize) -> Vec<(u32, u1
     dry
 }
 
-/// What works a dock's pump now (design 16): a hand at its handle, and the
-/// share, 0 to 1, of whatever mechanical source drives it. The source is
-/// not this module's business: today nothing feeds the share, and the
-/// mill's wooden shafts and gearboxes (`early-power`) will connect to it.
+/// What works a dock's pump now (design 16, 17): a hand at its handle (the
+/// player holding F at the pump house) and the strokes it landed this
+/// frame, and the share, 0 to 1, of whatever mechanical source drives it.
+/// The source is not this module's business: today nothing feeds the
+/// share, and the mill's wooden shafts and gearboxes (`early-power`) will
+/// connect to it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PumpDrive {
     pub hand: bool,
+    pub strokes: u32,
     pub share: f32,
 }
 
-/// The pump's rates, cells a second, from the yard preset: by hand, and
-/// with a mechanical source's whole share.
+/// The pump's rates from the yard preset: the hand strokes that lift one
+/// basin layer, and cells a second with a mechanical source's whole share.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PumpRates {
-    pub hand: f32,
+    pub hand_strokes_per_layer: u32,
     pub powered: f32,
 }
 
-/// How many cells a second the pump takes for `drive`: the faster of the
-/// hand's rate and the powered rate by its share; none with neither.
+/// How many cells a second the powered pump takes for `drive`: the powered
+/// rate by its share; none without one. The hand works by strokes
+/// ([`stroke_cells`]), not by a rate.
 pub fn pump_rate(rates: PumpRates, drive: PumpDrive) -> f32 {
     let share = if drive.share.is_finite() {
         drive.share.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let hand = if drive.hand { rates.hand } else { 0.0 };
-    hand.max(rates.powered * share).max(0.0)
+    (rates.powered * share).max(0.0)
+}
+
+/// The water one hand stroke lifts out, cells (design 17): one basin
+/// layer's `layer_cells` over the strokes a layer takes. None for no layer
+/// or no strokes set.
+pub fn stroke_cells(layer_cells: usize, strokes_per_layer: u32) -> f32 {
+    if strokes_per_layer == 0 {
+        return 0.0;
+    }
+    layer_cells as f32 / strokes_per_layer as f32
+}
+
+/// How many whole cells `strokes` hand strokes lift, `per_stroke` each,
+/// carrying the part of a cell left over in `carry`.
+pub fn stroked(strokes: u32, per_stroke: f32, carry: &mut f32) -> usize {
+    *carry += per_stroke.max(0.0) * strokes as f32;
+    // A hair over, so a layer's strokes summed in f32 lift its last cell.
+    let n = (*carry + 1e-4).floor();
+    *carry = (*carry - n).max(0.0);
+    n as usize
+}
+
+/// Whether a hand stroke may work the pump, and the works after it
+/// (design 17): never with the gate open to the sea (it would only refill)
+/// or a dry basin; otherwise the pump is draining, the sluices shut.
+pub fn hand_stroke(working: bool, works: Works, water: Water) -> Result<Works, Refused> {
+    if !working {
+        Err(Refused::Unfinished)
+    } else if works == Works::Open {
+        Err(Refused::ShutFirst)
+    } else if water.dry() {
+        Err(Refused::Dry)
+    } else {
+        Ok(Works::Drain)
+    }
+}
+
+/// How many layers of the basin hold any water: what the pump's readout
+/// says ("Water 5 layers").
+pub fn wet_layers(wet: impl IntoIterator<Item = (u32, u16)>) -> usize {
+    wet.into_iter()
+        .map(|(_, l)| l)
+        .collect::<BTreeSet<u16>>()
+        .len()
 }
 
 /// Whether the panel says the pump needs working: told to drain, water
 /// left, and nothing working it.
 pub fn needs_work(works: Works, water: Water, rates: PumpRates, drive: PumpDrive) -> bool {
-    works == Works::Drain && !water.dry() && pump_rate(rates, drive) <= 0.0
+    works == Works::Drain && !water.dry() && !drive.hand && pump_rate(rates, drive) <= 0.0
 }
 
 /// An edge between two cells, in one order.

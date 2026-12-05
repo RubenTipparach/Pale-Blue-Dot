@@ -58,3 +58,37 @@ in the pack from the ground's atlas, drops as a prism.
 Check: drop an axe, a fish, a seed, a workbench and a dirt block with Q, and
 take a screenshot of each lying on the ground, in
 `docs/screenshots/drop-and-trash/`.
+
+## 6. A full pack never stops an action: what does not fit drops (owner, 2026-12-03)
+
+The owner, watching the shipyard bot: "chopping tree should drop wood if
+inventory is full", then "actions should not be blocked if inventroy is
+full, it should just drop on the ground", and "this is another oversight".
+
+Today a gather into a full pack is refused with a note ("No room"), and
+nothing happens: the log stays on the tree, the crop in the ground. The
+bot, its pack full, chopped a tree for minutes and never felled it.
+
+Change: every action that gives the player something does the action, puts
+what fits into the pack, and drops the rest on the ground where it was
+made, as a drop the magnet pulls in once there is room.
+- One helper, `drops::give_or_drop`: the items into the slots, and what is
+  left as `ItemDrop`s at a point. The drops are written in the same saved
+  line as the action (the record and the slots), so neither can be lost or
+  doubled on a load: `WorldSave::store_with_hands_and_drops`.
+- Where they land: the worked thing's own place, lifted half a cell (a
+  tree's trunk foot, the harvested cell, the fish at the bank's edge, the
+  milked animal's side), scattered as a dug block's drop is.
+- Sites, in order: a tree's log, fibre, saplings and fruit sapling (planted
+  and wild; `desktop/digging.rs`); a harvest, fruit, glow plants and the
+  sea's gather (`farm.rs`, `fruit.rs`, `glow_plants.rs`, `sea_gather.rs`);
+  a landed fish (`fish.rs`); husbandry's eggs, milk and wool
+  (`husbandry.rs`); a cart or a boat taken back up (`vehicles/`).
+- No "No room" note is shown for these any more; the drop itself says it.
+  The keys that only these used leave the locale file.
+- A joined game sends the same request; the host makes the drops.
+
+Check: an app test fills the slots and chops a tree to the fell: every log
+is taken, the tree falls, and each log not carried is a drop that a load
+gives back. Seen in the game: the shipyard bot fells the palm on the rim
+with a full pack.

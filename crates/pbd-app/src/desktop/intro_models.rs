@@ -470,10 +470,14 @@ pub fn shaft_over_water(
         Has<BeamPool>,
     )>,
     looks: Res<Assets<BeamMaterial>>,
-    mut shaft: ResMut<pbd_app::light_shaft::LightShaft>,
+    // Absent where the light-shaft pass is not built (a `--capture` run).
+    shaft: Option<ResMut<pbd_app::light_shaft::LightShaft>>,
     cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     time: Res<Time>,
 ) {
+    let Some(mut shaft) = shaft else {
+        return;
+    };
     let mut want = pbd_app::light_shaft::LightShaft::default();
     let mut cones = Vec::new();
     for (at, shown, look, pool) in &beams {

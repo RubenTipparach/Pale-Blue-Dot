@@ -257,6 +257,20 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 .walls .bom img{width:24px;height:24px}
 .walls .pill.bad{background:#7a2a22;color:#ffe0d8}
 @media (max-width:1000px){.walls .dbg{max-width:calc(100% - 90px)}}
+/* the Scaffolding tab */
+.scaf .kghost{position:absolute;z-index:2;pointer-events:none;font:18px/1 "VT323",ui-monospace,monospace;color:#dff4ff;background:rgba(5,15,20,.7);padding:2px 6px;border-radius:3px}
+.scaf .kghost.bad{color:#ffb3a6}
+.scaf .ktoast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;font:21px/1.1 "VT323",ui-monospace,monospace;color:#f4ead2;background:rgba(5,15,20,.78);padding:5px 12px;border-radius:3px;max-width:calc(100% - 24px);text-align:center}
+.scaf .bom .row{grid-template-columns:24px 1fr auto auto}
+.scaf .bom .row.hd{font-size:11.5px;color:var(--muted)}
+.scaf .bom img{width:24px;height:24px}
+.kpack{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.kslot{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:3px;background:rgba(10,14,20,.6);display:grid;place-items:center}
+.kslot img{width:70%;height:70%;image-rendering:pixelated;object-fit:cover}
+.kslot b{position:absolute;right:3px;bottom:0;font:16px/1 "VT323",ui-monospace,monospace;color:#f4ead2;text-shadow:1px 1px 0 #000}
+.kbtns{display:flex;flex-wrap:wrap;gap:5px}
+.kbtns .btn:disabled{opacity:.45;cursor:default}
+.kbtns .kgo:not(:disabled){color:var(--amber);border-color:rgba(240,180,60,.6)}
 #err{position:fixed;left:8px;bottom:8px;max-width:60ch;background:#400;color:#fff;font:12px var(--mono);padding:6px;white-space:pre-wrap;z-index:9}
 </style>
 
@@ -272,6 +286,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <button class="tab" role="tab" data-tab="walls" aria-selected="false">Town walls</button>
       <button class="tab" role="tab" data-tab="aerial" aria-selected="false">Aerial view</button>
       <button class="tab" role="tab" data-tab="yards" aria-selected="false">Yards</button>
+      <button class="tab" role="tab" data-tab="scaffold" aria-selected="false">Scaffolding</button>
     </nav>
   </header>
 
@@ -427,14 +442,35 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
     </div>
   </section>
 
+  <section class="pane" id="pane-scaffold" data-pane="scaffold" hidden aria-label="Scaffolding">
+    <div class="builder site yards scaf" id="kbuilder">
+      <div class="stage">
+        <canvas id="kcv" tabindex="0" aria-label="A building site with its scaffolding zone. Click a face to place a block, Shift-click a block to pick it up. Drag to turn, right-drag or two fingers to slide, wheel or pinch to zoom."></canvas>
+        <div class="dbg" id="ktop"></div>
+        <div class="kghost" id="kghost" hidden></div>
+        <div class="ktoast" id="ktoast" role="status" hidden></div>
+        <button class="ctlbtn" id="kctl" aria-controls="kside" aria-expanded="true">Controls</button>
+      </div>
+      <aside class="side" id="kside" aria-label="Scaffolding controls">
+        <label class="field"><span>Site</span><select id="ksel"><option value="house">House site</option><option value="yard">Shipyard</option></select></label>
+        <div class="field"><span>Time</span><div class="seg"><button class="btn" id="ktNight" aria-pressed="true">Night</button><button class="btn" id="ktDay" aria-pressed="false">Day</button></div></div>
+        <label class="field"><span>Block</span><select id="kblock"><option value="dirt">Dirt</option><option value="stone">Stone</option></select></label>
+        <div class="field"><span>Supply crate</span><div class="bom" id="kcrate"></div></div>
+        <div class="field"><span>Pack</span><div class="kpack" id="kpack"></div></div>
+        <div class="kbtns"><button class="btn" id="kdep">Deposit</button><button class="btn" id="knext">Build next</button><button class="btn" id="kall">Build all</button><button class="btn kgo" id="kgo" disabled>Hammer the door</button><button class="btn" id="kreset">Reset</button></div>
+        <div class="keys">Click a face to place &middot; <kbd>Shift</kbd>-click to pick up &middot; drag to turn &middot; right-drag to slide &middot; wheel to zoom</div>
+      </aside>
+    </div>
+  </section>
+
 </div>
 <dialog class="infomodal" id="modal" aria-labelledby="mtitle">
   <div class="mhead"><b id="mtitle">Hex House Builder (M6)</b><button id="mclose" aria-label="Close">&#x2715;</button></div>
-  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#m-aerial">Aerial view</a><a href="#m-yards">Yards</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
+  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#m-aerial">Aerial view</a><a href="#m-yards">Yards</a><a href="#m-scaffold">Scaffolding</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
   <div class="mbody">
     <h2 id="m-about">About</h2>
     <p>Building on the hex grid, from a plan. The owner, 2026-11-23: <q>Make presets for houses and buildings too. I want the player to be able to design structures and build according to blue prints. That way we avoid the jankiness of free building. Buildings can be modified mid builds in the building planner too. Please mock this up so I can fine tune it.</q> The OpenSpec change is <code>building-planner</code> (phase 3); it builds on <code>player-building</code>, whose build mode is the <b>Free building</b> tab. Everything on this page is proposed, not built.</p>
-    <p>Six tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder), <b>Town walls</b> (a town wall and a well round a hamlet; phase 4a) <b>Aerial view</b> (the yards for ships and aircraft, set out from a view over the player; phase 5) and <b>Yards</b> (each yard built into the hex ground, piece by piece on a slider). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#walls</code>, <code>#aerial</code>, <code>#yards</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
+    <p>Seven tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder), <b>Town walls</b> (a town wall and a well round a hamlet; phase 4a) <b>Aerial view</b> (the yards for ships and aircraft, set out from a view over the player; phase 5), <b>Yards</b> (each yard built into the hex ground, piece by piece on a slider) and <b>Scaffolding</b> (the scaffolding zone round a site, its supply crate, and the crumble when the door goes in). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#walls</code>, <code>#aerial</code>, <code>#yards</code>, <code>#scaffold</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
     <p><b>Where the planner is for.</b> The owner, 2026-12-02: <q>the house builder is mainlty for outside of the town. the town itself should be preplanned with buildings from the start</q>. The planner and its presets are for building out in the world, beyond a town: a homestead, a farm, a camp, a yard. A town is laid out with its buildings from the start, by the world, and is not drawn in the planner.</p>
     <p>Sizes are the engine's: a cell is 2.833 m flat to flat, a layer 1 m, a storey 3 layers. Walls, floors, roofs and ground are the game's own textures (the settlement set and the terrain atlas, sampled nearest); the goods in the bill of materials are the game's own pack icons.</p>
 
@@ -508,6 +544,18 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <li><b>The hangar and the airship hangar</b> have no stages in the game yet (the game builds them as one fixed preset), so this tab's stages are the mockup's own, from the Aerial view tab: <b>Floor and apron</b> (a flag a cell, spreading from the doors: 42 for the hangar, 119 for the airship hangar with its way to the mast), <b>Walls</b> (a bay at a time, a stone base, boards and a post: 15 and 23), <b>Roof</b> (the iron barrel's ribs, then its sheets, then the boarded gables: 15 and 18), <b>Doors and bench</b> (six door leaves slid open to the corners and the workbench, and for the airship hangar its 16 m mooring mast: 7 and 8) and <b>Lamps</b> (5 and 6). Both stand on a grassy field. The doors are left open at the end so the bench shows. They are drawn in code from the settlement set's textures; in the game the doors, bench and mast will be baked models.</li>
       <li><b>Lit at night</b> by the yard's lamps, the windows of the pump house and the office and the work lanterns, each lighting what is near it wherever the view is; the moon stays dim. <b>Day</b> is one click away.</li>
       <li>Drag to turn the view, right-drag or two fingers to slide it, the wheel or a pinch to come closer. Nothing moves on its own. The links take <code>?yard=shipyard</code> (or <code>hangar</code>, <code>airship</code>), <code>&amp;p=0</code> to <code>100</code>, <code>&amp;t=day</code> and <code>&amp;dock=dry</code> (or <code>flooded</code>, <code>open</code>), with <code>#yards</code>. Screenshots: <code>docs/screenshots/mockup-building/yards-*.png</code>, software rendered (SwiftShader) in a cloud session.</li>
+    </ul>
+    <h2 id="m-scaffold">Scaffolding (version 8)</h2>
+    <p>The owner, 2026-12-03: <q>can you mockup how scaffolding grids work?</q>, and the design in their words: <q>all blocks should be treated as scaffolding for when building stuff, once construction is done, the player can hammer the door in and the scaffolding crumbles</q>, <q>that way, no matter the size of structures player can always climb in any direction</q>, and site materials <q>should be deposited into a supply crate</q>, <q>not sitting in my damn inventory</q>. The OpenSpec change is <code>building-planner</code> ("Scaffolding grid"). Everything in this tab is proposed, not built.</p>
+    <ul>
+      <li><b>The scaffolding zone</b> is a site's footprint and a ring of 2 cells round it (<code>scaffold_margin_cells</code>, a recommendation taken), shown in build mode as a faint wash on the ground with a line round its edge; the footprint keeps the set-out's lime line. <b>Site</b> picks a small house (7 cells, two storeys and a roof) or the shipyard's basin (the Yards tab's layout).</li>
+      <li><b>Any block placed in the zone is scaffolding.</b> It is an ordinary placed block (dirt or stone, <b>Block</b> picks), drawn pale with a pole down each corner and rope lashing painted into its texture, so it reads as temporary. Outside the zone the same block is an ordinary block with no scaffold look (the house has a two-block stack outside, the yard two by the field). Scaffolding is climbed as any block is: jump, place under the feet, stand on it, so a player can reach any part of any size of building. Pre-placed: a stair round the house to the eaves with two pillars, and in the yard a stair down the basin's north row from the coping to the floor, and a pillar on the margin.</li>
+      <li><b>The plan's cells refuse it.</b> A cell the plan owns (the house's volume, the yard's keel row, gate mouth and coping) shows the ghost red with <i>Plan cell</i>. A ghost on a taken cell says <i>Taken</i>, and with no blocks in the pack <i>No blocks</i>. Shift-click picks a block back up.</li>
+      <li><b>The supply crate</b> stands at the site's edge. Its list is the crate's stock against what the unbuilt pieces still need, short in red. <b>Deposit</b> moves what is still needed from the pack into it. Pieces build from the crate only, never the pack: <b>Build next</b> builds one, <b>Build all</b> every piece but the last, and either stops with <i>Crate needs ...</i> when the crate is short.</li>
+      <li><b>Finishing.</b> Once every other piece is built, <b>Hammer the door</b> (the house) or <b>Hammer the gate</b> (the yard) puts in the last piece, and that site's scaffolding crumbles: the blocks shake, fall apart into chunks of their own texture and fade. Their count goes back to the pack (a stack of 99 a slot, 10 slots; what does not fit is dropped at the player's feet), with <i>Scaffolding cleared, 34 blocks returned</i>. Blocks outside the zone stay.</li>
+      <li><b>Saved with the world.</b> Scaffold blocks are ordinary placed cells in the world's durable edit journal (CLAUDE.md, every mutation is saved), tagged with the site that owns the zone. Only that site's own scaffolding crumbles: a block in two sites' zones belongs to the site whose zone it was placed in first, and a block placed before a site was set out over it stays an ordinary block. The crumble is the site's mutation, named as such.</li>
+      <li><b>Lit at night</b> by four work lanterns round the site and the crate's lantern, each lighting what is near it; the moon stays dim. <b>Day</b> is one click away. Nothing moves on its own: the crumble plays only when the player hammers.</li>
+      <li>Mockup-only: the scaffold texture is painted in code over the atlas tile here (in the game a committed <code>tools/art/</code> script draws it, with its manifest row); the crate, the keel blocks and the chunks are drawn in code (baked models in the game); the house pieces are simple. The links take <code>?site=yard</code>, <code>&amp;t=day</code>, <code>&amp;built=1</code> (deposit and build all), <code>&amp;hammer=1</code> (finish), with <code>#scaffold</code>. Screenshots: <code>docs/screenshots/scaffolding/</code>, rendered on the desktop's GPU.</li>
     </ul>
     <h2 id="m-free">Free building</h2>
     <p class="lede">Walls on cell edges, floors in cells, a storey every three layers: the town's own cut, put in the player's hands. Pick a piece, aim at the plot, click. The ghost is green when the town's rules accept it and red with the reason when they do not. It is night, so what you build is lit by the lanterns you place.</p>
@@ -1135,7 +1183,8 @@ $("tiers").innerHTML = TIERS.map(([k, t, tx, from, txt]) => `<div class="tier"><
 for (const b of document.querySelectorAll("[data-kit2]")) b.addEventListener("click", () => { $("modal").close(); openTab("builder"); window.__setKit(b.dataset.kit2); });
 
 </script>
-<script src="building/planner.js?v=5"></script>
+<script src="building/planner.js?v=6"></script>
 <script src="building/walls.js?v=1"></script>
 <script src="building/aerial.js?v=1"></script>
 <script src="building/yards.js?v=1"></script>
+<script src="building/scaffold.js?v=1"></script>

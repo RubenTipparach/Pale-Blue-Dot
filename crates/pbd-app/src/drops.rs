@@ -74,6 +74,55 @@ impl Drops {
     }
 }
 
+/// Where a drop made at a cell lands (`drop-and-trash` design 6): the top
+/// of the cell's generated ground, half a cell up, in the body's frame in
+/// f64. `None` for a key with no direction.
+pub fn at_cell_ground(cell: u32) -> Option<DVec3> {
+    let direction = pbd_core::cell_key::key_direction(cell)?
+        .as_dvec3()
+        .normalize();
+    let layer = crate::builds::ground_layer(cell)?;
+    Some(
+        direction
+            * (f64::from(crate::planet::planet_radius())
+                + f64::from(pbd_core::column::layer_altitude(usize::from(layer)))
+                + 0.5),
+    )
+}
+
+/// Give `count` of `item` into `slots`, and drop what does not fit at `at`
+/// (`drop-and-trash` design 6: a full pack never stops an action). The
+/// drop is written with the slots before the action's own line, so a load
+/// never loses it. How many went into the slots, or `None` where the save
+/// refused the drop's line (nothing changed then).
+pub fn give_or_drop(
+    save: &mut WorldSave,
+    drops: &mut Drops,
+    slots: &mut pbd_core::inventory::Slots,
+    (item, count): (Item, u16),
+    at: Option<DVec3>,
+    now_s: f64,
+) -> Option<u16> {
+    let left = slots.give(item, count);
+    if left == 0 {
+        return Some(count);
+    }
+    let Some(at) = at else {
+        // Nowhere to put it: what fitted is kept, the rest is not made.
+        warn!("DROP_NOWHERE {left} {item:?}: no place to drop it");
+        return Some(count - left);
+    };
+    let mut drop = Drops::make(save, item, at, now_s);
+    drop.count = left;
+    if !save.record_toss(&drop, slots) {
+        error!("drop BLOCKED: {left} {item:?}: the save did not accept it");
+        return None;
+    }
+    info!("PACK_FULL_DROP {left} {item:?} as drop {}", drop.id);
+    drops.live.push(drop);
+    Some(count - left)
+}
+
 /// A stack to drop this frame (`drop-and-trash`): the slot and how many,
 /// asked by Q or by a stack dragged off the pack.
 #[derive(Resource, Default, Debug)]

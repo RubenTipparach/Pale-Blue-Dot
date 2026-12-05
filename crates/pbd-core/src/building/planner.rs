@@ -90,6 +90,12 @@ pub struct Tunables {
     /// a preview, not lit by the field (design 5), so it is dimmed with the
     /// sun instead, never left glowing in the dark.
     pub ghost_night: f32,
+    /// 0..1: how far a ghost that can be built now swells above its
+    /// opacity and back, so the pieces to build next stand out from those
+    /// waiting ("Where is the next piece").
+    pub ghost_pulse: f32,
+    /// Seconds: one swell of a buildable ghost and back.
+    pub ghost_pulse_s: f32,
     pub strokes: Strokes,
     /// Seconds, the beat of every striking tool.
     pub stroke_s: f32,
@@ -100,6 +106,9 @@ pub struct Tunables {
     pub hammer_strokes: super::hammer::ByStriker<f32>,
     /// Metres F reaches a ghost.
     pub reach_m: f32,
+    /// Seconds the view takes to turn to the block F digs
+    /// (`building-planner`, "One rule"; owner, 2026-12-04).
+    pub dig_look_turn_s: f32,
     pub scaffold: bool,
     pub scaffold_cost: ScaffoldCost,
     pub removal: Removal,
@@ -109,6 +118,24 @@ pub struct Tunables {
     pub cost_scale: f32,
     /// Town walls and wells (design 21).
     pub walls: WallTunables,
+    /// The tool icons over the pieces to build now ("Hammer markers").
+    pub markers: MarkerTunables,
+}
+
+/// The hammer markers ("Hammer markers: where to finish").
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkerTunables {
+    /// Metres: the farthest piece that gets a marker.
+    pub range_m: f32,
+    /// Markers at most, nearest first.
+    pub cap: usize,
+    /// UI pixels (scaled by `UiScale`, as the hotbar is): an icon's side.
+    pub size_px: u32,
+    /// UI pixels: the off-screen marker's inset from the screen edge.
+    pub edge_px: u32,
+    /// Seconds between choosing which pieces are marked.
+    pub refresh_s: f32,
 }
 
 impl Tunables {
@@ -124,7 +151,20 @@ impl Tunables {
         unit("ghost_opacity", self.ghost_opacity)?;
         unit("ghost_waiting_opacity", self.ghost_waiting_opacity)?;
         unit("ghost_night", self.ghost_night)?;
+        unit("ghost_pulse", self.ghost_pulse)?;
+        if self.ghost_pulse_s.is_nan() || self.ghost_pulse_s <= 0.0 {
+            return Err(format!(
+                "ghost_pulse_s {} must be above 0",
+                self.ghost_pulse_s
+            ));
+        }
         unit("refund_share", self.refund_share)?;
+        let m = &self.markers;
+        if !(m.range_m > 0.0) || !(m.refresh_s > 0.0) || m.size_px == 0 || m.cap > 32 {
+            return Err(format!(
+                "markers {m:?}: range and refresh above 0, size above 0, cap 0..32"
+            ));
+        }
         for c in &self.ghost_tint {
             unit("ghost_tint", *c)?;
         }
@@ -139,6 +179,7 @@ impl Tunables {
             ("stroke_s", self.stroke_s),
             ("first_stroke_s", self.first_stroke_s),
             ("reach_m", self.reach_m),
+            ("dig_look_turn_s", self.dig_look_turn_s),
             ("cost_scale", self.cost_scale),
         ] {
             if !(v.is_finite() && v > 0.0) {

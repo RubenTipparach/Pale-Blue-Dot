@@ -3896,6 +3896,7 @@ dependencies = [
  "serde_json",
  "syn 2.0.119",
  "wgpu",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

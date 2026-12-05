@@ -104,9 +104,23 @@ judged against what they would cost.
 - [x] 16.2 The pump needs work: `dock::PumpDrive`, `pump_rate` and `needs_work`; the hand at the pump (the panel open, F or the Pump plaque held, 1.5 cells a second) and a mechanical share through `DockDrives::set_share` (4.0 at the whole share); "Needs power or a hand at the pump" on the panel. Verify: `the_pump_needs_a_hand_or_power`, `the_shipped_rates_are_ordered`, and the app test's hand and share.
 - [x] 16.3 The mill's shafts and gearboxes set the pump house's share (`early-power` design 15.4 and 16.3). Done 2026-12-04: a shaft network that reaches the built pump house (any side, 1 to 3 layers over its foot) takes the pump as a 2.0 kW consumer while the dock drains, and its share is the pump's (`dock::pump_houses`, `pbd_app::power::drive_pumps`, `DockDrives::set_share`); with no shaft or nothing turning it the pump is the hand's. Verify: `power::tests::a_windmills_shaft_drives_the_dock_pump`. How it looks and plays is the desktop session's (16.4).
 - [ ] 16.4 How flooding and pumping by hand look and feel. For the desktop session's playtest.
+## 17. The player pumps the dock out by hand (design 17; the owner, 2026-12-04: "need to fix pump house so players can manually pump out the water themselves", "also fix this horrendous ui to proper nineslice scaling")
+
+- [x] 17.1 Hand strokes in core: `dock::stroke_cells`, `stroked`, `hand_stroke` (refused with the gate open or the basin dry), `wet_layers`; `hand_strokes_per_layer` 24 in `blueprints.ron` replacing `hand_pump_cells_per_s`. Verify: `a_stroke_lifts_a_set_volume`, `a_hand_stroke_is_refused_only_for_real_reasons`, `strokes_drop_the_level_layer_by_layer`, `the_shipped_rates_are_ordered`.
+- [x] 17.2 In the game: F held at the pump house (or the Pump plaque) strokes on the hammer's beat, the first stroke setting the dock draining through the durable path, `DockDrives::strokes` spent by `run_pumps` into the tier and the journal; "Water 5 layers" on the panel; `Burst::PumpStroke` (`pump_stroke_pts` 0.5) in Survival. Verify: the app test `the_pump_house_works_the_dock_and_it_comes_back`; `strokes_land_on_the_hammers_beat`.
+- [x] 17.3 Every 9-slice re-sliced on a rescale (`ui_kit::follow_window`, `UiKit::key_of`); the pump house panel's duplicate title cut, its X inside the corner, its actions in two columns. Verify: `a_rescale_reslices_every_panel_marked_or_not`.
+- [ ] 17.4 A pump-handle motion for the hands, mocked up beside today's first (no existing held motion fits). Owed.
+- [ ] 17.5 The panel's before-and-after stills on the GPU, and how pumping by hand plays. For the desktop session.
 
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
 - [ ] 6.2 Parts to foils through the Kestrel's model. Verify: core tests that wing cells change the stall by `sqrt(S / (S + 2))`, and that a helicopter with no tail rotor is refused.
 - [ ] 6.3 Frame cost of ships and aircraft with many cells. Verify: `tools/perf_suite.py` on the owner's hardware (not in a cloud session).
+
+## 10b. F digs a dig piece with the right tool (design 10b)
+
+- [ ] 10b.1 `Tool::for_material` shared by the site's F and the bot; F held with the block's tool drives `dig_and_place` through `SiteDig`; "Needs a shovel" / "Needs a pickaxe"; `Act::Dig` "Dig {thing}"; the bot holds F. Verify: `rock_takes_the_pickaxe_and_earth_the_shovel`, the locale test, fmt and clippy (written 2026-12-04 while the owner played; not yet built).
+- [ ] 10b.2 "Stand clear" removed: a piece built over the player builds and the walker is pushed to the nearest open spot (`PLAYER_PUSHED`). Verify: `pushes_are_tried_shortest_first`, `a_walker_with_no_headroom_is_lifted_to_open_ground`; the push off a built slab for the desktop session's playtest.
+- [ ] 10b.3 Dig a yard basin with F, shovel and pickaxe, in the game. For the desktop session's playtest.
+- [ ] 10b.4 Any tool carried (owner, 2026-12-04: "any tool in inventory"): F digs with the best unbroken shovel or pickaxe carried, shown in hand while it strikes; the bot only holds F (`building-planner`, "One rule"). Verify: build, tests, clippy; in-game for the desktop playtest.

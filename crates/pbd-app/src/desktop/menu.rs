@@ -754,6 +754,7 @@ pub fn opening_screen(menu: Option<&str>, world_named: bool, capture: bool) -> S
         Some("guide") => Screen::Guide,
         Some("missions") => Screen::Missions,
         Some("breeding") => Screen::Breeding,
+        Some("ship-builder") => Screen::ShipBuilder,
         _ if !world_named && !capture => Screen::Title,
         _ => Screen::Playing,
     }
@@ -1116,6 +1117,30 @@ pub(super) fn title_board(
     set: Set,
     text: Localized,
 ) {
+    title_board_with(parent, kit, set, text, ());
+}
+
+/// [`lintel`] whose title can be changed (`title` marks its text), its X
+/// inside the frame as every panel's is: the pump house's (owner,
+/// 2026-12-04: "fix this horrendous ui").
+pub(super) fn lintel_inside(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    text: Localized,
+    title: impl Bundle,
+) {
+    close_x(parent, kit, Set::Stone);
+    title_board_with(parent, kit, Set::Stone, text, title);
+}
+
+/// [`title_board`] with `title` on its text.
+fn title_board_with(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    set: Set,
+    text: Localized,
+    title: impl Bundle,
+) {
     let board = TITLE_BOARD;
     let (above, below) = title_row_margins(kit.inset(Set::Stone));
     parent
@@ -1138,7 +1163,7 @@ pub(super) fn title_board(
                 },
             ))
             .with_children(|board| {
-                board.spawn(KitText::new(text, ui_kit::OAK_LABEL));
+                board.spawn((KitText::new(text, ui_kit::OAK_LABEL), title));
             });
         });
 }

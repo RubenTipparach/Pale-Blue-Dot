@@ -1321,6 +1321,7 @@ interact:
     board: "Board {thing}"
     steer: "Steer {thing}"
     build: "Build {thing}"
+    dig: "Dig {thing}"
     check: "Check {thing}"
     switch_on: "Switch on the {thing}"
     switch_off: "Switch off the {thing}"
@@ -2781,7 +2782,9 @@ shipyard:
     dig_first: Dig it out first
     floor_first: Lay the floor first
     rails_first: Lay the rails first
-  dig_with_pick: Dig it with a pickaxe
+  needs_shovel: Needs a shovel
+  needs_pickaxe: Needs a pickaxe
+  nothing_to_dig: Nothing to dig here
   stage:
     clear: "Clear the dig site {built}/{total}"
     structure: "Build the yard {built}/{total}"
@@ -2803,6 +2806,9 @@ hangar:
     wet: Needs dry ground
     uneven: Too uneven
   unfinished: Finish the hangar first
+  pieces_left:
+    one: "{count} hangar piece left"
+    other: "{count} hangar pieces left"
 aircraft:
   builder:
     title: Assembly
@@ -2892,14 +2898,21 @@ dock:
     shut: Shut gate
   refused:
     unfinished: Finish the yard first
+    walls_first: Build the dock walls first
+    pieces_left:
+      one: "{count} yard piece left"
+      other: "{count} yard pieces left"
     gate_open: The gate is open
     flooded: Already flooded
     shut_first: Shut the gate first
-    dry: Already dry
+    dry: The dock is dry
     flood_first: Flood the dock first
     shut: The gate is shut
-  needs_work: Needs power or a hand at the pump
+  needs_work: Hold F at the pump
   pump: Pump
+  water:
+    one: "Water {count} layer"
+    other: "Water {count} layers"
 ship:
   builder:
     title: Ship builder

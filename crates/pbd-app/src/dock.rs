@@ -156,6 +156,12 @@ impl<'a> Yard<'a> {
         yard::working(&self.site.body, &progress, stage).is_some()
     }
 
+    /// Whether its pump house works yet: built, with the gate and the dock
+    /// walls (`dock::pump_ready`), not the whole yard.
+    pub fn pump_ready(&self, built: &BTreeMap<u64, Piece>) -> Result<(), Refused> {
+        pbd_core::building::dock::pump_ready(self.pieces(), built)
+    }
+
     /// The built piece of `part`, if one stands.
     pub fn built(&self, built: &BTreeMap<u64, Piece>, part: Part) -> Option<Piece> {
         self.pieces()
@@ -305,19 +311,47 @@ pub fn act(
     action: Action,
     material: &impl Fn(u32, u16) -> Option<Material>,
 ) -> Result<Works, Refused> {
+    yard.pump_ready(built)?;
     let mut body = dock_of(save, yard.id);
-    let works = dock::act(
-        yard.working(built),
-        body.works,
-        yard.water(material),
-        action,
-    )?;
+    let works = dock::act(true, body.works, yard.water(material), action)?;
     body.works = works;
     if !store_dock(save, yard.id, &body) {
         return Err(Refused::Unfinished);
     }
     info!("DOCK {} {action:?}: {works:?}", yard.id);
     Ok(works)
+}
+
+/// A stroke of the hand pump at shipyard `site` (design 17): the core's
+/// rule on the dock, and on its yes the dock's record set draining (the
+/// sluices shut) as the player's, through the durable path. Why not
+/// otherwise: the pump not ready, the gate open, the basin dry.
+pub fn hand_stroke(
+    save: &mut WorldSave,
+    yard: &Yard,
+    built: &BTreeMap<u64, Piece>,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> Result<(), Refused> {
+    yard.pump_ready(built)?;
+    let mut body = dock_of(save, yard.id);
+    let works = dock::hand_stroke(true, body.works, yard.water(material))?;
+    if body.works != works {
+        body.works = works;
+        if !store_dock(save, yard.id, &body) {
+            return Err(Refused::Unfinished);
+        }
+        info!("DOCK {} hand pump: {works:?}", yard.id);
+    }
+    Ok(())
+}
+
+/// How many basin layers hold water: the pump's readout.
+pub fn wet_layers(yard: &Yard, material: &impl Fn(u32, u16) -> Option<Material>) -> usize {
+    dock::wet_layers(
+        yard.basin()
+            .into_iter()
+            .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water)),
+    )
 }
 
 /// The pump's next `n` cells taken out of a draining dock: edits to air,
@@ -525,6 +559,9 @@ pub fn follow_gates(
 #[derive(Resource, Default, Clone, Debug, PartialEq)]
 pub struct DockDrives {
     pub hands: BTreeSet<u64>,
+    /// Hand strokes landed and not yet pumped, by site (design 17): the
+    /// desktop adds them on the beat, [`run_pumps`] spends them.
+    pub strokes: BTreeMap<u64, u32>,
     pub shares: BTreeMap<u64, f32>,
 }
 
@@ -533,6 +570,7 @@ impl DockDrives {
     pub fn drive(&self, site: u64) -> PumpDrive {
         PumpDrive {
             hand: self.hands.contains(&site),
+            strokes: self.strokes.get(&site).copied().unwrap_or(0),
             share: self.shares.get(&site).copied().unwrap_or(0.0),
         }
     }
@@ -574,10 +612,11 @@ pub fn pump_houses(
     out
 }
 
-/// A dock's water over `dt` seconds (design 16): a flooding dock's sluices
-/// let in `fill_cells_per_s` cells, the floor first; a draining dock's pump
-/// takes cells at `pump_rate` for its drive, the top first, and none with
-/// nothing working it. Each cell journaled under the yard's author. The
+/// A dock's water over `dt` seconds (design 16, 17): a flooding dock's
+/// sluices let in `fill_cells_per_s` cells, the floor first; a draining
+/// dock's pump takes cells at `pump_rate` for its share and a stroke's
+/// cells for each hand stroke landed, the top first, and none with nothing
+/// working it. Each cell journaled under the yard's author. The
 /// edits made, empty if none or the save refused them.
 #[allow(clippy::too_many_arguments)]
 pub fn work_water(
@@ -599,8 +638,10 @@ pub fn work_water(
             (dock::fill(dry, n), Material::Water)
         }
         Works::Drain => {
-            let rate = dock::pump_rate(yard.preset.pump_rates(), drive);
-            let n = dock::pumped(rate, dt, carry);
+            let rates = yard.preset.pump_rates();
+            let rate = dock::pump_rate(rates, drive);
+            let per = dock::stroke_cells(yard.laid.basin().len(), rates.hand_strokes_per_layer);
+            let n = dock::pumped(rate, dt, carry) + dock::stroked(drive.strokes, per, carry);
             let wet = basin
                 .into_iter()
                 .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
@@ -635,11 +676,13 @@ pub fn run_pumps(
     sites: Res<Sites>,
     data: Res<crate::construction::PlannerData>,
     builds: Res<crate::builds::Builds>,
-    drives: Res<DockDrives>,
+    mut drives: ResMut<DockDrives>,
     fine: Option<ResMut<crate::planet::PlanetFine>>,
     contact: Option<ResMut<crate::planet::PlanetContact>>,
     mut gates: ResMut<DockGates>,
 ) {
+    // Strokes are spent this frame, pumped or not: a stroke never banks.
+    let stroked = std::mem::take(&mut drives.strokes);
     let (Some(mut save), Some(mut fine), Some(mut contact)) = (save, fine, contact) else {
         return;
     };
@@ -661,7 +704,7 @@ pub fn run_pumps(
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
         };
-        if !yard.working(&builds.pieces) {
+        if yard.pump_ready(&builds.pieces).is_err() {
             continue;
         }
         let basin = yard.basin();
@@ -672,7 +715,9 @@ pub fn run_pumps(
             .collect();
         let read = |c: u32, l: u16| materials.get(&(c, l)).copied();
         let carry = gates.carry.entry(id).or_insert(0.0);
-        let edits = work_water(&mut save, &yard, works, drives.drive(id), dt, carry, &read);
+        let mut drive = drives.drive(id);
+        drive.strokes = stroked.get(&id).copied().unwrap_or(0);
+        let edits = work_water(&mut save, &yard, works, drive, dt, carry, &read);
         all.extend(edits);
     }
     if all.is_empty() {

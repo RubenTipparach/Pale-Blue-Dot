@@ -743,6 +743,7 @@ mod tests {
             since_s: 0.0,
             first_s: r.first_stroke_s,
             beat_s: r.stroke_s,
+            dig_tool: None,
         };
         let mut drawn_at = Vec::new();
         // Through two strokes, then let go at the top of the next windup.

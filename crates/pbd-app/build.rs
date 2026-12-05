@@ -23,6 +23,7 @@ fn git(args: &[&str]) -> Option<String> {
 
 fn main() {
     locale();
+    fast_profile();
     // Rerun when HEAD moves or the branch it names does, and not on every
     // source edit (the crate rebuilds for those anyway).
     for path in ["HEAD", "packed-refs"] {
@@ -37,6 +38,19 @@ fn main() {
     }
     if let Some(commit) = git(&["rev-parse", "--short=12", "HEAD"]) {
         println!("cargo:rustc-env=PBD_GIT_COMMIT={commit}");
+    }
+}
+
+/// `pbd_fast` when built with the `fast` profile (`debug-mode`): it inherits
+/// `release`, so `PROFILE` says `release`; the output directory names it.
+fn fast_profile() {
+    println!("cargo::rustc-check-cfg=cfg(pbd_fast)");
+    let out = std::env::var("OUT_DIR").unwrap_or_default();
+    if std::path::Path::new(&out)
+        .components()
+        .any(|c| c.as_os_str() == "fast")
+    {
+        println!("cargo:rustc-cfg=pbd_fast");
     }
 }
 

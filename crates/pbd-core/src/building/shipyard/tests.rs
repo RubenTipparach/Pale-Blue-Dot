@@ -499,6 +499,43 @@ fn a_finished_yard_cuts_its_floor_walls_rails_and_props() {
     );
 }
 
+/// No dock wall's top lies in the coping ground's plane: the ground's top
+/// is the bottom of the coping layer, and a wall top flush with it
+/// z-fights where the wall reaches back into the coping (the owner's "z
+/// fighting" at the yard, 2026-12-04). It stands `FLOOR_LIFT_M` over it.
+#[test]
+fn dock_wall_tops_clear_the_coping_ground() {
+    use crate::building::cut::{FLOOR_LIFT_M, cut};
+    let (patch, pieces) = the_pieces(0);
+    let cells = Cells::new(&patch);
+    let kits = crate::building::tests::kits();
+    let p = preset();
+    let mut tops = 0;
+    // Each wall cut in its own cell's frame, so the frame's plane is the
+    // ground's tangent there and the heights compare straight.
+    for wall in pieces.iter().filter(|q| part(q) == Part::DockWall) {
+        let Shape::Yard { cell, layer, .. } = wall.shape else {
+            unreachable!()
+        };
+        let ground_r = 300.0
+            + crate::column::layer_altitude((layer + p.basin_layers + p.coping_layers) as usize);
+        let c = cut(&cells, cell, &[wall], &kits, &|_| 2.0, 300.0).unwrap();
+        let stone = &c.meshes["stone"];
+        for (v, n) in stone.positions.iter().zip(&stone.normals) {
+            let (v, n) = (glam::Vec3::from(*v), glam::Vec3::from(*n));
+            let over = v.length() - ground_r;
+            if n.dot(v.normalize()) > 0.99 && over.abs() < 0.5 {
+                tops += 1;
+                assert!(
+                    over > FLOOR_LIFT_M * 0.5,
+                    "a wall top {over} m from the coping ground"
+                );
+            }
+        }
+    }
+    assert!(tops > 0, "the walls' tops were found");
+}
+
 /// The last crane rail on each long coping stops at the coping's edge: no
 /// rail out over the mouth (the coordinator, 2026-12-03, from the Yards
 /// mockup: it ran on to the mouth cell's middle).
@@ -565,4 +602,139 @@ fn the_gantry_runs_square_where_both_rows_have_rail() {
         let (along, _) = on_plan(&l, place);
         assert!(along >= lo - 1e-4 && along <= hi + 1e-4);
     }
+}
+
+/// A walker walks onto a dock wall's top from the coping ground, along it
+/// and off it, and the gate's top is stood on; the wall's face below its
+/// top is still a wall (the owner's "walls of ship yard have no way for me
+/// to walk on them", 2026-12-04; design 10, "Walking the dock walls").
+/// Asked of the piece's own `BuildingSolids`, which the walker and the
+/// bot's route model both read.
+#[test]
+fn a_walker_walks_on_the_dock_walls_and_the_gate() {
+    use crate::building::cut::{FLOOR_LIFT_M, cut};
+    use glam::{Vec2, Vec3};
+    const HALF: f32 = 0.9;
+    const RADIUS: f32 = 0.3;
+    const SKIN: f32 = 0.015;
+    const REACH: f32 = 0.3;
+    let (patch, pieces) = the_pieces(0);
+    let cells = Cells::new(&patch);
+    let kits = crate::building::tests::kits();
+    let p = preset();
+    let mut walls = 0;
+    for wall in pieces.iter().filter(|q| part(q) == Part::DockWall) {
+        let Shape::Yard {
+            cell,
+            across,
+            layer,
+            ..
+        } = wall.shape
+        else {
+            unreachable!()
+        };
+        let top_layer = layer + p.basin_layers + p.coping_layers;
+        let ground_r = 300.0 + crate::column::layer_altitude(top_layer as usize);
+        let floor_r = 300.0 + crate::column::layer_altitude(layer as usize);
+        let c = cut(&cells, cell, &[wall], &kits, &|_| 2.0, 300.0).unwrap();
+        let s = &c.solids;
+        // A radius's height in the frame over a plan point.
+        let height = |q: Vec2, r: f32| {
+            let mut y = 0.0;
+            for _ in 0..8 {
+                y -= s.frame.world(Vec3::new(q.x, y, q.y)).length() - r;
+            }
+            y
+        };
+        let (e0, e1) = cells.edge(cell, across).unwrap();
+        let plan = |d: Vec3| {
+            let l = s.frame.local(d.normalize() * ground_r);
+            Vec2::new(l.x, l.z)
+        };
+        let (a, b) = (plan(e0), plan(e1));
+        let mid = (a + b) * 0.5;
+        let out = mid.normalize();
+        let along = (b - a).normalize();
+        let drawn_top = height(mid, ground_r) + FLOOR_LIFT_M;
+        // Feet put where the walker would stand: on a floor within reach,
+        // else on the ground.
+        let stand = |q: Vec2, feet: f32| {
+            let (f, _) = s.stand_in(Vec3::new(q.x, feet, q.y), REACH);
+            let ground = height(q, ground_r) + SKIN;
+            f.map_or(ground, |f| (f + SKIN).max(ground))
+        };
+        let held = |q: Vec2, feet: f32| s.holds_in(Vec3::new(q.x, feet + HALF, q.y), HALF, RADIUS);
+        // From the coping ground, in onto the top's middle, then back off.
+        let from = mid + out * 1.4;
+        let mut feet = height(from, ground_r) + SKIN;
+        for k in 0..=40 {
+            let q = from.lerp(mid + out * 0.25, k as f32 / 40.0);
+            assert!(
+                !held(q, feet),
+                "wall {cell}-{across}: walked in at step {k}"
+            );
+            feet = stand(q, feet);
+        }
+        assert!(
+            (feet - SKIN - drawn_top).abs() < 0.02,
+            "wall {cell}-{across}: stands {} m off the drawn top",
+            feet - SKIN - drawn_top
+        );
+        // Along the top, end to end.
+        let half_len = (b - a).length() * 0.5 - 0.1;
+        for k in -10..=10 {
+            let q = mid + out * 0.25 + along * half_len * k as f32 / 10.0;
+            let f = stand(q, feet);
+            assert!(
+                (f - feet).abs() < 0.03,
+                "wall {cell}-{across}: along at {k}"
+            );
+            assert!(!held(q, f), "wall {cell}-{across}: held along at {k}");
+        }
+        // Back off onto the coping.
+        for k in 0..=20 {
+            let q = (mid + out * 0.25).lerp(from, k as f32 / 20.0);
+            assert!(!held(q, feet), "wall {cell}-{across}: walked off at {k}");
+            feet = stand(q, feet);
+        }
+        // From the basin's floor, the face is a wall.
+        let foot = height(mid, floor_r) + SKIN;
+        assert!(
+            held(mid - out * 0.4, foot),
+            "wall {cell}-{across}: its face"
+        );
+        assert!(
+            held(mid - out * 0.2, drawn_top - 1.0),
+            "wall {cell}-{across}: high on its face"
+        );
+        walls += 1;
+    }
+    assert!(walls > 0);
+    // The gate's top is stood on and its face is a wall.
+    let gate = pieces.iter().find(|q| part(q) == Part::Gate).unwrap();
+    let Shape::Yard {
+        cell,
+        across,
+        layer,
+        ..
+    } = gate.shape
+    else {
+        unreachable!()
+    };
+    let c = cut(&cells, cell, &[gate], &kits, &|_| 2.0, 300.0).unwrap();
+    let s = &c.solids;
+    let (e0, e1) = cells.edge(cell, across).unwrap();
+    let mid_d = (e0.normalize() + e1.normalize()).normalize();
+    let top_r =
+        300.0 + crate::column::layer_altitude((layer + p.basin_layers + p.coping_layers) as usize);
+    let m = s.frame.local(mid_d * top_r);
+    let (f, _) = s.stand_in(m + Vec3::Y * 0.05, REACH);
+    let f = f.expect("the gate's top is a floor");
+    assert!(
+        (f - m.y).abs() < 0.05,
+        "the gate's top at {f}, drawn at {}",
+        m.y
+    );
+    assert!(!s.holds_in(Vec3::new(m.x, f + SKIN + HALF, m.z), HALF, RADIUS));
+    assert!(s.holds_in(Vec3::new(m.x, f - 1.5, m.z), HALF, RADIUS));
 }

@@ -637,6 +637,99 @@ pub(super) fn reference(piece: &Piece) -> Option<Vec3> {
     Some(mean * (planet_radius() + alt))
 }
 
+/// What a piece is aimed at by (`building-planner`, "Aiming at a piece"):
+/// a vertical segment up the middle of what is drawn and a radius round
+/// it. A dock wall or caisson gate stands from its layer to the coping, a
+/// rampart, tower or aqueduct over its column, a yard's own-cell piece over
+/// its cell; any other piece is its [`reference`] point alone, aimed at as
+/// it always was.
+pub(super) fn aim_span(piece: &Piece) -> Option<(Vec3, Vec3, f32)> {
+    let at = reference(piece)?;
+    let up = at.normalize_or_zero();
+    let alt = |layer: u16| planet_radius() + column::layer_altitude(layer as usize);
+    // A hex cell's half width, and an edge's half length with the dock
+    // wall's run past its corners (`cut_yard`), metres.
+    const CELL_HALF_M: f32 = 1.3;
+    const EDGE_HALF_M: f32 = 1.1;
+    match piece.shape {
+        Shape::Yard {
+            cell,
+            across,
+            layer,
+            part,
+        } if cell != across
+            && matches!(
+                part,
+                pbd_core::building::shipyard::Part::DockWall
+                    | pbd_core::building::shipyard::Part::Gate
+            ) =>
+        {
+            let tall = pbd_core::building::shipyard::shipped()
+                .map_or(8, |p| p.basin_layers + p.coping_layers);
+            Some((up * alt(layer), up * alt(layer + tall), EDGE_HALF_M))
+        }
+        Shape::Yard { cell, across, .. } if cell == across => Some((at, at, CELL_HALF_M)),
+        Shape::Rampart { base, top, .. }
+        | Shape::Tower { base, top, .. }
+        | Shape::Aqueduct { base, top, .. } => {
+            Some((up * alt(base), up * alt(top + 1), CELL_HALF_M))
+        }
+        _ => Some((at, at, 0.0)),
+    }
+}
+
+/// Where the view from `eye` along `look` meets a piece's [`aim_span`]:
+/// the point aimed at, its distance from the eye and how far off the look
+/// it lies (`1 - cos`, zero on a hit). A miss gives the span's point
+/// nearest the look, so a point piece scores as its reference point did.
+pub(super) fn aim_at(piece: &Piece, eye: Vec3, look: Vec3) -> Option<(Vec3, f32, f32)> {
+    let (foot, head, radius) = aim_span(piece)?;
+    let look = look.normalize_or_zero();
+    let (on_ray, on_span) = ray_to_segment(eye, look, foot, head);
+    let gap = on_ray - on_span;
+    let point = on_span + gap.normalize_or_zero() * gap.length().min(radius);
+    let to = point - eye;
+    Some((point, to.length(), 1.0 - to.normalize_or_zero().dot(look)))
+}
+
+/// The nearest a piece's [`aim_span`] comes to `eye`: how far it is to
+/// reach.
+pub(super) fn span_distance(piece: &Piece, eye: Vec3) -> Option<f32> {
+    let (foot, head, radius) = aim_span(piece)?;
+    let d = head - foot;
+    let s = if d.length_squared() > 1e-6 {
+        ((eye - foot).dot(d) / d.length_squared()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Some(((foot + d * s).distance(eye) - radius).max(0.0))
+}
+
+/// The closest points of a ray (`eye`, unit `look`, forward only) and the
+/// segment `a`-`b`: (on the ray, on the segment).
+fn ray_to_segment(eye: Vec3, look: Vec3, a: Vec3, b: Vec3) -> (Vec3, Vec3) {
+    let d = b - a;
+    let dd = d.length_squared();
+    if dd < 1e-6 {
+        let t = (a - eye).dot(look).max(0.0);
+        return (eye + look * t, a);
+    }
+    let w = eye - a;
+    let (b_, d_, e_) = (look.dot(d), look.dot(w), d.dot(w));
+    let denom = dd - b_ * b_;
+    let s = if denom > 1e-6 {
+        ((e_ - b_ * d_) / denom).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // Behind the eye: the ray's start.
+    let t = (b_ * s - d_).max(0.0);
+    let on_ray = eye + look * t;
+    // Re-fit the segment point to the clamped ray point.
+    let s = ((on_ray - a).dot(d) / dd).clamp(0.0, 1.0);
+    (on_ray, a + d * s)
+}
+
 /// Aim, check, show and build: one frame of build mode.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn aim_and_build(
@@ -1747,6 +1840,56 @@ pub fn scripted(
 mod tests {
     use super::*;
     use pbd_core::inventory::Item;
+
+    /// The playtest: in a shipyard's basin, looking square at a dock wall's
+    /// face halfway up gave no F; only a look down at its foot did. The view
+    /// now meets the wall's whole height, with reach measured to that point.
+    #[test]
+    fn a_dock_walls_face_is_aimed_at_square_on() {
+        use pbd_core::building::shipyard::Part;
+        let cell = pbd_core::roads::nearest_key(Vec3::new(0.3, 0.9, 0.2).normalize()).unwrap();
+        let across = pbd_core::roads::neighbours(cell)[0];
+        let layer = 120u16;
+        let wall = Piece::new(
+            "yard",
+            Shape::Yard {
+                cell,
+                across,
+                layer,
+                part: Part::DockWall,
+            },
+        );
+        let edge = reference(&wall).unwrap().normalize();
+        let inward = (pbd_core::cell_key::key_direction(cell).unwrap() - edge).normalize();
+        let ground = planet_radius() + column::layer_altitude(layer as usize);
+        let tall =
+            pbd_core::building::shipyard::shipped().map_or(8, |p| p.basin_layers + p.coping_layers);
+        let face_mid = edge * (ground + f32::from(tall) * 0.5);
+        // Stood in the basin 3 m out from the face, eyes 1.6 m up.
+        let flat = (inward - edge * inward.dot(edge)).normalize();
+        let eye = edge * (ground + 1.6) + flat * 3.0;
+        let look = (face_mid - eye).normalize();
+        // Before: the look and the wall's one point at its foot.
+        let foot = reference(&wall).unwrap();
+        assert!(
+            1.0 - (foot - eye).normalize().dot(look) > 0.08,
+            "the old cone must miss for this to pin the bug"
+        );
+        let (point, dist, off) = aim_at(&wall, eye, look).unwrap();
+        assert!(off < 1e-4, "square on the face is a hit, off {off}");
+        assert!(dist <= 5.0, "reach is to the hit point: {dist}");
+        assert!(point.distance(face_mid) < 1.5);
+        assert!(span_distance(&wall, eye).unwrap() <= 4.0);
+        // Looking away from it is no hit.
+        let (_, _, off) = aim_at(&wall, eye, -look).unwrap();
+        assert!(off > 0.08);
+        // A point piece is aimed at by its reference point, as before.
+        let lamp = Piece::new("town", Shape::Lantern { cell, layer });
+        let at = reference(&lamp).unwrap();
+        let (p, _, off) = aim_at(&lamp, eye, (at - eye).normalize()).unwrap();
+        assert_eq!(p, at);
+        assert!(off < 1e-5);
+    }
 
     fn app() -> App {
         let mut app = App::new();

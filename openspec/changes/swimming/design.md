@@ -335,3 +335,32 @@ fall's pool four layers deep beside a higher reach. A walker on the bed
 holding the swim control brings its eyes over the surface within three
 seconds. It fails before: the eyes stay under. The wading tests
 (`a_wading_walker_climbs_a_two_layer_bank`, the jump tests) still pass.
+
+## Found 2026-12-04: a body with no headroom is lifted out
+
+`--load yard-cp` put the walker inside a built piece (the trace read
+`holds true`): a slab 1 m thick over the footprint (support at 4800.00 m,
+ceiling 4801.0 m) with the feet 0.8 m under its top, read by the HUD as
+"Air over Water" 2.2 m below the ground round it. Every step of the sweep was
+refused as "a passage lower than the body" from the first piece, with no
+face to slide along, so no slide, no turned try and no climb out of the
+water applied, and the jump's rise was taken off by the roof: speed 0.0
+whatever was held. A player must never be frozen (CLAUDE.md, "A bot is never
+stuck", and the same for a player).
+
+Fix: before the sweep, a body that has no headroom where it stands (at its
+centre or over its footprint, the lowest ceiling less than a body over the
+highest floor; the sweep refuses every step into such a place, so a body is
+only ever put there),
+or whose feet are sunk more than a step below that floor, is pushed to the
+nearest open standing spot: sideways (up to 4 m, in eight headings at
+0.5 m steps) or up (0.25 m steps, up to 64 m), whichever push is shortest,
+a spot whose floor is within a step under the probed feet with a body's
+room over it and the footprint's. Its fall is taken off. This also covers a
+saved pose inside solid ground and a site piece built over the player
+(owner, 2026-12-04: "stand clear should not be a thing", "it should just
+build and push player"; `vehicle-yards`, "Build and push"). It is logged as
+`PLAYER_PUSHED` with the distance. Tested by
+`a_walker_with_no_headroom_is_lifted_to_open_ground` and
+`pushes_are_tried_shortest_first`; a piece built round the player is for
+the desktop session's playtest.

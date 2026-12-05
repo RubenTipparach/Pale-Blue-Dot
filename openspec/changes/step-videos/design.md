@@ -184,3 +184,21 @@ stuff, should be consoliotdated"*.
   its callers are unchanged.
 - Rollback is the previous build. The shot lists stay as data that nothing
   reads.
+
+## The bot's thinking, live (owner, 2026-12-04: "would be nice to see what the bot is thinking")
+
+A developer readout of the showcase bot, never the game's text (`//! locale: dev`):
+- **In the console** of a showcase run (the window the fast build opens, blank until now): a
+  readout redrawn about three times a second, written to the console itself (`CONOUT$`), so
+  the log the run redirects to a file is untouched. It shows:
+  - the shot, the act, its phase and how long each has run;
+  - the queued acts;
+  - the aim and its distance;
+  - the F prompt and the tool in hand;
+  - the stuck watch (metres moved in the last five seconds, and any get-out step running);
+  - the last ten decisions (acts begun, done or failed, replans, dumps).
+- **In the game**, a small corner panel with the same lines, toggled with F7. It is planned,
+  not built.
+- **Site acts.** A Site or Basin act is outside the stuck watch, because digging the pit is on
+  purpose. It gets its own watch instead: 90 s on one piece and it replans from where it
+  stands. Standing in a piece's own cell (F offers nothing from inside) steps off it first.

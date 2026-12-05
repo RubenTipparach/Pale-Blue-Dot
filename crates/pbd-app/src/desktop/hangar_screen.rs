@@ -314,7 +314,10 @@ pub fn open(
         return;
     }
     if !bench.working {
-        note.say(time.elapsed_secs(), tr("hangar.unfinished"));
+        note.say(
+            time.elapsed_secs(),
+            pbd_app::construction::unfinished_note(&sites, bench.site, &builds.pieces),
+        );
         return;
     }
     info!("HANGAR bench open at site {}", bench.site);
