@@ -169,6 +169,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
 @media (max-width:1000px){.work{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.opts{grid-template-columns:1fr}}
 @media (max-width:560px){.cards{grid-template-columns:1fr}.bar{grid-template-columns:110px minmax(0,1fr) 62px}.stage{height:62vh}}
 #keys[hidden]{display:none}
+.checks{margin:4px 0 0;padding-left:18px;display:grid;gap:3px;font-size:13.5px;color:var(--warn)}
 .ctltog{position:absolute;top:8px;right:8px;z-index:6;font:600 13px/1 var(--mono,ui-monospace,monospace);color:var(--ink);background:rgba(12,18,24,.82);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:36px;cursor:pointer}
 #ctl{top:52px}
 #ctl[hidden],#info.off{display:none}
@@ -199,7 +200,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
     <button class="tab" role="tab" data-tab="fusion" aria-selected="false"><img src="ship-tiers/fusion.png?v=1" alt=""><b>Fusion</b><span>tier 2 &middot; fusion power</span></button>
     <button class="tab" role="tab" data-tab="antimatter" aria-selected="false"><img src="ship-tiers/antimatter.png?v=1" alt=""><b>Antimatter</b><span>tier 3 &middot; the collider</span></button>
     <button class="tab" role="tab" data-tab="plan" aria-selected="false"><img src="ship-tiers/navcomp.png?v=1" alt=""><b>Planner</b><span>nodes &middot; Taper &middot; Aubade</span></button>
-    <button class="tab" role="tab" data-tab="yard" aria-selected="false"><img src="ship-tiers/fusionship.png?v=1" alt=""><b>Orbital yard</b><span>launched in parts</span></button>
+    <button class="tab" role="tab" data-tab="yard" aria-selected="false"><img src="ship-tiers/fusionship.png?v=1" alt=""><b>Module yard</b><span>dock in low orbit</span></button>
     <button class="tab" role="tab" data-tab="ten" aria-selected="false"><img src="ship-tiers/tenebris/command_module_face.png?v=1" alt=""><b>Tenebris look</b><span>eight designs</span></button>
   </div>
   <div class="stage" id="stage">
@@ -3025,107 +3026,205 @@ function renderShuWork() {
   </div>`;
 }
 // =====================================================================================
-// Orbital yard (2026-12-03: "we should be able to launch multiple parts to be assembled in space"). A big
-// ship is never lifted whole: each part goes up on its own one-ring rocket and is joined at the yard in
-// low orbit, 960 m over Tenebris, to scale. Parts are Tenebris modules (its own models and sheets, scaled
-// evenly to the cell); the radiator wings are a new panel drawn by tools/art/tenebris_ship_art.py.
+// Module yard (2026-12-05: "Implement high frontier style modules that you can dock in space/leo"; a
+// mockup). Every part of a ship is a module launched on its own one-ring rocket and docked at a port of the
+// ship in low orbit, 960 m over Tenebris, to scale. The rules take High Frontier's shape: a drive names the
+// power it needs, power makes heat, radiators shed it, tanks hold one fuel each. Our own parts and numbers.
+// Core modules have fore and aft ports; a hub adds four radial ports; wings dock only at radial ports.
 // =====================================================================================
-const YARD = {time: "day", next: 0};
-const YARD_PLAN = [
-  {part: "n", name: "Nuclear thermal engine", t: 3.4, note: "goes up cold: no reactor running on the ground"},
-  {part: "R", name: "Reactor", t: 6.0, note: "unfuelled; its fuel rods follow"},
-  {part: "rad", name: "Radiator section", t: 2.8, note: "two radiator wings fold out at the yard"},
-  {part: "Y", name: "Cryogenic tank", t: 2.2, note: "launched empty, filled at the yard"},
-  {part: "Y", name: "Cryogenic tank", t: 2.2, note: "launched empty, filled at the yard"},
-  {part: "C", name: "Command module", t: 4.5, note: "crewed last, once the ship is whole"},
-];
-const YARD_X0 = -YARD_PLAN.length * TEN_H / 2;   // the ship's tail on the spine; it grows toward +x
-function yardPart(W, k) {
-  const P = YARD_PLAN[k], g = new THREE.Group();
-  if (P.part === "rad") {
-    tenColumn(W, g, 0, 0, "M");
-    // two radiator wings on booms, folded flat against the section until it is joined
-    const pm = std({map: (() => { const t = tex(TENP + "radiator_panel", 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; })(), roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide});
-    g.wings = [-1, 1].map(sd => {
-      const w = new THREE.Group(); w.position.set(0, TEN_H / 2, sd * HR * 0.9); g.add(w);
-      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.4, 8), partMats().dark); boom.rotation.x = Math.PI / 2; boom.position.z = sd * 0.7; w.add(boom);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 9), pm); panel.position.z = sd * 5.9; panel.castShadow = panel.receiveShadow = true; w.add(panel);
-      w.rotation.x = sd * 1.35; return w;   // folded
-    });
-  } else tenColumn(W, g, 0, 0, P.part);
-  return g;
+const MOD = {
+  C: {name: "Command module", m: 4.5, heat: 0.5, crew: 3, look: "C"},
+  H: {name: "Hub", m: 1.0, radial: true, look: "T", sheet: "fuel_tank_mk2"},
+  E: {name: "Chemical engine", m: 1.0, drive: {F: 520, ve: 600, fuel: "chemical"}, look: "E"},
+  V: {name: "Vacuum engine", m: 0.8, drive: {F: 300, ve: 800, fuel: "chemical"}, look: "V"},
+  n: {name: "Nuclear thermal engine", m: 2.6, heat: 3, needs: "fission", drive: {F: 220, ve: 1500, fuel: "hydrogen"}, look: "n"},
+  i: {name: "Ion drive", m: 1.2, heat: 1, power: -3, drive: {F: 6, ve: 20000, fuel: "xenon"}, look: "i"},
+  u: {name: "Fusion torch", m: 3.0, heat: 6, needs: "fusion", drive: {F: 400, ve: 8000, fuel: "deuterium"}, look: "u"},
+  R: {name: "Fission reactor", m: 6, heat: 5, gives: "fission", look: "R"},
+  r: {name: "Fusion core", m: 8, heat: 8, gives: "fusion", look: "r"},
+  G: {name: "Generator", m: 2, heat: 2, needs: "reactor", power: 4, look: "T", sheet: "cargo_bay_mk3"},
+  T: {name: "Chemical tank", m: 1.5, fuel: ["chemical", 20], look: "T"},
+  Y: {name: "Hydrogen tank", m: 2.0, fuel: ["hydrogen", 12], look: "Y"},
+  M: {name: "Xenon tank", m: 1.0, fuel: ["xenon", 8], look: "M"},
+  K: {name: "Deuterium tank", m: 1.2, fuel: ["deuterium", 6], look: "K"},
+  X: {name: "Prospector bay", m: 3, heat: 0.5, power: -1, look: "X"},
+  Z: {name: "Refinery", m: 6, heat: 2, power: -3, look: "Z"},
+  s: {name: "Solar wing", m: 0.4, wing: "solar_panel", power: 1.5},
+  w: {name: "Radiator wing", m: 0.6, wing: "radiator_panel", shed: 4},
+  W: {name: "Heavy radiator wing", m: 1.5, wing: "radiator_panel", shed: 9, wide: true},
+};
+// presets: [module, parent index, port], docked one launch at a time; ports: "f", "a", "r0".."r3"
+const MOD_PRESETS = {
+  nuclear: {name: "Nuclear tug", list: [["n"], ["R", 0, "f"], ["H", 1, "f"], ["w", 2, "r0"], ["w", 2, "r2"], ["Y", 2, "f"], ["Y", 5, "f"], ["C", 6, "f"]]},
+  ion: {name: "Ion prospector", list: [["i"], ["M", 0, "f"], ["H", 1, "f"], ["s", 2, "r0"], ["s", 2, "r2"], ["w", 2, "r1"], ["X", 2, "f"], ["C", 6, "f"]]},
+  fusion: {name: "Fusion torch", list: [["u"], ["K", 0, "f"], ["r", 1, "f"], ["H", 2, "f"], ["W", 3, "r0"], ["W", 3, "r2"], ["w", 3, "r1"], ["w", 3, "r3"], ["K", 3, "f"], ["C", 8, "f"]]},
+};
+const YARD = {time: "day", pick: "R", preset: "nuclear"};
+const RADIAL = [[0, 1, 0], [0, 0, 1], [0, -1, 0], [0, 0, -1]];   // r0 up, r1 out, r2 down, r3 in
+function modMesh(W, type) {
+  const D = MOD[type], g = new THREE.Group();
+  if (D.wing) {
+    const t = tex(TENP + D.wing, 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    const pm = std({map: t, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide});
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.6, 8), partMats().dark); boom.position.y = 0.8; g.add(boom);
+    const L = D.wide ? 11 : 8.5, Wd = D.wide ? 4.2 : 2.6, panel = new THREE.Mesh(new THREE.BoxGeometry(Wd, L, 0.08), pm);
+    panel.position.y = 1.6 + L / 2; panel.castShadow = panel.receiveShadow = true; g.add(panel);
+    return g;   // built along +y: the radial direction it docks out along
+  }
+  const P = Object.assign({}, TEN_PART[D.look]); if (D.sheet) P.p = [[P.p[0][0], D.sheet]];
+  TEN_PART["@"] = P; tenColumn(W, g, 0, 0, "@"); delete TEN_PART["@"];   // one module, its own sheet
+  g.rotation.z = -Math.PI / 2;   // the module's axis along the ship (+x fore)
+  const holder = new THREE.Group(); holder.add(g); return holder;
+}
+// where each docked module sits: core modules along the axis, wings radially out from their hub
+function modLayout(ship) {
+  ship.forEach((n, i) => {
+    if (n.parent == null) { n.x = 0; return; }
+    const P = ship[n.parent];
+    if (n.port === "f") n.x = P.x + TEN_H; else if (n.port === "a") n.x = P.x - TEN_H; else n.x = P.x;
+  });
+}
+function modPorts(ship, type) {
+  if (!ship.length) return [{parent: null, port: "root"}];
+  const wing = !!MOD[type].wing, used = new Set(ship.map(n => n.parent + ":" + n.port)), out = [];
+  const xs = new Set(ship.filter(n => !MOD[n.type].wing).map(n => Math.round(n.x * 100)));
+  ship.forEach((n, i) => {
+    if (MOD[n.type].wing) return;
+    if (wing) { if (MOD[n.type].radial) for (let k = 0; k < 4; k++) if (!used.has(i + ":r" + k)) out.push({parent: i, port: "r" + k}); return; }
+    for (const pt of ["f", "a"]) {
+      const x = n.x + (pt === "f" ? TEN_H : -TEN_H);
+      if (!used.has(i + ":" + pt) && !xs.has(Math.round(x * 100))) out.push({parent: i, port: pt});
+    }
+  });
+  return out;
+}
+function modPortPos(ship, pt) {
+  if (pt.parent == null) return {pos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(1, 0, 0)};
+  const n = ship[pt.parent];
+  if (pt.port === "f") return {pos: new THREE.Vector3(n.x + TEN_H, 0, 0), dir: new THREE.Vector3(1, 0, 0)};
+  if (pt.port === "a") return {pos: new THREE.Vector3(n.x, 0, 0), dir: new THREE.Vector3(-1, 0, 0)};
+  const d = new THREE.Vector3(...RADIAL[+pt.port[1]]);
+  return {pos: new THREE.Vector3(n.x + TEN_H / 2, 0, 0).addScaledVector(d, HR * 0.92), dir: d};
+}
+// ---- the rules: power sources, electricity, heat, fuel, delta-v, all read off what is docked
+function modStats(ship) {
+  const has = k => ship.some(n => MOD[n.type].gives === k), reactor = has("fission") || has("fusion");
+  let m = 0, heat = 0, shed = 1, supply = 0, demand = 0; const fuel = {}, drives = [], checks = [];
+  ship.forEach((n, i) => {
+    const D = MOD[n.type]; m += D.m;
+    if (D.fuel) { fuel[D.fuel[0]] = (fuel[D.fuel[0]] || 0) + D.fuel[1]; }
+    const sourced = !D.needs || (D.needs === "reactor" ? reactor : has(D.needs));
+    if (D.heat && sourced) heat += D.heat;
+    if (D.shed) shed += D.shed;
+    if (D.power > 0 && sourced) supply += D.power;
+    if (D.power < 0) demand += -D.power;
+    if (D.drive) drives.push({i, n, D, sourced, aftFree: !ship.some(o => o.parent === i && o.port === "a")});
+    if (D.needs && !sourced) checks.push(`${D.name} needs ${D.needs === "reactor" ? "a reactor" : D.needs === "fission" ? "a fission reactor" : "a fusion core"}`);
+  });
+  const wet = m + Object.values(fuel).reduce((a, b) => a + b, 0);
+  const powerOk = supply >= demand, heatK = Math.min(1, shed / Math.max(heat, 1e-6));
+  if (!powerOk) checks.push(`Power short: ${demand.toFixed(1)} MW wanted, ${supply.toFixed(1)} MW made`);
+  if (heat > shed) checks.push(`Over its heat budget: hot modules run at ${Math.round(heatK * 100)}%; dock more radiators`);
+  if (ship.length && !ship.some(n => n.type === "C")) checks.push("No command module: it flies as a drone");
+  drives.forEach(d => { if (!d.aftFree) checks.push(`${d.D.name} has a module docked behind its bell`); });
+  drives.forEach(d => {
+    const f = fuel[d.D.drive.fuel] || 0, live = d.sourced && f > 0 && d.aftFree && (d.D.power < 0 ? powerOk : true);
+    d.k = d.D.heat ? heatK : 1; d.dv = live ? d.D.drive.ve * Math.log(wet / (wet - f)) : 0; d.acc = live ? d.D.drive.F * d.k / wet : 0;
+    if (!f) checks.push(`${d.D.name} has no ${d.D.drive.fuel} tank`);
+  });
+  return {m, wet, heat, shed, supply, demand, fuel, drives, checks};
 }
 function buildYard() {
   const W = makeWorld("yard"); spaceBase(W);
   W.camera.near = 0.3; W.camera.far = 30000; W.far = 30000; W.near = 0.3;
-  // Tenebris below, to scale: 4.8 km across the middle, the yard 960 m above its surface
   const R = 4800, globe = new THREE.Group(); globe.position.set(0, -(R + LO_ALT), 0); globe.rotation.x = Math.PI / 2 + 0.35; W.scene.add(globe);   // the yard over the equator's lands, not the pole
   globe.add(hexGlobe(W, {level: 5, radius: R, biome: BIOMES.home, layer: 35, lights: true}), airShell(R * 1.09, 0x5aa8ff, W.sunDir));
-  // the yard's spine: Tenebris's lattice laid along the ship's axis, behind it, with lamps along it
-  const seg = towerSegGeo(2), spine = new THREE.Group(); spine.position.set(0, 0, -HR * 2.6); spine.rotation.z = -Math.PI / 2; W.scene.add(spine);
-  const n = Math.ceil(YARD_PLAN.length * TEN_H / 2) + 4;
-  for (let k = 0; k < n; k++) { const t = new THREE.Mesh(seg, tenMat(W, "launch_tower")); t.position.y = YARD_X0 - 4 + k * 2; spine.add(t); }
-  for (let k = 0; k < YARD_PLAN.length + 1; k++) {
-    const x = YARD_X0 + k * TEN_H;
-    // a cradle arm from the spine to where each part joins
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, HR * 1.4, 8), partMats().dark); arm.rotation.x = Math.PI / 2; arm.position.set(x, -0.6, -HR * 1.9); arm.castShadow = true; W.scene.add(arm);
-    W.lamp(x, 2.4, -HR * 2.6, 0xffd29a, 2.2, 14, {size: 0.14, halo: 1.2, always: true});
-  }
-  W.lamp(YARD_X0 - 6, 0, -HR * 2.6, 0xff3a30, 1.6, 6, {size: 0.16, halo: 1.6, always: true});
-  W.parts = []; W.flight = null; W.debris = [];
-  W.cam = {target: new THREE.Vector3(0, 0, -1), yaw: 0.5, pitch: 0.28, dist: 34, min: 6, max: 3000};
+  // the yard's spine: Tenebris's lattice along the ship, behind it, lamps along it
+  const seg = towerSegGeo(2), spine = new THREE.Group(); spine.position.set(0, 0, -HR * 3.2); spine.rotation.z = -Math.PI / 2; W.scene.add(spine);
+  for (let k = 0; k < 22; k++) { const t = new THREE.Mesh(seg, tenMat(W, "launch_tower")); t.position.y = -22 + k * 2; spine.add(t); }
+  for (let x = -20; x <= 20; x += 8) W.lamp(x, 2.4, -HR * 3.2, 0xffd29a, 2.2, 16, {size: 0.14, halo: 1.2, always: true});
+  W.ship = []; W.ghosts = new THREE.Group(); W.scene.add(W.ghosts); W.flights = []; W.queue = []; W.debris = [];
+  W.cam = {target: new THREE.Vector3(0, 0, -1), yaw: 0.5, pitch: 0.3, dist: 40, min: 6, max: 3000};
   W.times = {day: {sun: 1.25, amb: 0.07, lamps: 0.25}, night: {sun: 0, amb: 0.03, lamps: 1}};
   W.setTime = t => { YARD.time = t; const T = W.times[t]; W.sun.intensity = T.sun; W.amb.intensity = T.amb; W.lampsOn = T.lamps; kick(3); };
+  // click a glowing port to dock the picked module there; right-click an end module to undock it
+  W.click = (ray, button) => {
+    if (button === 2) {
+      const hits = ray.intersectObjects(W.ship.map(n => n.mesh), true); if (!hits.length) return;
+      let o = hits[0].object; const i = W.ship.findIndex(n => { let p = o; while (p) { if (p === n.mesh) return true; p = p.parent; } return false; });
+      if (i >= 0 && !W.ship.some(n => n.parent === i)) modUndock(W, i);
+      return;
+    }
+    const hits = ray.intersectObjects(W.ghosts.children, false); if (!hits.length) return;
+    const pt = hits[0].object.userData.port; modLaunch(W, YARD.pick, pt.parent, pt.port);
+  };
   W.update = dt => yardUpdate(W, dt);
-  W.hud = () => W.flight ? W.flight.msg : YARD.next >= YARD_PLAN.length ? "Assembled: six launches, one ship" : `Low orbit, 960 m over Tenebris | ${YARD.next} of ${YARD_PLAN.length} parts joined`;
-  W.setTime(YARD.time);
+  W.hud = () => W.flights.length ? `Launching: ${MOD[W.flights[0].type].name}, on its own rocket` : W.ship.length ? `Docked in low orbit, 960 m over Tenebris | ${W.ship.length} modules, ${modStats(W.ship).wet.toFixed(1)} t` : "Pick a module, then click a glowing port to dock it";
+  W.setTime(YARD.time); modGhosts(W);
   return W;
 }
-const yardEase = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
-function yardLaunch() {
-  const W = WORLDS.yard; if (!W || W.flight || YARD.next >= YARD_PLAN.length) return;
-  const k = YARD.next, P = YARD_PLAN[k], part = yardPart(W, k), stage = new THREE.Group();
-  tenColumn(W, stage, 0, 0, "V"); stage.position.y = -TEN_H; part.add(stage);   // its upper stage, under it
-  const target = new THREE.Vector3(YARD_X0 + k * TEN_H, 0, 0);
-  part.position.set(target.x + 30, -340, 70); W.scene.add(part);
-  W.flight = {k, part, stage, t: 0, from: part.position.clone(), hold: target.clone().add(new THREE.Vector3(6, -14, 18)), target, msg: `Launch ${k + 1}: ${P.name}, on its own rocket`};
-  renderCtl(); renderWork(); kick(4);
-}
-function yardUpdate(W, dt) {
-  W.debris.forEach(d => { d.position.addScaledVector(d.userData.v, dt); d.userData.v.y -= 2 * dt; d.rotation.x += dt * 0.6; d.rotation.z += dt * 0.4; if (d.position.y < -900) { W.scene.remove(d); d.userData.gone = true; } });
-  W.debris = W.debris.filter(d => !d.userData.gone);
-  const F = W.flight; if (!F) return;
-  F.t += dt; const t = F.t;
-  if (t < 6) {   // the climb from below, upright on its upper stage, slowing into the yard's orbit
-    const u = yardEase(t / 6); F.part.position.lerpVectors(F.from, F.hold, u); F.part.rotation.set(0, 0, 0);
-    F.msg = `Launch ${F.k + 1}: ${YARD_PLAN[F.k].name}, its upper stage burning to the yard's orbit`;
-  } else if (!F.dropped) {   // let go short of the yard: the stage falls away
-    F.dropped = true; const wp = new THREE.Vector3(); F.stage.getWorldPosition(wp); F.part.remove(F.stage); F.stage.position.copy(wp); W.scene.add(F.stage);
-    F.stage.userData.v = new THREE.Vector3(-1.5, -3, 1); W.debris.push(F.stage); F.msg = "Upper stage let go: it falls back to Tenebris";
-  } else if (t < 12) {   // drawn in on its own thrusters, turned along the ship's axis, joined
-    const u = yardEase((t - 6.5) / 5.5); F.part.position.lerpVectors(F.hold, F.target, u); F.part.rotation.z = -Math.PI / 2 * u;
-    F.msg = `Joining the ${YARD_PLAN[F.k].name.toLowerCase()} to the ship`;
-  } else {
-    F.part.position.copy(F.target); F.part.rotation.z = -Math.PI / 2; W.parts.push(F.part);
-    if (F.part.wings) F.part.wings.forEach((w, i) => { w.userData.unfold = true; w.userData.sd = i ? 1 : -1; });
-    YARD.next++; W.flight = null; renderCtl(); renderWork();
-  }
-  W.parts.forEach(p => (p.wings || []).forEach(w => { if (w.userData.unfold) w.rotation.x += (0 - w.rotation.x) * Math.min(1, dt * 1.5); }));
+function modGhosts(W) {
+  W.ghosts.clear(); if (W.flights.length || W.queue.length) return;
+  const mat = new THREE.MeshBasicMaterial({color: 0x59e6f2, transparent: true, opacity: 0.55, depthWrite: false});
+  modPorts(W.ship, YARD.pick).forEach(pt => {
+    const {pos, dir} = modPortPos(W.ship, pt), g = new THREE.Mesh(new THREE.TorusGeometry(MOD[YARD.pick].wing ? 0.5 : HR * 0.7, 0.12, 8, 24), mat);
+    g.position.copy(pos).addScaledVector(dir, 0.4); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); g.userData.port = pt; W.ghosts.add(g);
+  });
   kick(2);
 }
-function yardReset() {
-  const W = WORLDS.yard; if (!W) return;
-  W.parts.forEach(p => W.scene.remove(p)); W.parts = []; if (W.flight) W.scene.remove(W.flight.part); W.flight = null;
-  W.debris.forEach(d => W.scene.remove(d)); W.debris = []; YARD.next = 0; renderCtl(); renderWork(); kick(3);
+function modPlace(W, n) {
+  const pp = modPortPos(W.ship, {parent: n.parent, port: n.port});
+  if (MOD[n.type].wing) { n.mesh.position.copy(pp.pos); n.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pp.dir); }
+  else { n.mesh.position.set(n.x, 0, 0); }
 }
+function modLaunch(W, type, parent, port) {
+  const n = {type, parent, port}; W.ship.push(n); modLayout(W.ship);
+  n.mesh = modMesh(W, type); modPlace(W, n);
+  const final = n.mesh.position.clone(), q = n.mesh.quaternion.clone();
+  n.mesh.position.set(final.x + 20, -320, 60); W.scene.add(n.mesh);
+  W.flights.push({n, type, t: 0, from: n.mesh.position.clone(), hold: final.clone().add(new THREE.Vector3(5, -12, 14)), final, q});
+  modGhosts(W); renderCtl(); renderWork(); kick(4);
+}
+function modUndock(W, i) {
+  const n = W.ship[i]; W.scene.remove(n.mesh); W.ship.splice(i, 1);
+  W.ship.forEach(o => { if (o.parent != null && o.parent > i) o.parent--; });
+  modLayout(W.ship); modGhosts(W); renderCtl(); renderWork(); kick(3);
+}
+function yardUpdate(W, dt) {
+  const F = W.flights[0];
+  if (F) {
+    F.t += dt; const t = F.t, e = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
+    if (t < 2.6) F.n.mesh.position.lerpVectors(F.from, F.hold, e(t / 2.6));
+    else if (t < 4.6) { F.n.mesh.position.lerpVectors(F.hold, F.final, e((t - 2.6) / 2)); F.n.mesh.quaternion.copy(F.q); }
+    else { F.n.mesh.position.copy(F.final); W.flights.shift(); if (!W.flights.length && W.queue.length) modNext(W); modGhosts(W); renderCtl(); renderWork(); }
+    kick(2);
+  }
+}
+function modNext(W) { const [type, parent, port] = W.queue.shift(); modLaunch(W, type, parent == null ? null : parent, port || "root"); }
+function modPreset(W, id) {
+  W.ship.forEach(n => W.scene.remove(n.mesh)); W.ship = []; W.flights = [];
+  W.queue = MOD_PRESETS[id].list.map(x => x.slice()); modNext(W);
+}
+function modClear(W) { W.ship.forEach(n => W.scene.remove(n.mesh)); W.ship = []; W.flights = []; W.queue = []; modGhosts(W); renderCtl(); renderWork(); }
 function renderYardWork() {
-  const done = YARD.next, total = YARD_PLAN.reduce((a, P) => a + P.t, 0);
-  WORK.innerHTML = `<div class="pane" style="grid-column:1/-1">
-    <div class="eyebrow">The manifest: one part a launch, joined in order at the yard</div>
-    <div class="tablebox"><table><thead><tr><th>#</th><th>Part</th><th>Mass</th><th>On the way up</th><th></th></tr></thead><tbody>
-    ${YARD_PLAN.map((P, i) => `<tr><td class="n">${i + 1}</td><td><b>${P.name}</b></td><td class="n">${P.t.toFixed(1)} t</td><td class="muted" style="font-size:13px">${P.note}</td><td>${i < done ? "joined" : i === done && WORLDS.yard && WORLDS.yard.flight ? "on its way" : "waiting"}</td></tr>`).join("")}
-    <tr><td></td><td><b>The ship</b></td><td class="n"><b>${total.toFixed(1)} t</b></td><td class="muted" style="font-size:13px">too heavy and too wide to lift whole; nothing nuclear runs until it is in orbit</td><td></td></tr>
+  const W = WORLDS.yard; if (!W) return;
+  const S = modStats(W.ship), bar = (v, max, bad) => `<span class="t"><i class="${bad ? "short" : ""}" style="width:${Math.min(100, v / Math.max(max, 1e-6) * 100)}%"></i></span>`;
+  WORK.innerHTML = `<div class="pane">
+    <div class="eyebrow">The ship as docked</div>
+    <div class="bars">
+      <div class="bar"><span>Power ${S.supply.toFixed(1)} / ${S.demand.toFixed(1)} MW</span>${bar(S.supply, Math.max(S.demand, S.supply), S.supply < S.demand)}<span class="v">${S.supply >= S.demand ? "enough" : "short"}</span></div>
+      <div class="bar"><span>Heat ${S.heat.toFixed(1)} made / ${S.shed.toFixed(1)} shed</span>${bar(S.heat, Math.max(S.shed, S.heat), S.heat > S.shed)}<span class="v">${S.heat <= S.shed ? "cool" : "hot"}</span></div>
+    </div>
+    <div class="tablebox"><table><thead><tr><th>Drive</th><th>Power</th><th>Delta-v</th><th>Accel.</th></tr></thead><tbody>
+      ${S.drives.map(d => `<tr><td>${d.D.name}</td><td>${d.sourced ? "yes" : "<b class='bad'>none</b>"}</td><td class="n">${Math.round(d.dv).toLocaleString()} m/s</td><td class="n">${d.acc.toFixed(2)} m/s&sup2;</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No drive docked</td></tr>`}
     </tbody></table></div>
+    <p class="muted" style="font-size:13px">${S.wet.toFixed(1)} t fuelled, ${S.m.toFixed(1)} t dry${Object.keys(S.fuel).length ? "; " + Object.entries(S.fuel).map(([k, v]) => `${v} t ${k}`).join(", ") : ""}.</p>
+  </div>
+  <div class="pane">
+    <div class="eyebrow">Checks</div>
+    ${S.checks.length ? `<ul class="checks">${S.checks.map(c => `<li>${c}</li>`).join("")}</ul>` : `<p class="muted">${W.ship.length ? "It flies." : "Nothing docked yet."}</p>`}
+    <div class="eyebrow" style="margin-top:10px">Docked</div>
+    <p class="muted" style="font-size:13px">${W.ship.map(n => MOD[n.type].name).join(", ") || "none"}</p>
   </div>`;
 }
 let TAB = "vab";
@@ -3187,9 +3286,11 @@ function renderCtl() {
     if (SHU.view === "sea") h += seg("smode", [["tower", "Underwater tower"], ["float", "Free float (Sea Dragon)"]], SHU.sea, "How it launches") + seg("seng", [["sea", "Sea engines"], ["chem", "Chemical engines"]], SHU.eng, "First stage engines");
     h += `<div class="seg"><button class="pbtn go" id="sGo">${W && W.fly ? "Again" : "Launch"}</button></div>`;
   } else if (TAB === "yard") {
-    const W = WORLDS.yard, full = YARD.next >= YARD_PLAN.length;
+    const opts = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${v.name}</option>`).join("");
     h = seg("ytime", [["day", "Day side"], ["night", "Night side"]], YARD.time, "Where in the orbit")
-      + `<div class="seg"><button class="pbtn go" id="yGo"${W && W.flight ? " disabled" : ""}>${full ? "Again" : "Launch next part"}</button></div>`;
+      + `<label class="tsel"><span class="sr-only">Module to dock</span><select id="ypick" aria-label="Module to dock">${opts(MOD, YARD.pick)}</select></label>`
+      + `<label class="tsel"><span class="sr-only">Preset</span><select id="ypreset" aria-label="Preset ship">${opts(MOD_PRESETS, YARD.preset)}</select></label>`
+      + `<div class="seg"><button class="pbtn go" id="yPreset">Launch preset</button><button class="pbtn" id="yClear">Clear</button></div>`;
   } else if (TAB === "ten") {
     h = seg("ttime", [["day", "Day"], ["night", "Night"]], TEN.time, "Time of day")
       + `<label class="tsel"><span class="sr-only">Look at</span><select id="tfocus" aria-label="Look at">${[["all", "All designs"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["modules", "Command modules"], ["yard", "Orbital yard"], ["today", "Today's look"]].map(([v, n]) => `<option value="${v}"${v === TEN.focus ? " selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -3228,7 +3329,10 @@ function renderCtl() {
   bindSeg("smode", v => { SHU.sea = v; shuReset(); renderWork(); });
   if ($("sGo")) $("sGo").onclick = () => { const W = curWorld(); if (W && W.fly) shuReset(); shuStart(); };
   bindSeg("ytime", v => WORLDS.yard.setTime(v));
-  if ($("yGo")) $("yGo").onclick = () => YARD.next >= YARD_PLAN.length ? yardReset() : yardLaunch();
+  if ($("ypick")) $("ypick").onchange = e => { YARD.pick = e.target.value; modGhosts(WORLDS.yard); };
+  if ($("ypreset")) $("ypreset").onchange = e => { YARD.preset = e.target.value; };
+  if ($("yPreset")) $("yPreset").onclick = () => modPreset(WORLDS.yard, YARD.preset);
+  if ($("yClear")) $("yClear").onclick = () => modClear(WORLDS.yard);
   bindSeg("ttime", v => { TEN.time = v; WORLDS.ten.setTime(v); });
   if ($("tfocus")) $("tfocus").onchange = e => { TEN.focus = e.target.value; WORLDS.ten.aim(); tenLabels(); };
   bindSeg("aview", v => { AM.view = v; go(); });
@@ -3242,7 +3346,7 @@ function renderInfo() {
     fusion: FUS.view === "freight" ? "<b>Freighters</b> fly the nav computer's courses between stops, with no pilot. Add a route in the panel below." : FUS.view === "lander" ? "<b>Landers</b> lift off to low orbit to meet the fusion ship, which never lands. Set it to night: the pad lamps and the exhaust light the ground." : "<b>The nav computer</b> plots a near-straight course: burn, flip at the midpoint, brake. The dashed line is what a chemical rocket flies instead.",
     plan: "<b>The planner.</b> Every body on its rails, the ship in their pull (in the frame of the body it is round, so the rails and the field agree), the line ahead that same integration run forward. Drag to turn, scroll to zoom from metres to the whole system. Click the line to place a node; drag its handles. Focus Taper to see an orbit round it close.",
     shuttle: SHU.view === "stack" ? "<b>Any plane rides a rocket.</b> The cradle holds it on the tank's side. Press Launch: boosters drop, then the tank; a plane with heat tiles glides home to the runway." : SHU.view === "ssto" ? "<b>One stage to orbit.</b> Air-breathing on the runway and through the air, rocket mode above it. Nothing is dropped; it lands on its wheels." : (SHU.sea === "tower" ? "<b>Underwater launch tower.</b> The rocket waits fully submerged in a tower on the sea bed. Press Launch: the clamps open, it rises on its own buoyancy and lights once clear of the water." : "<b>Free float, as Sea Dragon.</b> No structure: it hangs upright on its flooded ballast cap and lights its sea engines under the water."),
-    yard: "<b>Launched in parts.</b> A big ship never leaves the ground whole: each part rides its own one-ring rocket to the yard in low orbit and is joined there. Press Launch next part.",
+    yard: "<b>Dock modules in low orbit.</b> Pick a module, click a glowing port: it is launched and docked there. Right-click an end module to undock it. The checks say what the ship lacks: power, radiators, fuel.",
     ten: "<b>Tenebris look.</b> Eight designs from Tenebris JS's own parts as of 2026-11-26 (its command module, tanks, cargo bays and engines, with their models and pixel textures) and two more command modules drawn to match: a glass cupola and a Soyuz-style pair. Every part is a Tenebris module scaled evenly to the 2.833 m cell. Its nuclear, fusion and ion engines stand apart: they are fitted in orbit. Today's stack stands at the end. Drag to turn, scroll to zoom.",
     antimatter: AM.view === "course" ? "<b>The nav computer</b> plots a lander's course from one surface to another: lift off, burn, flip, brake, set down. The dashed line is the fusion tier's way: lander up, ship across, lander down." : "<b>The antimatter lander</b> from the assembly building's examples, on Cinder after flying from Tenebris's surface with no orbit stop. Its deck, cabins and airlock are cells like any other.",
   };

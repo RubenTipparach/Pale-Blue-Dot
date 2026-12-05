@@ -835,3 +835,44 @@ a time and are put together at the yard in low orbit.
   pixel panel (heat pipes on a dark ground) by `tools/art/tenebris_ship_art.py`; the yard's tug is left
   out of the mockup (parts glide in on their own thrusters).
 
+### Modules docked in LEO, in High Frontier's style (owner, 2026-12-05; mockup)
+
+The owner: "Implement high frontier style modules that you can dock in space/leo", "No I mean mockup".
+M21's Orbital yard tab becomes a module yard: every part of a ship is a module launched on its own one-ring
+rocket and docked at a port of the ship in low orbit. Our own parts and numbers throughout (design, "The
+orbital yard and the industry behind it"); the rules take High Frontier's shape.
+
+**Docking**
+- A core module (drive, reactor, generator, tank, command module, bay, hub) has two axial ports, fore and
+  aft. A **hub** adds four radial ports. **Wings** (radiators, solar panels) dock only at radial ports.
+- Free ports glow; pick a module from the drop-down and click a glowing port, and it is launched and
+  docked there. Right-click an end module (one nothing else docks to) to undock it.
+- Presets dock a whole ship one module at a time: a nuclear tug, an ion prospector, a fusion torch.
+
+**The modules** (mass in tonnes; heat in heat units a radiator sheds; power in megawatts)
+- Command module: 4.5 t, crew, heat 0.5. Hub: 1.0 t, four radial ports.
+- Chemical engine: 1.0 t, needs nothing, chemical fuel. Vacuum engine: 0.8 t, the same, better in vacuum.
+- Nuclear thermal engine: 2.6 t, needs a fission reactor, heat 3, hydrogen.
+- Ion drive: 1.2 t, needs 3 MW, heat 1, xenon; tiny thrust, huge exhaust speed.
+- Fusion torch: 3.0 t, needs a fusion core, heat 6, deuterium.
+- Fission reactor: 6 t, heat 5. Fusion core: 8 t, heat 8.
+- Generator (a turbine): 2 t, needs a reactor, gives 4 MW, heat 2. Solar wing: 0.4 t, gives 1.5 MW at
+  Tenebris's distance from the sun (less further out).
+- Radiator wing: 0.6 t, sheds 4. Heavy radiator wing: 1.5 t, sheds 9.
+- Tanks: chemical (1.5 t dry, 20 t fuel), cryogenic hydrogen (2.0 t, 12 t), xenon (1.0 t, 8 t),
+  deuterium (1.2 t, 6 t).
+- Prospector bay: 3 t, needs 1 MW, heat 0.5, a drone that prospects a body by its ore and water.
+  Refinery: 6 t, needs 3 MW, heat 2.
+
+**The readout** checks the ship as it is docked:
+- each drive's power source (present or missing), its fuel and its delta-v (exhaust speed times the log
+  of wet over dry mass, on its own fuel), and its acceleration;
+- power supplied against power used; heat made against heat shed (with 1 shed by the hull itself): over
+  budget, everything hot runs at the fraction the radiators can carry;
+- a drive must sit at an aft end, with nothing docked behind its bell.
+
+Recommendations taken (ask only with screenshots): the numbers above are first guesses for the mockup,
+the VAB's for the chemical, nuclear and fusion drives; a solar wing's panel is a new 32 x 64 pixel
+texture drawn by `tools/art/tenebris_ship_art.py`; docking is instant once the module arrives (no
+docking flight to fly).
+

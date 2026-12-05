@@ -36,4 +36,4 @@ Made here by the same script:
 - `nose_module.png`: `command_module.png` with its blue window painted in the hull's panel grey.
 - `models.js`: `public/models/command_module.obj`, `medium_fuel_tank.obj` and `medium_rocket_nozzlel.obj` as triangle lists with their own UVs and normals, and two new command modules baked as six-sided lofts: `cupola` (six glass panes) and `soyuz` (a descent module under an orbital module). Every model is Tenebris's 2 m module size; the page scales them evenly to the game's cell, as tenebris-rs scales its own (`rocket_fx.rs`).
 - `cupola_module.png`, `soyuz_module.png`: their 64 px sheets, drawn in the command module's palette.
-- `radiator_panel.png`: a radiator wing for the orbital yard's ships, 32 x 64, in the same palette.
+- `radiator_panel.png`, `solar_panel.png`: radiator and solar wings for the module yard, 32 x 64, in the same palette.
