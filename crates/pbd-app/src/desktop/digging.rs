@@ -32,6 +32,16 @@ use std::sync::Arc;
 #[derive(Resource, Default)]
 pub struct Aim {
     pub target: Option<aim::Target>,
+    /// With Shift held and a block in hand, the empty cell on the far side
+    /// of the aimed block, where the place click puts it
+    /// (`outward-placement`); the ghost shows it.
+    pub far: Option<Sample>,
+}
+
+/// Whether the place click goes to the far side: Shift held
+/// (`outward-placement` design 3, the `SHIFT + RIGHT CLICK` chord).
+pub fn far_side_held(keys: Option<&ButtonInput<KeyCode>>) -> bool {
+    keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]))
 }
 
 /// A block, as the digging rule names it: its cell's stable ID and its layer.
@@ -52,7 +62,6 @@ pub static NO_ROOM_ABOVE: std::sync::atomic::AtomicU32 = std::sync::atomic::Atom
 /// What the player is told when a block will not break, if anything. A
 /// worn-out tool goes to the pack (design 11, run 10), so "by hand" is only
 /// ever said with nothing in hand.
-
 fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
     match why {
         Refusal::NotByHand => Some(tr("digging.by_hand")),
@@ -790,13 +799,15 @@ fn edit_cost_logged() -> bool {
 /// The eye ray, the click, and the two verbs.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn dig_and_place(
-    (cameras, frame, _shake, planner_lift): (
+    (cameras, frame, _shake, planner_lift, keys): (
         Query<(&GlobalTransform, &Camera), With<Camera3d>>,
         Option<Res<pbd_app::planet::PlanetRenderFrame>>,
         // The worked tree's shake (`tree-punch-shake`); drawn only.
         Option<ResMut<pbd_app::tree_shake::TreeShake>>,
         // The road planner's lifted view (`townsfolk` design 42n).
         Option<Res<pbd_app::roads::planner::PlannerLift>>,
+        // Shift for the far side (`outward-placement`).
+        Option<Res<ButtonInput<KeyCode>>>,
     ),
     buttons: Res<ButtonInput<MouseButton>>,
     mut fine: ResMut<PlanetFine>,
@@ -875,6 +886,7 @@ pub fn dig_and_place(
         || rail_claim.is_some_and(|c| c.0)
     {
         aimed.target = None;
+        aimed.far = None;
         mining.breaking.step(dt, false, None, between);
         return;
     }
@@ -956,6 +968,7 @@ pub fn dig_and_place(
     // at whatever is behind it.
     if !captured {
         aimed.target = None;
+        aimed.far = None;
         mining.breaking.step(dt, false, None, between);
         return;
     }
@@ -1000,6 +1013,13 @@ pub fn dig_and_place(
         found => found,
     };
     aimed.target = target;
+    // The far side of the aimed block, only while it is asked for: Shift
+    // held with a block in hand (`outward-placement` design 4).
+    let far_side = far_side_held(keys.as_deref())
+        && matches!(slots.held().map(|stack| stack.item), Some(Item::Block(_)));
+    aimed.far = target
+        .filter(|_| far_side && !lifted)
+        .and_then(|t| aim::beyond(eye, look, &t, |point| sample_at(&fine, &contact, point)));
     if lifted {
         if let Some(ground) = ground.as_mut() {
             ground.0 = target.map(|t| eye + look * t.distance);
@@ -1541,6 +1561,16 @@ pub fn dig_and_place(
         let Some(Item::Block(material)) = slots.held().map(|stack| stack.item) else {
             info!("PLACE refused: the selected slot holds no block");
             return;
+        };
+        // Shift: the far side of the aimed block (`outward-placement`).
+        let place = if far_side {
+            let Some(far) = aimed.far else {
+                info!("PLACE refused: nothing empty on the far side of the aimed block");
+                return;
+            };
+            far
+        } else {
+            place
         };
         // One good, four ways to set it (`early-power` design 15.3): a
         // wooden shaft lies along the axis nearest the view, or stands

@@ -473,6 +473,7 @@ controls:
     paddle: paddle forward or back
     paddle_steer: steer with the paddle
     place: place or use
+    place_far: place on the far side of the block
     pour_water: pour water
     repro: copy the location for a bug report
     road_menu: "with survey stakes, hold for the road planner; the wheel picks"

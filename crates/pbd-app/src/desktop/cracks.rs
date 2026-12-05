@@ -136,6 +136,73 @@ pub fn show(
     *visibility = Visibility::Visible;
 }
 
+/// The far-side ghost (`outward-placement` design 5): a faint prism over
+/// the cell a Shift-place would fill, and what it is showing.
+#[derive(Component, Default)]
+pub struct FarGhost {
+    block: Option<Block>,
+}
+
+/// Spawn the (hidden) far-side ghost: a build preview, unlit and faint.
+pub fn spawn_far_ghost(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    frame: Option<Res<pbd_app::planet::PlanetRenderFrame>>,
+) {
+    commands.spawn((
+        Mesh3d(meshes.add(prism(None))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 1.0, 1.0, 0.18),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            fog_enabled: false,
+            ..default()
+        })),
+        Transform::from_translation(frame.map_or(Vec3::ZERO, |f| f.center.as_vec3())),
+        Visibility::Hidden,
+        NotShadowCaster,
+        FarGhost::default(),
+    ));
+}
+
+/// Show the ghost over [`Aim::far`](super::digging::Aim), hidden when
+/// there is none.
+pub fn show_far_ghost(
+    aim: Res<super::digging::Aim>,
+    fine: Res<PlanetFine>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut ghost: Query<(&mut FarGhost, &mut Visibility, &Mesh3d)>,
+) {
+    let Ok((mut ghost, mut visibility, mesh)) = ghost.single_mut() else {
+        return;
+    };
+    let Some(far) = aim.far else {
+        if *visibility != Visibility::Hidden {
+            *visibility = Visibility::Hidden;
+            ghost.block = None;
+        }
+        return;
+    };
+    let block = (far.cell, far.layer);
+    if ghost.block != Some(block) {
+        let record = fine
+            .set
+            .finest_records()
+            .iter()
+            .find(|record| record.key() == far.cell);
+        let Some(record) = record else {
+            *visibility = Visibility::Hidden;
+            return;
+        };
+        if let Some(mesh) = meshes.get_mut(&mesh.0) {
+            *mesh = prism(Some((record, far.layer)));
+        }
+        ghost.block = Some(block);
+    }
+    *visibility = Visibility::Visible;
+}
+
 /// The overlay's geometry: the cell's prism for one layer, lifted off its
 /// faces, with the terrain's UVs. `None` is an empty mesh.
 fn prism(cell: Option<(&GpuCell, usize)>) -> Mesh {

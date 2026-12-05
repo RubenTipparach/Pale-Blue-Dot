@@ -2418,7 +2418,7 @@ pub fn run(args: &[String]) {
             frame_graph::setup,
             photo_camera,
             overlay_ui::spawn,
-            cracks::spawn,
+            (cracks::spawn, cracks::spawn_far_ghost),
             farm::make_looks,
             regrow_view::make_looks,
             farm::spawn_note,
@@ -2643,7 +2643,7 @@ pub fn run(args: &[String]) {
                 digging::warm_server_worms,
                 pbd_app::roads::take_stakes,
                 digging::dig_and_place,
-                cracks::show,
+                (cracks::show, cracks::show_far_ghost),
                 digging::shake_on_impact,
             )
                 .chain()
