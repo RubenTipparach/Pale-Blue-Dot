@@ -8,7 +8,8 @@
 //! yard's keel blocks: every layer of the design is one piece, a ghost
 //! until it is struck. The layers are struck from the keel up, the lowest
 //! unbuilt layer only ([`may_strike`]), each with the tool its material
-//! takes ([`layer_tool`]), its strokes from its size ([`BuildSpec`]) and its
+//! takes ([`layer_tool`]); F on any layer works the lowest unbuilt one
+//! (the owner: "just build it bro"); its strokes from its size ([`BuildSpec`]) and its
 //! blocks as its bill ([`layer_bill`]). When the last layer is struck the
 //! site becomes a ship ([`ShipSite::complete`]); until then it is no ship:
 //! it neither floats nor is boarded.
@@ -88,10 +89,10 @@ pub enum NotStruck {
 impl NotStruck {
     /// Its words, as F says them.
     pub fn text(self) -> crate::locale::Localized {
-        match self {
-            NotStruck::LayerBelow => crate::locale::tr("ship.site.layer_below"),
-            NotStruck::Built | NotStruck::NoLayer => crate::locale::tr("ship.site.built"),
-        }
+        // F works the lowest unbuilt layer, so a layer above it is never
+        // offered to the rule from the game; only a stale strike lands here.
+        let _ = self;
+        crate::locale::tr("ship.site.built")
     }
 }
 

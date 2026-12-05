@@ -522,6 +522,39 @@ pub fn site_layer_middle(site: &ShipSite, layer: i32) -> Option<DVec3> {
     (n > 0.0).then(|| cells.iter().map(|c| site_cell(site, *c)).sum::<DVec3>() / n)
 }
 
+/// What F on a ship site does from `eye` looking along `look` (design 18;
+/// the owner: "instead of this message pop up 'finish layer below' just
+/// build it bro"): `None` unless the look meets one of its unbuilt cells
+/// within a few reaches; then its lowest unbuilt layer, `Ok` when the
+/// nearest of that layer's cells is within `reach_m` of the eye, or how far
+/// it is.
+pub fn strike_target(
+    site: &ShipSite,
+    eye: Vec3,
+    look: Vec3,
+    reach_m: f32,
+) -> Option<Result<i32, f32>> {
+    let layer = site.current()?;
+    let (_, ghost) = site.split();
+    let r = pbd_core::vehicle::hex_ship::CELL_R as f32;
+    let looked = ghost.cells.keys().any(|c| {
+        let at = site_cell(site, *c).as_vec3();
+        let along = (at - eye).dot(look);
+        let off = (at - eye - look * along).length();
+        along > 0.0 && along <= 3.0 * reach_m + r && off <= r
+    });
+    if !looked {
+        return None;
+    }
+    let near = ghost
+        .cells
+        .keys()
+        .filter(|c| c.layer == layer)
+        .map(|c| (site_cell(site, *c).as_vec3().distance(eye) - r).max(0.0))
+        .fold(f32::INFINITY, f32::min);
+    Some(if near <= reach_m { Ok(layer) } else { Err(near) })
+}
+
 /// Whether a ship is being built in yard `yard`'s dock, as the ships file
 /// in the save holds it: its dock is not flooded round the ghosts
 /// (design 18).

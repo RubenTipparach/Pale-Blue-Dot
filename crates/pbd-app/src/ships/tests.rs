@@ -592,3 +592,43 @@ fn a_sites_built_layers_are_a_deck_handed_to_the_ship() {
     assert_eq!(decks.len(), 1, "never both");
     assert_eq!(decks[0].ship, ship);
 }
+
+/// Design 18 (the owner: "instead of this message pop up 'finish layer
+/// below' just build it bro"): F aimed at an upper ghost layer works the
+/// lowest unbuilt layer, within reach of its nearest cell; out of reach it
+/// says how far; aimed away from the site it is not the site's.
+#[test]
+fn f_on_an_upper_layer_strikes_the_lowest() {
+    use pbd_core::vehicle::hex_ship::build::ShipSite;
+    let ships = Ships::default();
+    let design = ships.config.preset("sloop").unwrap();
+    let pose = ShipPose {
+        position: DVec3::new(0.0, 4800.0, 0.0),
+        orientation: pbd_core::DQuat::IDENTITY,
+        velocity: DVec3::ZERO,
+        angular_velocity: DVec3::ZERO,
+    };
+    let site = ShipSite::new(9, &ships.config, &design, pose);
+    let layers = site.layers();
+    let top = layers[2];
+    let upper = *site.cells.iter().find(|(c, _)| c.layer == top).unwrap();
+    let low = *site
+        .cells
+        .iter()
+        .find(|(c, _)| c.layer == layers[0])
+        .unwrap();
+    let low_at = site_cell(&site, low.0).as_vec3();
+    let up_at = site_cell(&site, upper.0).as_vec3();
+    // Standing by the keel, looking up at the top layer.
+    let eye = low_at + Vec3::new(2.0, 0.5, 0.0);
+    let look = (up_at - eye).normalize();
+    assert_eq!(strike_target(&site, eye, look, 4.0), Some(Ok(layers[0])));
+    // Far off along the same look: how far, not a strike.
+    let far = up_at - look * 12.0;
+    match strike_target(&site, far, look, 4.0) {
+        Some(Err(d)) => assert!(d > 4.0, "{d}"),
+        other => panic!("{other:?}"),
+    }
+    // Looking away: not the site's.
+    assert_eq!(strike_target(&site, eye, -look, 4.0), None);
+}

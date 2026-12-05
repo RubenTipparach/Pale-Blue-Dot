@@ -2054,10 +2054,16 @@ finished ship record on the keel blocks at once. Nothing was struck.
 the same yard, dock-dry, occupancy and design checks as before, but nothing
 taken from the pack. Each layer of the design is one piece:
 
-- **Order.** Layers are struck from the keel up. Only the lowest unbuilt
-  layer may be struck (`build::may_strike`); F on any layer above it says
-  "Finish the layer below" (`ship.site.layer_below`). Nothing ever floats:
-  a layer is struck only on a finished layer under it.
+- **Order.** Layers are struck from the keel up: only the lowest unbuilt
+  layer is ever struck (`build::may_strike`), so nothing floats. F aimed at
+  any layer of the site works that lowest layer, as F on any cell of a dig
+  works the nearest (the owner, 2026-12-05: "instead of this message pop up
+  'finish layer below' just build it bro"; the refusal and its
+  `ship.site.layer_below` key are gone). Its strokes and the stroke
+  feedback land on that layer. Its reach is measured from the eye to the
+  nearest of its cells (`ships::strike_target`); out of reach, F says "Too
+  far" and the NEXT PIECE tick and the marker point at it. Test:
+  `f_on_an_upper_layer_strikes_the_lowest`.
 - **Tool.** By the layer's material, as every site piece (`hammers` design
   0): the mallet where most of its cells are stone blocks (a block whose
   recipe's largest input is stone, the ballast), a hammer otherwise

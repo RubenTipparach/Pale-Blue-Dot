@@ -2936,7 +2936,6 @@ ship:
     trader: Trader
     threemaster: Three-master
   site:
-    layer_below: Finish the layer below
     built: Already built
     layer: "Ship layer {layer}"
     set_out: Set out in the dock

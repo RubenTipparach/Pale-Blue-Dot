@@ -9,7 +9,7 @@
 //! own clock (`hammer::StrikeClock`, `building_planner.ron`'s beat and
 //! hammer shares), the layer's blocks from the yard's supply crate or the
 //! pack (`take_goods`, free in debug mode), and the stroke shown in hand
-//! (`SiteStrike`). A layer above the lowest unbuilt one is refused. The
+//! (`SiteStrike`). F on any layer works the lowest unbuilt one. The
 //! compass's NEXT PIECE tick and the hammer marker point at the lowest
 //! unbuilt layer.
 
@@ -25,8 +25,8 @@ use pbd_app::ships::{HexShip, Ships, Struck};
 use pbd_app::ui_kit::{tr, tr_with};
 use pbd_core::building::hammer::{SiteTool, StrikeClock, Striker, best_striker, strokes_for};
 use pbd_core::inventory::Item;
-use pbd_core::vehicle::hex_ship::build::{self, ShipSite};
-use pbd_core::vehicle::hex_ship::{CELL_R, ShipDesign};
+use pbd_core::vehicle::hex_ship::ShipDesign;
+use pbd_core::vehicle::hex_ship::build;
 
 /// A ship site's drawing: its built cells and its ghosts, by yard.
 #[derive(Component)]
@@ -39,24 +39,6 @@ pub struct ShipStriking {
     pub aimed: Option<(u64, i32)>,
     pub strokes: u32,
     clock: StrikeClock,
-}
-
-/// The layer a ray from `eye` along `look` meets first on `site`, within
-/// `reach_m`: a cell not yet built, nearest along the look.
-pub fn aimed_layer(site: &ShipSite, eye: Vec3, look: Vec3, reach_m: f32) -> Option<i32> {
-    let (_, ghost) = site.split();
-    let r = CELL_R as f32;
-    ghost
-        .cells
-        .keys()
-        .filter_map(|c| {
-            let at = pbd_app::ships::site_cell(site, *c).as_vec3();
-            let along = (at - eye).dot(look);
-            let off = (at - eye - look * along).length();
-            (along > 0.0 && along <= reach_m + r && off <= r).then_some((along, c.layer))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, l)| l)
 }
 
 /// Draw every ship site again when the sites change: the built layers as
@@ -227,36 +209,43 @@ pub fn strike(
         tick.0 = Some(at);
     }
     let on_foot = walking.is_some_and(|w| w.active && w.captured) && *screen == Screen::Playing;
+    // F on any layer of a site works its lowest unbuilt layer (the owner:
+    // "instead of this message pop up 'finish layer below' just build it
+    // bro"), reached from where the player stands.
     let aimed = on_foot
         .then(|| {
-            ships
-                .sites
-                .iter()
-                .find_map(|s| aimed_layer(s, eye, look, tun.reach_m).map(|l| (s.yard, l)))
+            ships.sites.iter().find_map(|s| {
+                pbd_app::ships::strike_target(s, eye, look, tun.reach_m).map(|t| (s.yard, t))
+            })
         })
         .flatten();
-    if aimed != work.aimed {
-        work.aimed = aimed;
+    let key = aimed.and_then(|(y, t)| t.ok().map(|l| (y, l)));
+    if key != work.aimed {
+        work.aimed = key;
         work.strokes = 0;
     }
     let now = time.elapsed_secs();
     let held = keys.pressed(KeyCode::KeyF);
-    let Some((yard, layer)) = aimed.filter(|_| held) else {
+    let Some((yard, target)) = aimed.filter(|_| held) else {
         work.clock
             .step(false, 0.0, tun.first_stroke_s, tun.stroke_s);
         return;
     };
+    let layer = match target {
+        Ok(layer) => layer,
+        Err(_) => {
+            // Out of reach: the NEXT PIECE tick and the marker point at it.
+            if keys.just_pressed(KeyCode::KeyF) {
+                note.say(now, tr("farm.too_far"));
+            }
+            work.clock
+                .step(false, 0.0, tun.first_stroke_s, tun.stroke_s);
+            return;
+        }
+    };
     let Some(site) = ships.sites.iter().find(|s| s.yard == yard).cloned() else {
         return;
     };
-    // Only the lowest unfinished layer (the owner: "only when the lowest
-    // layer is complete does the game allow you to hammer the next one").
-    if let Err(why) = build::may_strike(&site, layer) {
-        if keys.just_pressed(KeyCode::KeyF) {
-            note.say(now, why.text());
-        }
-        return;
-    }
     let design = site.design();
     let tool = build::layer_tool(&design, layer);
     let Some(striker) = best_striker(tool, &hotbar.0, |g| {

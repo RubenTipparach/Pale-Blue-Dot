@@ -238,10 +238,9 @@ SHALL float on its cells as they are; breaking its last cell SHALL remove it.
 Confirming a design in the ship builder SHALL set it out in the yard's dry
 dock as a ship site, taking nothing from the pack, with one ghost piece for
 each layer of the design. F with the layer's tool (the mallet for a mostly
-stone layer, a hammer otherwise) SHALL strike only the lowest unbuilt layer,
-taking that layer's blocks from the yard's supply crate and the pack on its
-last stroke; F on a layer above it SHALL be refused with "Finish the layer
-below". Striking the last layer SHALL make the ship, written in the same
+stone layer, a hammer otherwise), aimed at any layer of the site, SHALL
+strike the lowest unbuilt layer, taking that layer's blocks from the yard's
+supply crate and the pack on its last stroke. Striking the last layer SHALL make the ship, written in the same
 durable write. A site SHALL NOT be a ship: it is not floated or boarded, and
 the dock SHALL refuse to flood while one is in it. Laying down again with a
 site in the dock SHALL keep the built layers the new design keeps and make
@@ -255,8 +254,8 @@ before sites SHALL open unchanged.
 
 #### Scenario: Layers are struck from the keel up
 
-- **WHEN** F is held on the second layer while the lowest is unbuilt
-- **THEN** it is refused with "Finish the layer below", and the lowest layer is the one marked
+- **WHEN** F is held aimed at the second layer while the lowest is unbuilt
+- **THEN** the lowest layer is struck, and it is the one marked
 
 #### Scenario: The last layer makes the ship
 
