@@ -4791,6 +4791,111 @@ mod river_tier_tests {
     /// over the sea (`water_flow::drawn_top_m`; the sea's own top is the
     /// sheet's, 0); and its ground's top layer. Then the steps: wet
     /// neighbours whose drawn tops differ by over 0.3 m.
+    /// A wet column's top layer, whether it is falling, and its drawn top,
+    /// m over the sea.
+    type WetTop = (usize, bool, f32);
+
+    /// A mouth's water as the game builds and settles it, within `reach` m
+    /// of `anchor`: each wet column's top layer, whether that is falling,
+    /// and its top as drawn, m over the sea (the sea's own top 0). And
+    /// how many columns hold two surfaces: water, then air, then water
+    /// again over it, or the sea's sheet listed over a river's top.
+    fn mouth_tops(anchor: Vec3, reach: f32) -> (Vec<Option<WetTop>>, usize, ColumnTier) {
+        let set = lod::generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+        let tier = set.columns;
+        let sea = sea_layer();
+        let sea_m = column::layer_altitude(sea);
+        let east = Vec3::Y.cross(anchor).normalize_or(Vec3::X);
+        let north = anchor.cross(east);
+        let r = planet_radius();
+        let mut listed = vec![false; tier.columns.len()];
+        for (i, &slot) in tier.slots.iter().enumerate() {
+            if slot != usize::MAX {
+                listed[slot] = sheet_listed(&set.levels[3][i]);
+            }
+        }
+        let (mut tops, mut doubled) = (vec![None; tier.columns.len()], 0);
+        for slot in 0..tier.columns.len() {
+            let c = tier.centres[slot];
+            if (c.dot(east) * r).hypot(c.dot(north) * r) > reach || tier.rim(slot) {
+                continue;
+            }
+            let col = &tier.columns[slot];
+            let wet: Vec<usize> = (1..LAYERS - 1)
+                .filter(|&l| col.material(l).is_water())
+                .collect();
+            let Some(&top) = wet.last() else {
+                continue;
+            };
+            // Water, air over it, then water again: two surfaces.
+            let gap = wet
+                .windows(2)
+                .any(|w| (w[0] + 1..w[1]).any(|l| col.material(l) == Material::Air));
+            doubled += usize::from(gap || (listed[slot] && top >= sea));
+            let falling = col.material(top).flow().is_some_and(|(_, f)| f);
+            let drawn = if top + 1 == sea && listed[slot] {
+                Some(0.0)
+            } else {
+                crate::water_flow::drawn_top_m(&tier, slot, top).map(|t| t - sea_m)
+            };
+            // Water under the sea's level with air over it (a pocket the
+            // sea's sheet is not listed over) is no surface of the river's.
+            tops[slot] = drawn.filter(|&d| d > -0.5).map(|d| (top, falling, d));
+        }
+        (tops, doubled, tier)
+    }
+
+    /// The owner's river mouth on a new world (`rivers-reach-the-sea`
+    /// design 10; the owner, 2026-12-05, at `--at 13.620 8.303`: "where river
+    /// meets ocean can be done better", "it's a bug not a new feature"):
+    /// built and settled as the game builds it, no column holds two water
+    /// surfaces, and no two wet neighbours that are not falling water step
+    /// by more than a layer: the river comes down as rapids and one fall,
+    /// not as pools. On version 17 the same place has flat pools at 3, 5,
+    /// 10 and 11 layers over the sea, 4 to 7 m apart (design 10.6).
+    #[test]
+    fn the_owner_s_mouth_comes_down_without_pools() {
+        assert_eq!(crate::planet::terrain::generator_version(), 18);
+        let anchor = pbd_core::geo::direction(pbd_core::geo::LatLon {
+            lat: 13.620f32.to_radians(),
+            lon: 8.303f32.to_radians(),
+        });
+        let (tops, doubled, tier) = mouth_tops(anchor, 40.0);
+        assert_eq!(doubled, 0, "a column with two water surfaces");
+        let mut pairs = 0;
+        for slot in 0..tops.len() {
+            let Some((_, false, a)) = tops[slot] else {
+                continue;
+            };
+            for n in tier.sides_of(slot).into_iter().flatten() {
+                let Some((_, false, b)) = tops[n].filter(|_| n > slot) else {
+                    continue;
+                };
+                pairs += 1;
+                assert!(
+                    (a - b).abs() <= 1.05,
+                    "wet neighbours {slot} and {n} step {a} to {b} m: a pool's edge"
+                );
+            }
+        }
+        // The layers standing (not falling) water stands at, the sea's and
+        // over: a run a layer apart, the rapids, with at most one gap, the
+        // fall. Version 17's pools stand at 0, 3 and 10: two gaps.
+        let levels: std::collections::BTreeSet<usize> = tops
+            .iter()
+            .flatten()
+            .filter(|t| !t.1 && t.0 + 1 >= sea_layer())
+            .map(|t| t.0)
+            .collect();
+        let levels: Vec<usize> = levels.into_iter().collect();
+        let gaps = levels.windows(2).filter(|w| w[1] - w[0] > 1).count();
+        assert!(gaps <= 1, "standing water at layers {levels:?}: pools");
+        // The river is there: its rapids come down over the sea.
+        let over = tops.iter().flatten().filter(|t| t.0 > sea_layer()).count();
+        assert!(over >= 6, "{over} wet cells over the sea's layer");
+        assert!(pairs > 300, "{pairs} pairs");
+    }
+
     #[test]
     #[ignore = "a measurement"]
     fn a_mouth_s_water() {
@@ -4803,6 +4908,14 @@ mod river_tier_tests {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(40.0);
+        // `PBD_MOUTH_VERSION`: a generator other than the newest (design
+        // 10: 17 against 18 at the same place).
+        if let Some(v) = std::env::var("PBD_MOUTH_VERSION")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            crate::planet::terrain::switch_generator(v).expect("a carried generator");
+        }
         let anchor = pbd_core::geo::direction(pbd_core::geo::LatLon {
             lat: at[0].to_radians(),
             lon: at[1].to_radians(),

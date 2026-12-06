@@ -129,4 +129,13 @@
         splash_reach_m: 140.0,
         splash_fade_s: 0.6,
     ),
+    // White water on fast water (`rivers-reach-the-sea` design 10.3): a
+    // flowing top streaming faster than from_mps whitens in streaks along its
+    // flow, all of weight (0..1, zero off) by full_mps (over from_mps). The
+    // mesher streams a flowing top at 0.56 to 2.4 m/s.
+    rapids: (
+        weight: 0.55,
+        from_mps: 1.0,
+        full_mps: 2.2,
+    ),
 )

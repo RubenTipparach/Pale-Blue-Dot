@@ -298,7 +298,17 @@ pub struct Ranges {
 impl TerrainConfig {
     /// The main body's generator as the running build makes a new world:
     /// the newest version [`Self::for_version`] carries.
-    pub const TENEBRIS: Self = Self::TENEBRIS_V17;
+    pub const TENEBRIS: Self = Self::TENEBRIS_V18;
+
+    /// Generator version 18 (`rivers-reach-the-sea` design 10, the owner
+    /// 2026-12-05 on a river mouth's staircase of pools: "it's a bug not a
+    /// new feature"): version 17 with its rivers coming down to the sea as
+    /// rapids over their last four cells, one fall only off a cliff, into a
+    /// mouth that widens. Off the rivers' valleys it is version 17.
+    pub const TENEBRIS_V18: Self = Self {
+        rivers: Some(crate::rivers::RiverSettings::V18),
+        ..Self::TENEBRIS_V17
+    };
 
     /// Generator version 17 (`rivers-reach-the-sea`, the owner 2026-12-04:
     /// "there are rivers in the game that dont pour out to sea"): version 16
@@ -913,6 +923,7 @@ impl TerrainConfig {
             15 => Some(Self::TENEBRIS_V15),
             16 => Some(Self::TENEBRIS_V16),
             17 => Some(Self::TENEBRIS_V17),
+            18 => Some(Self::TENEBRIS_V18),
             _ => None,
         }
     }
@@ -951,9 +962,12 @@ impl TerrainConfig {
             sea_cells: None,
             // Nor version 15's mountain tops: its climate is version 14's.
             mountains: None,
-            // Nor version 17's mouths (`rivers-reach-the-sea` design 6): its
-            // climate is version 16's.
-            rivers: if self.rivers == Some(crate::rivers::RiverSettings::V17) {
+            // Nor version 17's mouths (`rivers-reach-the-sea` design 6) or
+            // version 18's rapids (design 10.5): their climate is version
+            // 16's.
+            rivers: if self.rivers == Some(crate::rivers::RiverSettings::V17)
+                || self.rivers == Some(crate::rivers::RiverSettings::V18)
+            {
                 Some(crate::rivers::RiverSettings::V11)
             } else {
                 self.rivers
@@ -2579,6 +2593,20 @@ mod tests {
     const VERSION_16_PLACE_DIGEST: u64 = 16_637_929_680_886_965_120;
     const VERSION_16_LAND_DIGEST: u64 = 10_882_176_884_495_835_473;
 
+    /// Prints version 17's digests, for pinning them. Run with `--ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_version_17_digests() {
+        let v17 = TerrainConfig::TENEBRIS_V17;
+        println!(
+            "V17 top {} place {} land {}",
+            top_digest(&v17, 10_000),
+            place_digest(&v17, 100_000),
+            land_digest(&v17, 200_000)
+        );
+    }
+
     /// Version 17 (`rivers-reach-the-sea`) is version 16 with its rivers
     /// taken to the sea: only `rivers` differs in the config; a new world is
     /// made on 17; its climate and its sites read version 16's ground; and
@@ -2588,8 +2616,6 @@ mod tests {
     fn version_17_is_version_16_off_its_rivers() {
         let v17 = TerrainConfig::for_version(17).expect("version 17 is carried");
         assert_eq!(v17, TerrainConfig::TENEBRIS_V17);
-        assert_eq!(TerrainConfig::TENEBRIS, v17, "a new world is made on 17");
-        assert_eq!(crate::terrain::GENERATOR_VERSION, 17);
         let v16 = TerrainConfig::TENEBRIS_V16;
         assert_eq!(
             TerrainConfig {
@@ -2620,6 +2646,70 @@ mod tests {
         assert!(off > 80_000, "{off} samples off the rivers");
         assert!(moved > 0, "version 17 moves some ground by its rivers");
         eprintln!("version 17: {moved} of 100,000 directions moved, all by a river");
+    }
+
+    /// Version 17's ground, top blocks and sea places, as every world made on
+    /// it was: taken before version 18 landed (CLAUDE.md, "Saved games
+    /// survive every change"; `rivers-reach-the-sea` design 10.5). The land
+    /// digest crosses its rivers' valleys; it was taken on the Mac (M4 Max),
+    /// whose maths library gives another than the Linux container's, which
+    /// is owed from a cloud session.
+    #[test]
+    fn version_17_keeps_its_ground() {
+        let v17 = TerrainConfig::for_version(17).expect("version 17 is carried");
+        assert_eq!(v17, TerrainConfig::TENEBRIS_V17);
+        assert_eq!(v17.rivers, Some(crate::rivers::RiverSettings::V17));
+        assert_eq!(top_digest(&v17, 10_000), VERSION_17_TOP_DIGEST);
+        assert_eq!(place_digest(&v17, 100_000), VERSION_17_PLACE_DIGEST);
+        if cfg!(target_os = "macos") {
+            assert_eq!(land_digest(&v17, 200_000), VERSION_17_LAND_DIGEST_MAC);
+        }
+    }
+
+    const VERSION_17_TOP_DIGEST: u64 = 12_982_036_457_259_310_089;
+    const VERSION_17_PLACE_DIGEST: u64 = 3_702_621_130_183_844_504;
+    const VERSION_17_LAND_DIGEST_MAC: u64 = 17_409_769_858_525_143_472;
+
+    /// Version 18 (`rivers-reach-the-sea` design 10) is version 17 with its
+    /// rivers eased down to the sea: only `rivers` differs in the config; a
+    /// new world is made on 18; its climate and its sites read version 17's
+    /// ground; and off its rivers' and version 17's valleys every altitude,
+    /// biome and top block is version 17's.
+    #[test]
+    fn version_18_is_version_17_off_its_rivers() {
+        let v18 = TerrainConfig::for_version(18).expect("version 18 is carried");
+        assert_eq!(v18, TerrainConfig::TENEBRIS_V18);
+        assert_eq!(TerrainConfig::TENEBRIS, v18, "a new world is made on 18");
+        assert_eq!(crate::terrain::GENERATOR_VERSION, 18);
+        let v17 = TerrainConfig::TENEBRIS_V17;
+        assert_eq!(
+            TerrainConfig {
+                rivers: v17.rivers,
+                ..v18
+            },
+            v17
+        );
+        assert_eq!(v18.climate_ground(), v17.climate_ground());
+        assert_eq!(v18.site_ground(), v17.site_ground());
+        let (mut off, mut moved) = (0usize, 0usize);
+        for d in sphere(100_000) {
+            if crate::rivers::near(&v18, d, 60.0) || crate::rivers::near(&v17, d, 60.0) {
+                moved += usize::from(surface_altitude(&v18, d) != surface_altitude(&v17, d));
+                continue;
+            }
+            off += 1;
+            let (h18, h17) = (surface_altitude(&v18, d), surface_altitude(&v17, d));
+            assert_eq!(h18.to_bits(), h17.to_bits(), "{d}");
+            assert_eq!(biome_at(&v18, d, h18), biome_at(&v17, d, h17), "{d}");
+            assert_eq!(
+                top_material(&v18, d, h18.floor()),
+                top_material(&v17, d, h17.floor()),
+                "{d}"
+            );
+        }
+        assert!(off > 80_000, "{off} samples off the rivers");
+        assert!(moved > 0, "version 18 moves some ground by its rivers");
+        eprintln!("version 18: {moved} of 100,000 directions moved, all by a river");
     }
 
     /// A digest of the sea's places (`ocean::places::environment_at`) and the

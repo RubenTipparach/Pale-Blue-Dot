@@ -393,8 +393,8 @@ fn where_rivers_end() {
 }
 
 /// Version 17's worlds: the default and the three seeds, each with its map.
-fn v17_worlds() -> Vec<(TerrainConfig, RiverSettings, RiverMap)> {
-    let cfg = TerrainConfig::for_version(17).expect("version 17");
+fn worlds(version: u32) -> Vec<(TerrainConfig, RiverSettings, RiverMap)> {
+    let cfg = TerrainConfig::for_version(version).expect("the version");
     std::iter::once(cfg.seed)
         .chain(SEEDS)
         .map(|seed| {
@@ -415,7 +415,17 @@ fn v17_worlds() -> Vec<(TerrainConfig, RiverSettings, RiverMap)> {
 /// world and three other seeds.
 #[test]
 fn version_17_s_rivers_all_reach_the_sea() {
-    for (cfg, settings, map) in v17_worlds() {
+    all_reach_the_sea(17);
+}
+
+/// Version 18's too (`rivers-reach-the-sea` design 10.6).
+#[test]
+fn version_18_s_rivers_all_reach_the_sea() {
+    all_reach_the_sea(18);
+}
+
+fn all_reach_the_sea(version: u32) {
+    for (cfg, settings, map) in worlds(version) {
         let ks = mouths(&map);
         assert!(ks.len() > 50, "{} mouths", ks.len());
         let all = survey(&cfg, &settings, &map);
@@ -450,7 +460,17 @@ fn version_17_s_rivers_all_reach_the_sea() {
 /// water, ground that is under the sea without the river, not raised.
 #[test]
 fn version_17_s_mouths_meet_the_sea_at_its_level() {
-    for (cfg, settings, map) in v17_worlds() {
+    mouths_meet_the_sea(17);
+}
+
+/// Version 18's too, its mouths widened (`rivers-reach-the-sea` design 10.6).
+#[test]
+fn version_18_s_mouths_meet_the_sea_at_its_level() {
+    mouths_meet_the_sea(18);
+}
+
+fn mouths_meet_the_sea(version: u32) {
+    for (cfg, settings, map) in worlds(version) {
         let sea = cfg.sea_level_m;
         let (mut columns, mut feet) = (0_usize, 0_usize);
         for k in mouths(&map) {
@@ -533,7 +553,17 @@ fn version_16_still_has_its_short_rivers() {
 /// 2 m, the water's top is never higher than the reading before.
 #[test]
 fn version_17_s_rivers_never_rise_downstream() {
-    let cfg = TerrainConfig::for_version(17).expect("version 17");
+    never_rise_downstream(17);
+}
+
+/// Version 18's rapids never rise downstream either (design 10.1).
+#[test]
+fn version_18_s_rivers_never_rise_downstream() {
+    never_rise_downstream(18);
+}
+
+fn never_rise_downstream(version: u32) {
+    let cfg = TerrainConfig::for_version(version).expect("the version");
     let settings = cfg.rivers.expect("rivers");
     let map = RiverMap::build(&cfg, &settings);
     let fed: std::collections::HashSet<usize> = map.rivers().filter_map(|k| map.down(k)).collect();
@@ -551,7 +581,7 @@ fn version_17_s_rivers_never_rise_downstream() {
         let mut last: Option<i32> = None;
         for w in course.windows(2) {
             let metres = w[0].centre.angle_between(w[1].centre) * cfg.radius_m;
-            let steps = (metres / 2.0).ceil().max(1.0) as usize;
+            let steps = (metres / 0.5).ceil().max(1.0) as usize;
             for i in 0..steps {
                 let d = w[0]
                     .centre
@@ -581,6 +611,146 @@ fn version_17_s_map_is_the_same_on_one_thread() {
     let cfg = TerrainConfig::for_version(17).expect("version 17");
     let settings = cfg.rivers.expect("rivers");
     assert!(RiverMap::build_on(&cfg, &settings, 1) == RiverMap::build_on(&cfg, &settings, 4));
+}
+
+/// And version 18's, its eased ceilings included.
+#[test]
+fn version_18_s_map_is_the_same_on_one_thread() {
+    let cfg = TerrainConfig::for_version(18).expect("version 18");
+    let settings = cfg.rivers.expect("rivers");
+    assert!(RiverMap::build_on(&cfg, &settings, 1) == RiverMap::build_on(&cfg, &settings, 4));
+}
+
+/// No terraces on version 18 (`rivers-reach-the-sea` design 10; the owner,
+/// 2026-12-05: "where river meets ocean can be done better", "it's a bug
+/// not a new feature"). On the four worlds, along every river's last
+/// `rapids_cells` cells to the sea, its water's ceilings come down a layer
+/// or less a sample, or fall more than `rapids_gorge_m + 1` (a cliff): no
+/// step of 2 to 9 m, so no flat pool then a drop. And along each mouth's
+/// own line, read on the columns the generator makes every metre, the water
+/// comes down to the sea's level with no such step either, and at most one
+/// fall. Version 17's last cells have hundreds (design 10).
+#[test]
+fn version_18_has_no_terraces() {
+    let v17 = {
+        let cfg = TerrainConfig::for_version(17).unwrap();
+        let settings = cfg.rivers.unwrap();
+        super::map(&cfg, &settings).rivers().count()
+    };
+    assert!(v17 > 0);
+    for (cfg, settings, map) in worlds(18) {
+        let n = settings.rapids_cells as usize;
+        let fall = settings.rapids_gorge_m;
+        let dist = cells_to_sea(&map);
+        let (mut samples, mut riffles, mut falls) = (0, 0, 0);
+        for k in map.rivers().filter(|k| dist[k] <= n) {
+            let c = map.ceilings[&(k as u32)];
+            let next = map
+                .down(k)
+                .filter(|&d| map.nodes[d].river)
+                .map_or(0, |d| map.ceilings[&(d as u32)][0]);
+            let mut seq: Vec<i32> = c.iter().map(|v| (*v).max(0)).collect();
+            seq.push(next.max(0));
+            for w in seq.windows(2) {
+                let step = w[0] - w[1];
+                samples += 1;
+                assert!(step >= 0, "the water rises at cell {k}: {seq:?}");
+                assert!(
+                    step <= 1 || step > fall,
+                    "seed {:#x}: a terrace of {step} m at cell {k}, {} cells from the sea: {seq:?}",
+                    cfg.seed,
+                    dist[&k]
+                );
+                riffles += usize::from(step == 1);
+                falls += usize::from(step > fall);
+            }
+        }
+        // Down each mouth's own course, the columns as made.
+        let mut fell_twice = 0;
+        let ks = mouths(&map);
+        for &k in &ks {
+            let course = map.course(map.centre(k), 0);
+            let from = course.len().saturating_sub(n + 1);
+            let mut last: Option<i32> = None;
+            let mut big = 0;
+            for w in course[from..].windows(2) {
+                let metres = w[0].centre.angle_between(w[1].centre) * cfg.radius_m;
+                let steps = (metres / 0.5).ceil().max(1.0) as usize;
+                let along = (w[1].centre - w[0].centre).normalize_or_zero();
+                let (ci, cj) = map.cell_of(w[0].centre);
+                let cell = map.index(ci, cj).expect("a lattice cell");
+                for i in 0..steps {
+                    let p = w[0]
+                        .centre
+                        .lerp(w[1].centre, i as f32 / steps as f32)
+                        .normalize();
+                    // On the river's own line, which wanders off the
+                    // straight one: the point across it nearest the line,
+                    // of this cell's own reach (not a stream that joins it).
+                    let side = p.cross(along).normalize_or_zero();
+                    let Some(d) = (-10..=10)
+                        .map(|a| (p + side * (a as f32 / cfg.radius_m)).normalize())
+                        .filter_map(|q| {
+                            map.at(&cfg, &settings, q)
+                                .filter(|h| h.node as usize == cell)
+                                .map(|h| (h.across_m, q))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|(_, q)| q)
+                    else {
+                        continue;
+                    };
+                    let Some(top) = column(&cfg, &settings, &map, d).surface else {
+                        continue;
+                    };
+                    if let Some(before) = last {
+                        let step = before - top;
+                        let h = map.at(&cfg, &settings, d).unwrap();
+                        assert!(
+                            step <= 1 || step > fall,
+                            "seed {:#x}: the water steps {step} m at {d} down the mouth at {} {:?} {:?} {:?} {:?}",
+                            cfg.seed,
+                            map.centre(k),
+                            h,
+                            map.ceilings.get(&h.node),
+                            column(&cfg, &settings, &map, d),
+                            course[from..]
+                                .iter()
+                                .map(|c| {
+                                    let (i, j) = map.cell_of(c.centre);
+                                    let x = map.index(i, j).unwrap();
+                                    (x, map.ceilings.get(&(x as u32)).copied())
+                                })
+                                .collect::<Vec<_>>()
+                        );
+                        big += usize::from(step > 1);
+                    }
+                    last = Some(top);
+                }
+            }
+            assert_eq!(
+                last,
+                Some(0),
+                "the mouth at {} reaches the sea",
+                map.centre(k)
+            );
+            fell_twice += usize::from(big > 1);
+        }
+        eprintln!(
+            "seed {:#x}: {samples} steps in the last {n} cells, {riffles} riffles, {falls} falls; \
+             {fell_twice} of {} mouths fall more than once down their own line",
+            cfg.seed,
+            ks.len()
+        );
+        assert!(riffles > falls * 4, "{riffles} riffles, {falls} falls");
+        // One fall a mouth: two only where two cliffs stand in reaches a
+        // river joins between (design 10.1), under one mouth in twenty.
+        assert!(
+            fell_twice * 20 < ks.len(),
+            "{fell_twice} of {} fall twice",
+            ks.len()
+        );
+    }
 }
 
 /// How long the map takes to make, version 16 against 17 (design 6).

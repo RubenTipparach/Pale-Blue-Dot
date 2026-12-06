@@ -23,11 +23,12 @@ use crate::hex::{Hex, Voxel};
 /// crests and stands their trees to a tree line (13 was never shipped);
 /// version 16 (`ocean-environments` B30) grows the reefs to about a tenth of
 /// the sea; version 17 (`rivers-reach-the-sea`) takes every river to the
-/// open sea. A new world is made
+/// open sea; version 18 (the same change, design 10) brings them down to it
+/// as rapids. A new world is made
 /// with this version;
 /// a saved one keeps the version it was made with
 /// ([`crate::planet_gen::TerrainConfig::for_version`]).
-pub const GENERATOR_VERSION: u32 = 17;
+pub const GENERATOR_VERSION: u32 = 18;
 
 /// The topology a world's cells are cut from: the Goldberg levels and the
 /// finest cell keys (`pbd_core::cell_key`). A save records it beside the

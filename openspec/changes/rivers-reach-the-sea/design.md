@@ -490,8 +490,8 @@ river's last four cells (168 m) of the four worlds of design 7:
 
 ### 10.1 Version 18: the river's levels eased to the sea
 
-`RiverSettings::V18 = { rapids_cells: 4, rapids_gorge_m: 8, estuary: true,
-..V17 }`, `TENEBRIS_V18`, `GENERATOR_VERSION` 18. Version 17 and before read
+`RiverSettings::V18 = { rapids_cells: 4, rapids_gorge_m: 8, rapids_run_m:
+5.25, estuary: true, ..V17 }`, `TENEBRIS_V18`, `GENERATOR_VERSION` 18. Version 17 and before read
 `rapids_cells: 0` and take their code path unchanged.
 
 After the ceilings are made (design 5, `fill_ceilings`), each river cell
@@ -500,14 +500,25 @@ downstream cells first (so a confluence reads the eased river it joins, and
 the map is the same on any thread count):
 
 - below the mouth reach's end is the sea, at 0;
-- walking up the samples, a sample may stand **at most a layer over the
-  sample below it**. Where its own ceiling is higher, the river is cut into
-  its ground to that height (a gorge, the bed two layers under it as
-  everywhere), so the water runs down as a riffle every sample: rapids, a
-  layer per 5.25 m;
+- walking up the samples, a sample may stand **at most a layer a
+  `rapids_run_m` (5.25 m) over the sample below it, and at most a layer**:
+  the water is carried unrounded and floored to its layer, so on a short
+  reach (a lattice cell is shorter east to west toward the poles) its
+  samples share a riffle, and on a long one (a diagonal) the slope is
+  gentler. Where its own ceiling is higher, the river is cut into its
+  ground to that height (a gorge, the bed two layers under it as
+  everywhere), so the water runs down as riffles: rapids, a layer per
+  5.25 m at most;
+- a reach's last sample stands no higher than the reach it runs into
+  starts, as in version 17: no riffle across a junction;
 - unless that cut would be deeper than `rapids_gorge_m` (8 m): then the
   coast is a real cliff, and the sample keeps its own ceiling. The river
-  falls once, from there to the rapids below, a fall of over 9 m;
+  falls once, from there to the rapids below, a fall of over 8 m;
+- **one fall**: where a cliff steps twice in a reach (two falls in its
+  eight samples), the samples between the falls are eased on down from the
+  lower one, cut deeper, so the river falls once, from the upper; and the
+  same across two reaches, where the reach below is fed by this river
+  alone (where another river joins between, its two falls stay);
 - past `rapids_cells` a cut may only shrink going up, so the rapids work
   back into the pool above them a layer a sample until they meet its level,
   and never end in a new step; a fall up there stays a fall.
@@ -522,7 +533,7 @@ At the owner's mouth: `[23, 22, 20, 18, 10, 3, 0, 0]` becomes
 to the canyon's rim, falls once, 16 m, into a gorge, and runs out as rapids
 to the sea. Measured on the same four worlds (the candidate run by the
 instrument), every step in the last four cells is a layer or less, or a
-fall of 10 m or more: no step of 2 to 9 m is left. A cut of 6 m leaves 30
+fall of over 8 m: no step of 2 to 8 m is left. A cut of 6 m leaves 30
 steps of 5 to 8 m on the default world; 12 m cuts gorges half as deep again
 for a third fewer falls. Recommendation taken (ask only with screenshots):
 8 m.
@@ -578,18 +589,60 @@ reach keep the waterfall rule's look: the term reads only tops with no lip
 
 - `rivers::mouths::version_18_has_no_terraces`: on the four worlds, along
   every river's last four cells, every step between samples is a layer or
-  less or a fall over `rapids_gorge_m + 1`, and no flat sample is followed
-  by a step of 2 to 9 m; read again on the columns the generator makes, the
+  less or a fall over `rapids_gorge_m`, and no flat sample is followed
+  by a step of 2 to 8 m; read again on the columns the generator makes, the
   water down each mouth's line reaches the sea's level with no step of 2 to
-  9 m.
+  8 m.
 - `version_18_s_rivers_all_reach_the_sea`, `..._never_rise_downstream`,
   `..._mouths_meet_the_sea_at_its_level`, `..._map_is_the_same_on_one_thread`:
   version 17's, on 18.
 - `planet_gen::tests::version_18_is_version_17_off_its_rivers` and
   `version_17_keeps_its_ground`; versions 4 to 17's digests unchanged.
-- The app: `river_tier_tests` at a mouth on 18, the fine set as the game
-  builds and settles it: no cell has two water surfaces drawn over it, and
-  no two wet neighbours' drawn tops step by more than a layer except at a
-  fall.
+- The app: `river_tier_tests::the_owner_s_mouth_comes_down_without_pools`,
+  the owner's mouth on 18 as the game builds and settles it: no column holds
+  two water surfaces (water, air, water; or the sea's sheet over a river's
+  top), no two wet neighbours that are not falling step by more than a
+  layer, and the layers standing water stands at run a layer apart with at
+  most one gap (the fall). Run on 17 (by hand) it fails: standing water at
+  the sea's layer, +3 and +10, two gaps.
 - The shader's white water: its uniform's layout and the config's
   validation.
+
+### 10.7 What version 18 changed, measured
+
+**The map** (`version_18_has_no_terraces`, the four worlds, every river's
+last four cells): no step of 2 to 8 m is left (version 17: 255 to 403 a
+world). Of 6,408 sample steps on the default world 1,161 are riffles and
+107 falls of over 8 m (a river coming off a cliff, on every branch that
+feeds a mouth). Down each mouth's own line, 4 of 212 mouths fall twice in
+their last four cells (a river joins between the two cliffs), 7 of 169, 2
+of 146 and 2 of 183 on the other worlds; every other mouth falls once or
+not at all.
+
+**The owner's mouth** (`a_mouth_s_profile`): the last four reaches'
+ceilings
+
+| Reach | Version 17 | Version 18 |
+| --- | --- | --- |
+| 4th from the sea | `[46, 44, 43, 41, 41, 41, 41, 32]` | `[44, 43, 42, 41, 41, 41, 41, 28]` |
+| 3rd | `[32, 31, 30, 30, 28, 25, 24, 23]` | `[28, 27, 26, 25, 24, 23, 22, 21]` |
+| 2nd (the canyon's rim) | `[23, 22, 20, 18, 10, 3, 0, -2]` | `[21, 20, 19, 18, 2, 1, 0, 0]` |
+| The mouth (the canyon) | under the sea | 0 |
+
+In the fine set the game builds and settles there (40 m, `a_mouth_s_water`
+with `PBD_MOUTH_VERSION`), standing water over the sea stood at +3, +10 and
++11 with falls of 1.9 to 7.6 m between (18 steps over 0.3 m); on 18 it
+stands at +1 and +2 under one fall of 14 to 15 m from +18, with riffles of
+0.6 to 1.0 m below it and the fall's own foot (15 steps over 0.3 m: 8
+riffles, 4 at the fall's foot, 3 the fall).
+
+The two other mouths of 9.2 (`a_mouth_s_profile`, the last reaches):
+
+| Mouth | Version 17 | Version 18 |
+| --- | --- | --- |
+| 17.25 41.75 | `[35, 34, 34, 33, 29, 28, 22, 19]`, `[19, 16, 7, 1, 0, -2, -4, -4]` | `[33, 32, 31, 30, 29, 28, 5, 4]`, `[4, 3, 2, 1, 0, 0, 0, 0]` |
+| -50.25 -22.25 | its last two reaches at the sea's level, a fall beside them | `[26, ..., 20, 4]`, `[4, 3, 3, 2, 1, 1, 0, 0]`, then the sea's level |
+
+At 17.25 41.75 the fine set's standing water stood at 12 levels from the
+sea to +36 (falls of 2 to 9 m between); on 18 it stands in runs a layer
+apart from the sea up, under one fall of 23 m.

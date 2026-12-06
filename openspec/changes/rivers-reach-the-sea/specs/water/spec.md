@@ -46,15 +46,15 @@ it holds for worlds of every generator version.
 ### Requirement: A river comes down to the sea without terraces (generator version 18)
 In a world of generator version 18 or later, along a river's last four
 lattice cells to the sea, the river's water SHALL come down at most a layer
-from one ceiling sample to the next (rapids), except a single fall where
+from one ceiling sample to the next (rapids), except a fall, one a reach, where
 easing it would cut the river more than 8 m under its own level (a cliff
-coast); it SHALL NOT come down as flat pools with steps of two to nine
+coast); it SHALL NOT come down as flat pools with steps of two to eight
 layers between them. Its mouth's reach SHALL widen to twice the river's
 width at the sea. Worlds of earlier versions keep their rivers as made.
 
 #### Scenario: A river's last cells
 - **WHEN** the water's ceilings along a version 18 river's last four cells are read down to the sea
-- **THEN** every step between samples is a layer or less, or a fall of more than nine layers
+- **THEN** every step between samples is a layer or less, or a fall of more than eight layers
 
 #### Scenario: An older world
 - **WHEN** a world of generator version 17 or earlier is opened

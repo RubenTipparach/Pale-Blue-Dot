@@ -38,6 +38,7 @@ struct WaterView {
     foam_color: vec4<f32>,    // rgb, w foam intensity
     foam_crest: vec4<f32>,    // lo, hi, weight, w rain's fine detail's reach m (`wet-near-detail`)
     foam_slope: vec4<f32>,    // lo, hi, weight, w the fade band before that reach m
+    rapids: vec4<f32>,        // white water on fast tops: weight, from m/s, full m/s (`rivers-reach-the-sea` 10.3)
     sun_tint: vec4<f32>,      // rgb, w specular power
     fog_night: vec4<f32>,     // rgb sky colour at night, w fog density per metre
     fog_day: vec4<f32>,       // rgb sky colour by day, w fog height m
@@ -1456,6 +1457,25 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let crest = smoothstep(view.foam_crest.x,max(view.foam_crest.y,view.foam_crest.x+1e-4),height)*view.foam_crest.z;
     let slope = smoothstep(view.foam_slope.x,max(view.foam_slope.y,view.foam_slope.x+1e-4),raw_slope)*view.foam_slope.z;
     var foam = clamp(max(crest,slope)*view.foam_color.w + rip_foam,0.,1.);
+    // White water on fast water (`rivers-reach-the-sea` design 10.3): a
+    // flowing top whitens the faster it streams, in streaks of the fall
+    // froth's own noise stretched along its flow and carried with it
+    // (`advected`). Rapids, riffles and a spill's last metre down to the
+    // sea. Not a top by a lip (`flow_uv.z`), nor a face: the waterfall
+    // rule's.
+    if (view.rapids.x > 0.0 && in.kind == 1u && horizontal >= 0.5 && in.flow_uv.z < 0.01) {
+        let lane = flow_frame[0]*in.flow_uv.x + flow_frame[1]*in.flow_uv.y;
+        let speed = length(in.flow_uv.xy)*0.35;
+        let fast = smoothstep(view.rapids.y, max(view.rapids.z, view.rapids.y + 1e-3), speed);
+        if (fast > 0.0) {
+            let along_dir = lane/max(length(lane), 1e-4);
+            let across_dir = safe_normal(cross(radial, along_dir));
+            let sp = vec3<f32>(dot(advected, along_dir)*0.6, dot(advected, across_dir)*3.0, time*0.35);
+            let n = gnoise3(sp)*0.5 + gnoise3(sp*2.3)*0.3 + 0.5;
+            let white = smoothstep(0.45, 0.75, n)*0.8 + 0.2;
+            foam = max(foam, clamp(white*fast*view.rapids.x*detail, 0.0, 1.0));
+        }
+    }
     // A falling face of the game's water is white water: froth streaming down
     // its own advected waves (`water-flow` 7a, the mockups' fall froth).
     // White water on a fall (owner, 2026-11-15: "vertical water should have

@@ -63,6 +63,21 @@ pub struct RiverSettings {
     /// and its mouth comes down to the sea's level, runs straight into the
     /// sea cell it ends at, and raises no bank over ground under the sea.
     pub to_sea: bool,
+    /// A river comes down to the sea as rapids (generator version 18,
+    /// `rivers-reach-the-sea` design 10): within this many cells of the sea
+    /// its ceilings are eased from the sea up, a layer a sample, so its last
+    /// stretch is no staircase of flat pools. Zero: not eased.
+    pub rapids_cells: u32,
+    /// The deepest the easing cuts a river under its own level, metres;
+    /// where it would cut deeper the coast is a cliff and the river falls
+    /// once instead.
+    pub rapids_gorge_m: i32,
+    /// How far down a river its rapids fall a layer, metres, at most a
+    /// layer a ceiling sample.
+    pub rapids_run_m: f32,
+    /// A mouth's reach widens to twice the river at the sea (version 18,
+    /// design 10.2): an estuary.
+    pub estuary: bool,
 }
 
 impl RiverSettings {
@@ -77,6 +92,10 @@ impl RiverSettings {
         rim_m: 2.9,
         downhill: false,
         to_sea: false,
+        rapids_cells: 0,
+        rapids_gorge_m: 0,
+        rapids_run_m: 0.0,
+        estuary: false,
     };
 
     /// Version 11 (`river-downhill`): version 8's rivers, never running
@@ -91,6 +110,18 @@ impl RiverSettings {
     pub const V17: Self = Self {
         to_sea: true,
         ..Self::V11
+    };
+
+    /// Version 18 (`rivers-reach-the-sea` design 10, the owner 2026-12-05:
+    /// "it's a bug not a new feature"): version 17's rivers, coming down to
+    /// the sea as rapids over their last four cells, with one fall only off
+    /// a cliff, into a mouth that widens.
+    pub const V18: Self = Self {
+        rapids_cells: 4,
+        rapids_gorge_m: 8,
+        rapids_run_m: 5.25,
+        estuary: true,
+        ..Self::V17
     };
 }
 
@@ -499,9 +530,9 @@ impl RiverMap {
                 self.centre(node.down as usize)
             };
             let dir = (b - a).normalize_or_zero();
-            let rim = (node.half_width + settings.bank_m) / cfg.radius_m;
             std::array::from_fn(|i| {
                 let t = (i as f32 + 0.5) / CEILING_SAMPLES as f32;
+                let rim = (self.half_width_at(settings, k, t) + settings.bank_m) / cfg.radius_m;
                 let on = a.lerp(b, t).normalize_or(a);
                 // The line wanders as `at_widened` reads it.
                 let wander =
@@ -605,6 +636,9 @@ impl RiverMap {
                 c[CEILING_SAMPLES - 1] = c[CEILING_SAMPLES - 1].min(first);
             }
         }
+        if settings.rapids_cells > 0 {
+            self.ease_to_sea(settings, &rivers, cfg.radius_m, &mut ceilings);
+        }
         if settings.to_sea {
             // Each reach's levee: over its own water at its highest (its
             // start) and its feeders'.
@@ -621,6 +655,205 @@ impl RiverMap {
             self.levees = levees;
         }
         self.ceilings = ceilings;
+    }
+
+    /// The rapids to the sea (`rivers-reach-the-sea` design 10.1): every
+    /// river cell within `rapids_cells` of the sea has its ceilings eased
+    /// from the sea up, downstream cells first, so a confluence reads the
+    /// eased river it joins. Walking up, a sample stands at most a layer
+    /// a `rapids_run_m` over the one below it, and at most a layer (the
+    /// sea, 0, below a mouth's reach): where its
+    /// own ceiling is higher the river is cut into its ground, a riffle a
+    /// sample, unless the cut would be deeper than `rapids_gorge_m`, a cliff,
+    /// where it keeps its own and falls once. Past `rapids_cells` a cut may
+    /// only shrink going up, so the rapids work back into the pool above
+    /// until they meet its level and end in no new step. Never higher than
+    /// the ceiling it eases, and never rising downstream.
+    fn ease_to_sea(
+        &self,
+        settings: &RiverSettings,
+        rivers: &[usize],
+        radius: f32,
+        ceilings: &mut std::collections::HashMap<u32, [i32; CEILING_SAMPLES]>,
+    ) {
+        let down_river = |k: usize| -> Option<usize> {
+            let d = self.nodes[k].down;
+            (d != NONE && self.nodes[d as usize].river).then_some(d as usize)
+        };
+        // Cells to the sea: one for a mouth's reach.
+        let mut dist: std::collections::HashMap<usize, u32> =
+            std::collections::HashMap::with_capacity(rivers.len());
+        for &k in rivers {
+            if dist.contains_key(&k) {
+                continue;
+            }
+            let mut path = vec![k];
+            let mut base = 0;
+            let mut at = k;
+            while let Some(d) = down_river(at) {
+                if let Some(&n) = dist.get(&d) {
+                    base = n;
+                    break;
+                }
+                path.push(d);
+                at = d;
+            }
+            for (i, &c) in path.iter().rev().enumerate() {
+                dist.insert(c, base + 1 + i as u32);
+            }
+        }
+        let mut order: Vec<usize> = rivers.to_vec();
+        order.sort_unstable_by_key(|k| (dist[k], *k));
+        // How many river cells feed each: a fall is carried down into a
+        // cell only one river feeds.
+        let mut feeders: std::collections::HashMap<usize, u32> = Default::default();
+        for &k in rivers {
+            if let Some(d) = down_river(k) {
+                *feeders.entry(d).or_default() += 1;
+            }
+        }
+        // Each cell's first sample and its cut, for the cells above it,
+        // metres over the sea (the eased water is carried unrounded, so a
+        // short reach's samples share a riffle).
+        let mut first: std::collections::HashMap<usize, (f32, f32)> =
+            std::collections::HashMap::with_capacity(rivers.len());
+        // Each eased cell: its tops, its rises, what is below its last
+        // sample, and its one fall's top sample.
+        struct Eased {
+            tops: [f32; CEILING_SAMPLES],
+            rises: [f32; CEILING_SAMPLES],
+            below: f32,
+            fall: Option<usize>,
+        }
+        let mut eased: std::collections::HashMap<usize, Eased> =
+            std::collections::HashMap::with_capacity(rivers.len());
+        for k in order {
+            let Some(c) = ceilings.get(&(k as u32)).copied() else {
+                continue;
+            };
+            let (mut below, mut cut_below) = match down_river(k) {
+                Some(d) => first
+                    .get(&d)
+                    .copied()
+                    .unwrap_or((c[CEILING_SAMPLES - 1].max(0) as f32, 0.0)),
+                None => (0.0, 0.0),
+            };
+            let near = dist[&k] <= settings.rapids_cells;
+            let joins = down_river(k).is_some();
+            // A layer a `rapids_run_m` down the reach, and never more than a
+            // layer a sample: a lattice cell is shorter east to west toward
+            // the poles, and longer on a diagonal.
+            let down = self.nodes[k].down;
+            let spacing = if down == NONE {
+                0.0
+            } else {
+                self.centre(k).angle_between(self.centre(down as usize)) * radius
+                    / CEILING_SAMPLES as f32
+            };
+            let riffle = (spacing / settings.rapids_run_m.max(1e-3)).min(1.0);
+            // A reach ends no higher than the reach it runs into starts
+            // (`fill_ceilings`): no riffle across a junction.
+            let rises: [f32; CEILING_SAMPLES] = std::array::from_fn(|i| {
+                if joins && i == CEILING_SAMPLES - 1 {
+                    0.0
+                } else {
+                    riffle
+                }
+            });
+            let below_reach = below;
+            let mut tops = [0.0f32; CEILING_SAMPLES];
+            let mut falls = [false; CEILING_SAMPLES];
+            for i in (0..CEILING_SAMPLES).rev() {
+                let own = c[i].max(0) as f32;
+                let cut = own - (below + rises[i]);
+                let limit = if near {
+                    settings.rapids_gorge_m as f32
+                } else {
+                    cut_below
+                };
+                let (top, cut) = if cut > 0.0 && cut <= limit {
+                    (below + rises[i], cut)
+                } else {
+                    falls[i] = cut > 0.0;
+                    (own, 0.0)
+                };
+                tops[i] = top;
+                below = top;
+                cut_below = cut;
+            }
+            // One fall (design 10.1): where a cliff steps twice in a reach,
+            // the samples between its falls are eased on down from the lower
+            // one, cut deeper, so the river falls once, from the upper.
+            let upper = falls.iter().position(|&f| f);
+            if near
+                && let (Some(upper), Some(lower)) = (upper, falls.iter().rposition(|&f| f))
+                && upper < lower
+            {
+                let mut b = if lower + 1 < CEILING_SAMPLES {
+                    tops[lower + 1]
+                } else {
+                    below_reach
+                };
+                for i in (upper + 1..=lower).rev() {
+                    b = (b + rises[i]).min(tops[i]);
+                    tops[i] = b;
+                }
+            }
+            let fall = upper.filter(|_| near);
+            // And where it steps again in the reach below, which only this
+            // river feeds: that reach's samples down to its fall and this
+            // one's after its own are eased down from the lower fall too.
+            if let (Some(f), Some(d)) = (fall, down_river(k))
+                && feeders.get(&d) == Some(&1)
+                && let Some(e) = eased.get_mut(&d)
+                && let Some(u) = e.fall
+            {
+                let mut b = if u + 1 < CEILING_SAMPLES {
+                    e.tops[u + 1]
+                } else {
+                    e.below
+                };
+                for i in (0..=u).rev() {
+                    b = (b + e.rises[i]).min(e.tops[i]);
+                    e.tops[i] = b;
+                }
+                e.fall = None;
+                for i in (f + 1..CEILING_SAMPLES).rev() {
+                    b = (b + rises[i]).min(tops[i]);
+                    tops[i] = b;
+                }
+            }
+            first.insert(k, (below, cut_below));
+            eased.insert(
+                k,
+                Eased {
+                    tops,
+                    rises,
+                    below: below_reach,
+                    fall,
+                },
+            );
+        }
+        for (k, e) in eased {
+            if let Some(c) = ceilings.get_mut(&(k as u32)) {
+                for (s, top) in c.iter_mut().zip(e.tops) {
+                    *s = top.floor() as i32;
+                }
+            }
+        }
+    }
+
+    /// Half river cell `k`'s width `t` of the way down its reach, metres:
+    /// its own, but under `estuary` a mouth's reach widens to twice it at
+    /// the sea (`rivers-reach-the-sea` design 10.2).
+    fn half_width_at(&self, settings: &RiverSettings, k: usize, t: f32) -> f32 {
+        let node = self.nodes[k];
+        let down = node.down;
+        if settings.estuary && down != NONE && !self.nodes[down as usize].river {
+            node.half_width * (1.0 + t.clamp(0.0, 1.0))
+        } else {
+            node.half_width
+        }
     }
 
     /// How much of its wander a river's line keeps `t` of the way down river
@@ -813,11 +1046,12 @@ impl RiverMap {
                         * settings.meander_m
                         * self.wander_share(settings, k, t);
                 let q = (-closest - side * wander).length();
-                let reach = node.half_width + settings.bank_m + extra;
-                if q < reach && q - node.half_width < best_q {
-                    best_q = q - node.half_width;
+                let half_width = self.half_width_at(settings, k, t);
+                let reach = half_width + settings.bank_m + extra;
+                if q < reach && q - half_width < best_q {
+                    best_q = q - half_width;
                     best = Some(RiverHere {
-                        half_width_m: node.half_width,
+                        half_width_m: half_width,
                         across_m: q,
                         along_m: t * len2.sqrt(),
                         level: node.level,

@@ -191,6 +191,43 @@ pub struct WaterSettings {
     /// churn, ripples and outward flow, the speed-up down its face and its
     /// glassy lip (`water-flow` 6.6, mockup M35 approved 2026-11-16).
     pub falls: FallLook,
+    /// White water on fast water (`rivers-reach-the-sea` design 10.3).
+    pub rapids: RapidsLook,
+}
+
+/// White water on a fast flowing top (`rivers-reach-the-sea` design 10.3):
+/// streaks of the fall froth's noise along the flow, as much as the top's
+/// streaming speed is over `from_mps`, all of `weight` by `full_mps`. The
+/// mesher streams a flowing top at 0.56 to 2.4 m/s (`water_flow::PAN_K`).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RapidsLook {
+    /// The most white a fast top takes, 0..1; zero turns it off.
+    pub weight: f32,
+    /// The speed it starts at, m/s.
+    pub from_mps: f32,
+    /// The speed it is full by, m/s, over `from_mps`.
+    pub full_mps: f32,
+}
+
+impl Default for RapidsLook {
+    fn default() -> Self {
+        Self {
+            weight: 0.55,
+            from_mps: 1.0,
+            full_mps: 2.2,
+        }
+    }
+}
+
+impl Validated for RapidsLook {
+    fn validate(&self) -> Result<(), String> {
+        unit("rapids.weight", self.weight)?;
+        non_negative("rapids", &[self.from_mps, self.full_mps])?;
+        (self.full_mps > self.from_mps)
+            .then_some(())
+            .ok_or_else(|| "rapids.full_mps must be over rapids.from_mps".to_string())
+    }
 }
 
 /// Which rule sizes a fall's splash (`water-flow` "Mist on every fall").
@@ -438,6 +475,7 @@ impl Default for WaterSettings {
             retired_tide_range_m: serde::de::IgnoredAny,
             detail_fade: 4.0,
             falls: FallLook::default(),
+            rapids: RapidsLook::default(),
         }
     }
 }
@@ -473,6 +511,7 @@ impl Validated for WaterSettings {
             ],
         )?;
         s.sea.validate()?;
+        s.rapids.validate()?;
         non_negative("absorption_per_m", &s.absorption_per_m)?;
         non_negative("downwell_per_m", &s.downwell_per_m)?;
         s.turbidity.validate()?;
@@ -2437,6 +2476,27 @@ mod tests {
         let water: WaterSettings = ron::from_str(&old).unwrap();
         water.validate().unwrap();
         assert_eq!(water, WaterSettings::default());
+    }
+
+    /// `rivers-reach-the-sea` design 10.3: the white water on fast tops is
+    /// shipped on, and a weight past one or a full speed not over the start
+    /// is refused.
+    #[test]
+    fn the_rapids_white_water_is_validated() {
+        let water: WaterSettings = ron::from_str(WATER_RON).unwrap();
+        assert!(water.rapids.weight > 0.0);
+        assert!(water.rapids.validate().is_ok());
+        let heavy = RapidsLook {
+            weight: 1.5,
+            ..RapidsLook::default()
+        };
+        assert!(heavy.validate().is_err());
+        let backwards = RapidsLook {
+            from_mps: 2.0,
+            full_mps: 1.0,
+            ..RapidsLook::default()
+        };
+        assert!(backwards.validate().is_err());
     }
 
     /// The shipped files are the defaults written out. If either drifts from

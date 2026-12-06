@@ -84,6 +84,9 @@ pub(super) struct WaterView {
     foam_color: Vec4,
     foam_crest: Vec4,
     foam_slope: Vec4,
+    /// White water on fast tops (`rivers-reach-the-sea` design 10.3): its
+    /// weight, the speed it starts at and is full by, m/s.
+    rapids: Vec4,
     sun_tint: Vec4,
     fog_night: Vec4,
     fog_day: Vec4,
@@ -1933,6 +1936,7 @@ fn prepare_water_views(
                 s.foam_slope_weight,
                 weather_settings.rain_detail_fade_m,
             ),
+            rapids: Vec4::new(s.rapids.weight, s.rapids.from_mps, s.rapids.full_mps, 0.0),
             sun_tint: v3(s.sun_tint).extend(s.specular_power),
             fog_night: FOG_NIGHT_SKY.extend(FOG_DENSITY_PER_M),
             fog_day: FOG_DAY_SKY.extend(FOG_HEIGHT_M),
@@ -3513,7 +3517,7 @@ mod tests {
         // And the beam over the water's ten (`intro-cutscene` 48).
         let tens = block.matches("array<vec4<f32>, 10>").count();
         let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh + 9 * tens;
-        assert_eq!((mat4, vec4, eights, sh, tens), (4, 126, 4, 1, 1));
+        assert_eq!((mat4, vec4, eights, sh, tens), (4, 127, 4, 1, 1));
         assert_eq!(crate::water_flow::FALL_FEET_MAX, 8);
         assert!(block.contains("sea: SeaView,"));
         let sea = crate::shader_tests::sea_source();
