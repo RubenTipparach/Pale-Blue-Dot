@@ -2039,6 +2039,10 @@ How it plays and the panel's before-and-after stills are the desktop
 session's (the game was open for the owner's playtest while this was
 written).
 
+Capture instrument: `--menu pump` (and `--menu crane`) loads a world and,
+once it settles, opens the pump house panel (or crane mode) of the shipyard
+nearest the eye, for stills only (`desktop/yard_capture.rs`).
+
 ## 18. A ship is hammered together in the dock, one layer at a time (owner, 2026-12-05)
 
 The owner: "player still has to go hammer the boat together", then "hammering

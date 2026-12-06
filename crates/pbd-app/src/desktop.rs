@@ -86,6 +86,7 @@ mod toasts;
 mod town_plan;
 mod water;
 mod weather_ui;
+mod yard_capture;
 
 use avian3d::prelude::*;
 use bevy::{
@@ -1264,8 +1265,10 @@ impl Launch {
                                 | "breeding"
                                 | "ship-builder"
                                 | "ship-builder-list"
+                                | "pump"
+                                | "crane"
                         ),
-                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding, ship-builder or ship-builder-list"
+                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding, ship-builder, ship-builder-list, pump or crane"
                     );
                     result.menu = Some(screen.clone());
                 }
@@ -2198,6 +2201,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
     .add_plugins(crane::plugin)
+        .add_plugins(yard_capture::plugin)
     .add_plugins(ship_builder::plugin)
     .add_plugins(ship_preview::plugin)
     .add_plugins(ship_breaking::plugin)
