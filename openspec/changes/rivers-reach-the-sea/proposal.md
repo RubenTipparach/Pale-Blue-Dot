@@ -43,6 +43,13 @@ ends there, sometimes falling 40 m into it.
   version 11's rivers, since a mouth is not weather, so the settled state
   shipped for 16 ships for 17 unchanged.
 
+- **Generator version 18, for new worlds (design 10; the owner, 2026-12-05:
+  "it's a bug not a new feature"): a river comes down to the sea as rapids,**
+  a layer a sample over its last four cells, with one fall only where the
+  coast is a cliff (a cut over 8 m), and its mouth widens into an estuary.
+  Version 17 keeps its staircases of pools. White water on fast flowing
+  tops is drawing, for every world.
+
 ## Impact
 
 - `pbd_core::rivers`: `RiverSettings::to_sea`, `RiverSettings::V17`; the

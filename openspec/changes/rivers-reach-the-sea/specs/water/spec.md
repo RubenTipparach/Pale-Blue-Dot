@@ -42,3 +42,29 @@ it holds for worlds of every generator version.
 #### Scenario: A fall's spill over the sea
 - **WHEN** flowing water stands on the sea's layer beside the sea's open top
 - **THEN** its drawn top is at the sea's level along that edge, and no side face stands over the sea there
+
+### Requirement: A river comes down to the sea without terraces (generator version 18)
+In a world of generator version 18 or later, along a river's last four
+lattice cells to the sea, the river's water SHALL come down at most a layer
+from one ceiling sample to the next (rapids), except a single fall where
+easing it would cut the river more than 8 m under its own level (a cliff
+coast); it SHALL NOT come down as flat pools with steps of two to nine
+layers between them. Its mouth's reach SHALL widen to twice the river's
+width at the sea. Worlds of earlier versions keep their rivers as made.
+
+#### Scenario: A river's last cells
+- **WHEN** the water's ceilings along a version 18 river's last four cells are read down to the sea
+- **THEN** every step between samples is a layer or less, or a fall of more than nine layers
+
+#### Scenario: An older world
+- **WHEN** a world of generator version 17 or earlier is opened
+- **THEN** its rivers, their pools and their ground are what they were, cell for cell
+
+### Requirement: Fast water is white
+A flowing top whose flow runs faster than the configured speed SHALL be
+drawn with white water streaked along its flow, in every world. Falling
+faces and tops at a fall's lip SHALL keep the waterfall rule's look.
+
+#### Scenario: Rapids
+- **WHEN** a flowing top runs at the fastest speed the mesher gives
+- **THEN** it is drawn whitened, by at most the configured weight

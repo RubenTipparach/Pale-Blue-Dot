@@ -726,3 +726,155 @@ fn some_mouths() {
         );
     }
 }
+
+/// How far each river cell is from the sea, in cells: one for a mouth's
+/// reach (`rivers-reach-the-sea` design 10).
+fn cells_to_sea(map: &RiverMap) -> HashMap<usize, usize> {
+    let mut out = HashMap::new();
+    for k in map.rivers() {
+        let mut path = vec![k];
+        let mut d = k;
+        while let Some(n) = map.down(d).filter(|&n| map.nodes[n].river) {
+            path.push(n);
+            d = n;
+        }
+        let len = path.len();
+        for (i, c) in path.into_iter().enumerate() {
+            out.insert(c, len - i);
+        }
+    }
+    out
+}
+
+/// A candidate of design 10, for the measurement only: each river cell's
+/// ceilings within `n` cells of the sea eased from the sea up, a layer a
+/// sample, cutting at most `g` m under its own; past `n` the cut may only
+/// shrink. Where the cut would be deeper, a fall: the river's own level.
+fn eased_candidate(map: &RiverMap, n: usize, g: i32) -> HashMap<u32, ([i32; 8], [i32; 8])> {
+    let dist = cells_to_sea(map);
+    let mut order: Vec<usize> = map.rivers().collect();
+    order.sort_by_key(|k| (dist[k], *k));
+    let mut out: HashMap<u32, ([i32; 8], [i32; 8])> = HashMap::new();
+    for k in order {
+        let Some(&c) = map.ceilings.get(&(k as u32)) else {
+            continue;
+        };
+        let c = c.map(|v| v.max(0));
+        let (mut next, mut cut_next) = match map.down(k).filter(|&d| map.nodes[d].river) {
+            Some(d) => {
+                let (e, cut) = out[&(d as u32)];
+                (e[0], cut[0])
+            }
+            None => (0, 0),
+        };
+        let (mut e, mut cut) = (c, [0; 8]);
+        for i in (0..8).rev() {
+            let want = c[i] - (next + 1);
+            let limit = if dist[&k] <= n { g } else { cut_next };
+            if want <= 0 {
+                e[i] = c[i];
+                cut[i] = 0;
+            } else if want <= limit {
+                e[i] = next + 1;
+                cut[i] = want;
+            } else {
+                e[i] = c[i];
+                cut[i] = 0;
+            }
+            next = e[i];
+            cut_next = cut[i];
+        }
+        out.insert(k as u32, (e, cut));
+    }
+    out
+}
+
+/// The measurement of design 10: on every world, the steps of the water's
+/// ceilings in every river's last `PBD_MOUTH_N` cells (4), today and under
+/// the candidate for each gorge depth.
+#[test]
+#[ignore = "a measurement"]
+fn the_last_cells_steps() {
+    let n: usize = std::env::var("PBD_MOUTH_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4);
+    let cfg17 = TerrainConfig::for_version(17).expect("version 17");
+    for seed in std::iter::once(cfg17.seed).chain(SEEDS) {
+        let cfg = TerrainConfig { seed, ..cfg17 };
+        let settings = cfg.rivers.unwrap();
+        let map = super::map(&cfg, &settings);
+        let dist = cells_to_sea(map);
+        let mouths_n = mouths(map).len();
+        let stats = |get: &dyn Fn(u32) -> [i32; 8]| {
+            // [flat, riffle, 2..=4, 5..=8, 9..=16, 17+], terraces: a step
+            // over a layer after a flat sample.
+            let mut by = [0usize; 6];
+            let mut terraces = 0;
+            let mut falls_by_mouth: HashMap<usize, usize> = HashMap::new();
+            for k in map.rivers().filter(|k| dist[k] <= n) {
+                let c = get(k as u32);
+                let next = map
+                    .down(k)
+                    .filter(|&d| map.nodes[d].river)
+                    .map_or(0, |d| get(d as u32)[0]);
+                let mut seq = c.to_vec();
+                seq.push(next.max(0));
+                let seq: Vec<i32> = seq.into_iter().map(|v| v.max(0)).collect();
+                for i in 0..8 {
+                    let s = seq[i] - seq[i + 1];
+                    let b = match s {
+                        0 => 0,
+                        1 => 1,
+                        2..=4 => 2,
+                        5..=8 => 3,
+                        9..=16 => 4,
+                        _ => 5,
+                    };
+                    by[b] += 1;
+                    let flat_before = i > 0 && seq[i - 1] == seq[i];
+                    if s > 1 && flat_before {
+                        terraces += 1;
+                    }
+                    if s > 1 {
+                        let mut m = k;
+                        while let Some(d) = map.down(m).filter(|&d| map.nodes[d].river) {
+                            m = d;
+                        }
+                        *falls_by_mouth.entry(m).or_default() += 1;
+                    }
+                }
+            }
+            let mut per: [usize; 4] = [0; 4];
+            for v in falls_by_mouth.values() {
+                per[(*v).min(3)] += 1;
+            }
+            per[0] = mouths_n - falls_by_mouth.len();
+            (by, terraces, per)
+        };
+        let today = stats(&|k| map.ceilings[&k]);
+        eprintln!(
+            "STEPS seed {seed:#x} today: by size [0,1,2-4,5-8,9-16,17+] {:?}, terraces {}, mouths by steps over a layer [0,1,2,3+] {:?}",
+            today.0, today.1, today.2
+        );
+        for g in [6, 8, 12] {
+            let e = eased_candidate(map, n, g);
+            let s = stats(&|k| e[&k].0);
+            let max_cut = e
+                .values()
+                .flat_map(|(_, c)| c.iter())
+                .max()
+                .copied()
+                .unwrap_or(0);
+            let cut_cols = e
+                .values()
+                .flat_map(|(_, c)| c.iter())
+                .filter(|&&c| c > 0)
+                .count();
+            eprintln!(
+                "STEPS seed {seed:#x} gorge {g}: by size {:?}, terraces {}, mouths by steps over a layer {:?}, samples cut {cut_cols}, deepest {max_cut}",
+                s.0, s.1, s.2
+            );
+        }
+    }
+}

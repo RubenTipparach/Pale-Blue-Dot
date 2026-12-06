@@ -91,3 +91,17 @@
       only on its approval.
 - [ ] (a3) An estuary bed (version 18): planned, waits on the desktop's
       screenshots after (a1).
+
+## 8. The fix (design 10, the owner 2026-12-05: "it's a bug not a new feature")
+- [x] Measured: the steps in every river's last four cells, today and
+      eased (`the_last_cells_steps`, design 10).
+- [ ] Pin version 17 (`version_17_keeps_its_ground`).
+- [ ] Version 18: `rapids_cells`, `rapids_gorge_m`, `estuary`; `V18`,
+      `TENEBRIS_V18`, `for_version(18)`, `GENERATOR_VERSION` 18;
+      `settled-g18-*` copies of 17's (10.1, 10.2, 10.5).
+- [ ] White water on fast tops, every world (10.3), `water.ron` `rapids`.
+- [ ] Tests (10.6).
+- [ ] Stills: the owner's mouth and two others, version 17 against 18,
+      from the shore and from above.
+- [ ] Frame cost at a river mouth.
+- [ ] For the desktop session's playtest: a new world's mouths walked.

@@ -459,3 +459,137 @@ cells and the canyon's ground, which (a1) leaves). The counts of steps over
 the slot's ground. So (a1) removes the skirt where a spill meets open sea,
 which the stills show at a spill wider than its slot (the owner's mouth,
 looking west), and does not touch the staircase, which is (b).
+
+## 10. The fix: rivers come down to the sea as rapids (version 18)
+
+The owner, 2026-12-05, on the Mouth tab of 9.4: "didn't need a mockup, it
+needed a fix. because it's a bug not a new feature". So the staircase of
+pools is a bug and is fixed in the game now. The waterfall rule (CLAUDE.md,
+"Waterfalls are designed in a mockup first") does not hold it up: nothing
+here changes how falling water looks (its lip, froth, foot, splash or
+mist). The Mouth tab stays as the record of the options; the game no longer
+waits on it.
+
+**The cause** (9.2, measured): a river's water stands at its ceilings, eight
+samples a reach (5.25 m apart), each the lowest bank less a layer, carried
+down as a running minimum. Where a coast or a canyon's rim falls away under
+the river as it nears the sea, the ceilings fall with it, a sample at a
+time: at the owner's mouth `[23, 22, 20, 18, 10, 3, 0, -2]`. Every sample
+is a flat pool and every step between two is a fall, so the river reaches
+the sea as a staircase of flat pools with falls between. Measured over every
+river's last four cells (168 m) of the four worlds of design 7:
+
+| World | Samples | Steps of 2 to 9 m | Flat, then a step over a layer | Mouths with 3+ steps over a layer |
+| --- | ---: | ---: | ---: | ---: |
+| Default | 6,408 | 403 + 82 of 9 to 16 | 96 | 88 of 212 |
+| 0x11112222 | 4,896 | 288 | 68 | 56 of 169 |
+| 0x0badcafe | 4,448 | 255 | 71 | 58 of 146 |
+| 0x7e575eed | 5,376 | 314 | 59 | 61 of 183 |
+
+(`rivers::mouths::the_last_cells_steps`, a measurement instrument.)
+
+### 10.1 Version 18: the river's levels eased to the sea
+
+`RiverSettings::V18 = { rapids_cells: 4, rapids_gorge_m: 8, estuary: true,
+..V17 }`, `TENEBRIS_V18`, `GENERATOR_VERSION` 18. Version 17 and before read
+`rapids_cells: 0` and take their code path unchanged.
+
+After the ceilings are made (design 5, `fill_ceilings`), each river cell
+within `rapids_cells` of the sea has its ceilings eased from the sea up,
+downstream cells first (so a confluence reads the eased river it joins, and
+the map is the same on any thread count):
+
+- below the mouth reach's end is the sea, at 0;
+- walking up the samples, a sample may stand **at most a layer over the
+  sample below it**. Where its own ceiling is higher, the river is cut into
+  its ground to that height (a gorge, the bed two layers under it as
+  everywhere), so the water runs down as a riffle every sample: rapids, a
+  layer per 5.25 m;
+- unless that cut would be deeper than `rapids_gorge_m` (8 m): then the
+  coast is a real cliff, and the sample keeps its own ceiling. The river
+  falls once, from there to the rapids below, a fall of over 9 m;
+- past `rapids_cells` a cut may only shrink going up, so the rapids work
+  back into the pool above them a layer a sample until they meet its level,
+  and never end in a new step; a fall up there stays a fall.
+
+The water never rises downstream (every sample is at most its own ceiling
+and at most a layer over the one below, which is itself at most its own),
+and never stands higher than version 17's, so it is held by the same banks.
+The levees are made from the eased ceilings.
+
+At the owner's mouth: `[23, 22, 20, 18, 10, 3, 0, 0]` becomes
+`[21, 20, 19, 18, 2, 1, 0, 0]`: the river runs down from upstream as rapids
+to the canyon's rim, falls once, 16 m, into a gorge, and runs out as rapids
+to the sea. Measured on the same four worlds (the candidate run by the
+instrument), every step in the last four cells is a layer or less, or a
+fall of 10 m or more: no step of 2 to 9 m is left. A cut of 6 m leaves 30
+steps of 5 to 8 m on the default world; 12 m cuts gorges half as deep again
+for a third fewer falls. Recommendation taken (ask only with screenshots):
+8 m.
+
+### 10.2 Version 18: an estuary
+
+On a mouth's reach (the cell whose downstream is the sea) the river's half
+width grows along the reach to twice itself at its end, and the valley, its
+banks and its levee with it (the ceilings' bank clamp reads the wider rim,
+so the wider water is still held). The banks' slope from the bed to the
+ground is then twice as long: the river's last 42 m open out into a wide
+mouth with shallow margins sloping into the beach, rather than a slot at
+its own width. The bed's depth is kept: a layer shallower is dry ground at
+the sea's level on whole-metre layers, a bar across the mouth.
+
+### 10.3 Drawing: white water on fast water (every world)
+
+A flowing top streams along its slope at a speed the mesher writes in its
+flow lane (`water_flow`, `PAN_K` at a slope of 0.12, 0.56 to 2.4 m/s). The
+water's fragment whitens a fast top with streaks of the fall froth's own
+noise (`gnoise3`), stretched along the flow and carried with it, as much as
+its speed is over `rapids.from_mps` up to `rapids.full_mps`, at most
+`rapids.weight` (`water.ron`, validated). Rapids, the riffles of any river
+and the spill's last cell, which (a1) slopes down to the sea's level, read
+as white water where they run fast. Fall faces and a top within a lip's
+reach keep the waterfall rule's look: the term reads only tops with no lip
+(`flow_uv.z` zero).
+
+### 10.4 What existing worlds get
+
+- **Version 17 and before keep their ground, rivers and water cell for
+  cell** (CLAUDE.md, "Saved games survive every change"): their staircases
+  of pools and their mouths' slots are generated cells, and are not changed.
+  A version 17 world opened on this build is the world it was.
+- **They get the drawing:** the spill's seam (a1, built), and the white
+  water on fast tops (10.3), on their riffles and spill tongues as on
+  version 18's.
+- **What cannot change for them:** the pools' levels, which surfaces meet
+  where, the falls between pools, and the bed's whole-metre blocks; only a
+  new world has its river eased.
+
+### 10.5 Saves, climate, sites, cache
+
+- Version 17 is pinned before 18 lands (`version_17_keeps_its_ground`: top
+  blocks, sea places and the land digest).
+- Climate: `climate_ground` reads version 18 with version 11's rivers, as
+  it does 17, so `settled-g18-*` are copies of 17's.
+- Sites read no rivers: version 18's towns are 17's.
+- The river cache's name reads the settings, so every version's cache is
+  made again once (derived state, about 3 s).
+
+### 10.6 Tests
+
+- `rivers::mouths::version_18_has_no_terraces`: on the four worlds, along
+  every river's last four cells, every step between samples is a layer or
+  less or a fall over `rapids_gorge_m + 1`, and no flat sample is followed
+  by a step of 2 to 9 m; read again on the columns the generator makes, the
+  water down each mouth's line reaches the sea's level with no step of 2 to
+  9 m.
+- `version_18_s_rivers_all_reach_the_sea`, `..._never_rise_downstream`,
+  `..._mouths_meet_the_sea_at_its_level`, `..._map_is_the_same_on_one_thread`:
+  version 17's, on 18.
+- `planet_gen::tests::version_18_is_version_17_off_its_rivers` and
+  `version_17_keeps_its_ground`; versions 4 to 17's digests unchanged.
+- The app: `river_tier_tests` at a mouth on 18, the fine set as the game
+  builds and settles it: no cell has two water surfaces drawn over it, and
+  no two wet neighbours' drawn tops step by more than a layer except at a
+  fall.
+- The shader's white water: its uniform's layout and the config's
+  validation.
