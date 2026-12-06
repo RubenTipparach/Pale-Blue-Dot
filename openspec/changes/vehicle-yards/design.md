@@ -2797,3 +2797,33 @@ the plan is `the_gate_walls_the_mouths_corners`.
 Still: `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070,
 from a scratch copy of `yard-cp` (`--walk --menu crane --time 12 --frames
 1500`), deleted after.
+
+### 23b. The corner still open in the game (owner, 2026-12-05)
+
+The owner, on `07-crane-mode-fixed.png`: "Corner still missing. Fix it.
+This dock is considered finished so that corner should be filled in".
+
+**Measured** on a scratch copy of `yard-cp`, with the gate cut's instrument
+(`PBD_YARD_CORNERS=1` logs each corner edge and joint the gate's cut
+draws, in its frame) and close stills from the coping
+(`--walk --at 46.06 2.68 --yaw 230`, the scratch save's pose cleared so
+`--yaw` and `--pitch` apply). The first cut found its corners by laying the
+plan's ideal hexes on the plane from the gate's cell, then (first try) the
+nearest patch cells: in the game that found none, and laid by geometry
+alone the edges stood up to 0.4 m off the real cell corners the side
+walls are cut on (the grid's distortion two and three cells from the
+gate). The stills showed it: at the SE corner, a slot from the coping to
+the floor between the side wall's end and the corner wall, the mouth's
+bank (brown earth, dark ground) behind it.
+
+**The fix.** The gate's cut walks the plan from the gate's cell to each
+corner's basin cell over the cells' real neighbour lists (the mouth cell
+across the gate's face is plan side 0; each step reads the side it came
+in by), and cuts the corner wall on the real edge, so it shares its end
+exactly with the side wall. The wedge the two walls' backs leave at their
+joint, which elsewhere the coping's ground fills but here opens onto the
+mouth's bank, is filled with stone to the coping's top. Nothing in the
+save changes; both corners of the finished dock are drawn whole. Stills:
+`docs/screenshots/shipyard-day/07-crane-corner-fixed.png` (the SE corner
+from the coping, continuous stone from the floor to the coping meeting
+the gate) and `07-crane-mode-fixed.png` (retaken), RTX 3070.

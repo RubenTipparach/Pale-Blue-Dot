@@ -49,61 +49,162 @@ const SLEEPER_EVERY_M: f32 = 0.9;
 const PUMP_HALF_M: (f32, f32) = (1.1, 1.2);
 const OFFICE_HALF_M: (f32, f32) = (1.3, 1.3);
 
+/// One of the mouth's corners on the plan (design 23): its edge's ends,
+/// the basin cell's middle, and where it meets the side wall with that
+/// wall's outward direction.
+#[derive(Debug)]
+struct Corner {
+    a: Vec2,
+    b: Vec2,
+    mid: Vec2,
+    joint: Option<(Vec2, Vec2)>,
+}
+
 impl Cutter<'_> {
-    /// The cells of the mouth's two corner edges (design 23) by key: the
-    /// shipped yard's [`shipyard::Layout::corner_edges`], found on the
-    /// planet from the gate's cell (`gate`, centred at `centre`) and the
-    /// mouth cell across its face (`across`): each plan cell's place laid
-    /// on the plane those two span, and the nearest patch cell within four
-    /// steps of the gate taken, if one is within half a cell of it. The
-    /// corners are mirror images across the gate's row, so a chart's mirror
-    /// finds the same two.
-    fn mouth_corners(&self, gate: u32, across: u32, centre: Vec2, layer: u16) -> Vec<(u32, u32)> {
-        let (Some(preset), Some(a)) = (shipyard::shipped(), self.cells.cell(across)) else {
+    /// A dock wall's stepped run along `a`..`b` (plan points), its face
+    /// toward the basin (`-out`), from `y` up to the coping's `y_top`.
+    fn wall_steps(&mut self, a: Vec2, b: Vec2, out: Vec2, y: f32, y_top: f32) {
+        let rise = (y_top - y) / STEPS_M.len() as f32;
+        // Run a little past both corners, so walls meeting at an
+        // angle close.
+        let along = (b - a).normalize_or_zero() * 0.3;
+        for (k, step) in STEPS_M.iter().enumerate() {
+            let y0 = y + rise * k as f32;
+            // The top step's top reaches WALL_BACK_M into the
+            // coping, whose ground's top is exactly `y_top`: lifted
+            // as the dock floor is, so the two faces never share a
+            // plane and fight (the owner's "z fighting", 2026-12-04).
+            let y1 = if k + 1 == STEPS_M.len() {
+                y_top + FLOOR_LIFT_M
+            } else {
+                y + rise * (k + 1) as f32
+            };
+            let quad = [
+                a - along - out * step,
+                b + along - out * step,
+                b + along + out * WALL_BACK_M,
+                a - along + out * WALL_BACK_M,
+            ];
+            // Drawn to its top; walked on at its top (a floor the
+            // walker and the bot's route model both stand on), and
+            // a solid face up to just under it.
+            self.prism(&quad, y0 - 0.2, y1, "stone", "stone", false);
+            let outline = ccw(quad.to_vec());
+            self.solids.push(Solid {
+                outline: outline.clone(),
+                y0: y0 - 0.2,
+                y1: y1 - TOP_STEP_UP_M,
+            });
+            self.surfaces.push(Surface::Floor {
+                outline,
+                top: y1,
+                bottom: y0 - 0.2,
+            });
+        }
+    }
+
+    /// The mouth's two corner edges (design 23) on the planet's own cells:
+    /// the shipped yard's [`shipyard::Layout::corner_edges`], walked from
+    /// the gate's cell over the cells' real neighbours (the mouth cell
+    /// `across` its face is plan side 0, and the turn the cells' neighbour
+    /// lists run in is read off the plan), so each edge is the real edge the
+    /// side walls are cut on, and meets them exactly. Each with the basin
+    /// cell's middle and, where it turns from a side wall, the corner the
+    /// two share and that wall's outward way. None across a pentagon.
+    fn mouth_corners(&self, gate: u32, across: u32, centre: Vec2, layer: u16) -> Vec<Corner> {
+        use crate::building::plan::{Hex, middle, step};
+        let Some(preset) = shipyard::shipped() else {
             return Vec::new();
         };
         let layout = shipyard::layout(preset);
-        let ahead = self.plan_y(a.direction, layer).0 - centre;
-        let spacing = ahead.length();
-        if spacing < 1e-3 {
+        let at = |key: u32| {
+            self.cells
+                .cell(key)
+                .map(|c| self.plan_y(c.direction, layer).0)
+        };
+        let Some(g1) = at(across) else {
+            return Vec::new();
+        };
+        let links = self.cells.neighbours(gate);
+        if links.len() != 6 {
             return Vec::new();
         }
-        let ex = ahead / spacing;
-        let ez = Vec2::new(-ex.y, ex.x);
-        let g = crate::building::plan::middle(layout.gate);
-        let place = |h| {
-            let (x, z) = crate::building::plan::middle(h);
-            let k = spacing / 3f32.sqrt();
-            centre + ex * ((x - g.0) * k) + ez * ((z - g.1) * k)
+        let Some(i0) = links.iter().position(|&n| n == Some(across)) else {
+            return Vec::new();
         };
-        let mut near = vec![gate];
-        let mut seen = std::collections::BTreeSet::from([gate]);
-        for _ in 0..4 {
-            let ring: Vec<u32> = near
-                .iter()
-                .flat_map(|&k| self.cells.neighbours(k))
-                .flatten()
-                .filter(|k| seen.insert(*k))
-                .collect();
-            near.extend(ring);
-        }
-        let find = |h| {
-            let want = place(h);
-            near.iter()
-                .filter_map(|&k| {
-                    let c = self.cells.cell(k)?;
-                    Some((k, self.plan_y(c.direction, layer).0.distance(want)))
-                })
-                .filter(|&(_, d)| d < spacing * 0.5)
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(k, _)| k)
+        // Which way round the list plan side 1 lies: the plan's side 1 is a
+        // turn counter-clockwise of side 0 (x toward z).
+        let ex = (g1 - centre).normalize_or(Vec2::X);
+        let want = {
+            let (a, b) = (middle(layout.gate), middle(step(layout.gate, 1)));
+            Vec2::new(b.0 - a.0, b.1 - a.1)
         };
+        let turn = |i: usize| -> f32 {
+            links[i % 6]
+                .and_then(at)
+                .map_or(0.0, |p| ex.perp_dot(p - centre))
+        };
+        let sign = if (turn(i0 + 1) >= 0.0) == (want.y >= 0.0) {
+            1
+        } else {
+            5
+        };
+        // A plan cell's key and the index of plan side 0 in its list.
+        let walk = |to: Hex| -> Option<(u32, usize)> {
+            let (mut h, mut key, mut zero) = (layout.gate, gate, i0);
+            for _ in 0..12 {
+                if h == to {
+                    return Some((key, zero));
+                }
+                let d = (0..6u8).min_by_key(|&d| {
+                    let n = step(h, d);
+                    (n.0 - to.0).abs() + (n.1 - to.1).abs() + (n.0 + n.1 - to.0 - to.1).abs()
+                })?;
+                let list = self.cells.neighbours(key);
+                if list.len() != 6 {
+                    return None;
+                }
+                let next = list[(zero + sign * usize::from(d)) % 6]?;
+                let back = self.cells.neighbours(next);
+                if back.len() != 6 {
+                    return None;
+                }
+                // Plan side d + 3 of `next` is `key`.
+                let j = back.iter().position(|&n| n == Some(key))?;
+                zero = (j + 6 * 6 - sign * usize::from((d + 3) % 6)) % 6;
+                (h, key) = (step(h, d), next);
+            }
+            None
+        };
+        let coping: std::collections::BTreeSet<Hex> = layout.coping.iter().copied().collect();
         layout
             .corner_edges()
             .into_iter()
             .filter_map(|(c, n)| {
-                let (c, n) = (find(c)?, find(n)?);
-                self.cells.adjacent(c, n).then_some((c, n))
+                let d = (0..6u8).find(|&d| step(c, d) == n)?;
+                let (ck, zero) = walk(c)?;
+                let list = self.cells.neighbours(ck);
+                let side = |e: u8| list[(zero + sign * usize::from(e)) % 6];
+                let nk = side(d)?;
+                let (e0, e1) = self.cells.edge(ck, nk)?;
+                let (a, b) = (self.plan_y(e0, layer).0, self.plan_y(e1, layer).0);
+                let mid = at(ck)?;
+                let joint = [(d + 5) % 6, (d + 1) % 6]
+                    .into_iter()
+                    .find(|&e| coping.contains(&step(c, e)))
+                    .and_then(|e| {
+                        let wk = side(e)?;
+                        let (w0, w1) = self.cells.edge(ck, wk)?;
+                        let (p, q) = (self.plan_y(w0, layer).0, self.plan_y(w1, layer).0);
+                        // The corner the two edges share.
+                        let shared = [p, q].into_iter().min_by(|x, y| {
+                            let dx = x.distance(a).min(x.distance(b));
+                            let dy = y.distance(a).min(y.distance(b));
+                            dx.total_cmp(&dy)
+                        })?;
+                        Some((shared, ((p + q) * 0.5 - mid).normalize_or(Vec2::X)))
+                    });
+                Some(Corner { a, b, mid, joint })
             })
             .collect()
     }
@@ -159,43 +260,7 @@ impl Cutter<'_> {
                 let (a, b) = (self.plan_y(e0, layer).0, self.plan_y(e1, layer).0);
                 let out = ((a + b) * 0.5 - centre).normalize_or(Vec2::X);
                 let (_, y_top) = self.plan_y(here.direction, top);
-                let rise = (y_top - y) / STEPS_M.len() as f32;
-                // Run a little past both corners, so walls meeting at an
-                // angle close.
-                let along = (b - a).normalize_or_zero() * 0.3;
-                for (k, step) in STEPS_M.iter().enumerate() {
-                    let y0 = y + rise * k as f32;
-                    // The top step's top reaches WALL_BACK_M into the
-                    // coping, whose ground's top is exactly `y_top`: lifted
-                    // as the dock floor is, so the two faces never share a
-                    // plane and fight (the owner's "z fighting", 2026-12-04).
-                    let y1 = if k + 1 == STEPS_M.len() {
-                        y_top + FLOOR_LIFT_M
-                    } else {
-                        y + rise * (k + 1) as f32
-                    };
-                    let quad = [
-                        a - along - out * step,
-                        b + along - out * step,
-                        b + along + out * WALL_BACK_M,
-                        a - along + out * WALL_BACK_M,
-                    ];
-                    // Drawn to its top; walked on at its top (a floor the
-                    // walker and the bot's route model both stand on), and
-                    // a solid face up to just under it.
-                    self.prism(&quad, y0 - 0.2, y1, "stone", "stone", false);
-                    let outline = ccw(quad.to_vec());
-                    self.solids.push(Solid {
-                        outline: outline.clone(),
-                        y0: y0 - 0.2,
-                        y1: y1 - TOP_STEP_UP_M,
-                    });
-                    self.surfaces.push(Surface::Floor {
-                        outline,
-                        top: y1,
-                        bottom: y0 - 0.2,
-                    });
-                }
+                self.wall_steps(a, b, out, y, y_top);
                 self.reach(a);
                 self.reach(b);
             }
@@ -235,8 +300,48 @@ impl Cutter<'_> {
                 // reach, take a dock wall's steps, so the basin's end meets
                 // its sides in stone. Drawn with the gate, not as pieces of
                 // their own, so no yard gains a piece to build.
-                for (c, n) in self.mouth_corners(cell, across, centre, layer) {
-                    self.yard(c, n, layer, Part::DockWall);
+                let corners = self.mouth_corners(cell, across, centre, layer);
+                if std::env::var_os("PBD_YARD_CORNERS").is_some() {
+                    // Measurement instrument (design 23).
+                    eprintln!(
+                        "YARD_CORNERS gate {cell}->{across} layer {layer}: ends {} {} face {a} {b}: {corners:?}",
+                        mid + across_m,
+                        mid - across_m
+                    );
+                }
+                for k in corners {
+                    let out = ((k.a + k.b) * 0.5 - k.mid).normalize_or(Vec2::X);
+                    self.wall_steps(k.a, k.b, out, y, y_top);
+                    // The wedge behind the joint with the side wall: the
+                    // two walls' backs part there, and what stands behind
+                    // is the mouth's open bank, not the coping's ground, so
+                    // it is filled with stone to the coping's top.
+                    if let Some((p, side)) = k.joint {
+                        let back = WALL_BACK_M;
+                        let both = (side + out).normalize_or(side) * back * 1.2;
+                        let wedge = vec![p, p + side * back, p + both, p + out * back];
+                        self.prism(
+                            &wedge,
+                            y - 0.2,
+                            y_top + FLOOR_LIFT_M,
+                            "stone",
+                            "stone",
+                            false,
+                        );
+                        let outline = ccw(wedge);
+                        self.solids.push(Solid {
+                            outline: outline.clone(),
+                            y0: y - 0.2,
+                            y1: y_top + FLOOR_LIFT_M - TOP_STEP_UP_M,
+                        });
+                        self.surfaces.push(Surface::Floor {
+                            outline,
+                            top: y_top + FLOOR_LIFT_M,
+                            bottom: y - 0.2,
+                        });
+                    }
+                    self.reach(k.a);
+                    self.reach(k.b);
                 }
             }
             Part::KeelBlock => {
