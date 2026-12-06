@@ -66,3 +66,33 @@ the same records as stepping hour by hour.
 #### Scenario: A joined player waters
 - **WHEN** a joined player and the host each water a crop from the bucket
 - **THEN** both plot records hold the same moisture by the same rule
+
+### Requirement: A watering can waters crops and never spills
+A watering can SHALL be made at the workbench once "Water the field" is
+done, SHALL be filled from fresh water or a well, and SHALL refuse salt
+water without taking it. F on a crop that takes water SHALL water it as a
+bucket does and count one of the can's waterings; the last SHALL leave an
+empty can. A can SHALL never pour, place water or be drunk from.
+
+#### Scenario: Watering with the can
+- **WHEN** the player holds a full can and presses F on a dry wheat
+- **THEN** the wheat is watered, no water block is placed, and the prompt counts one watering fewer
+
+#### Scenario: The sea
+- **WHEN** the player right-clicks the sea with an empty can
+- **THEN** the can stays empty, the sea keeps its water, and "Salt water" is said
+
+#### Scenario: No pour
+- **WHEN** the player right-clicks the ground with a full can
+- **THEN** no water is placed and the can stays full
+
+### Requirement: The bucket and the can are drawn in hand
+With a bucket or a watering can the selected item, the hand SHALL hold its
+baked model by its bail or handle, in the variant of its fill (empty, water,
+sea water), lit by the field's light as the terrain is; beside a tool in the
+tool slot it SHALL be in the left hand and the left button SHALL keep the
+tool.
+
+#### Scenario: A full bucket selected
+- **WHEN** a bucket of water is the selected hotbar item
+- **THEN** the water bucket's model is shown in hand, and no other vessel's

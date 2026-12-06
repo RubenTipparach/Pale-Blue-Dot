@@ -255,6 +255,93 @@ the tool slot, so it is drawn and the left button still digs with it.
   keeps drawing the tool slot's tool, which is the tool the left button
   works. Task 5.4.
 
+### 12. A bucket in hand, and a watering can (owner, 2026-12-05)
+
+The owner, from play: "bucket needs held model, we should make a watering
+bucket thing too, so the player can't spill it all over. this would need to
+be added in addition to bucket mission". The ask is the request to build
+both; it replaces design 11's "mockup first" for the held bucket, and the
+stills below are the look check (recommendation taken, ask only with
+screenshots).
+
+**The held bucket.**
+- A baked glTF, `assets/models/props/held_vessels.glb`, written by
+  `tools/art/vessel_models.py` (CLAUDE.md "Models are baked"). The bucket
+  is its icon's: a coopered wooden body, wider at the mouth, its staves and
+  two iron bands painted in the settlement set's `barrel` texture (mapped
+  once round and once up, so the bands sit where the icon has them), a rope
+  bail (`rope`) arched over the mouth from two lugs that grow out of the
+  rim's lip. One lathed body, smooth round its curve and hard only at the
+  rim and the base.
+- Three variants by fill, separate baked meshes: empty (the inside and the
+  floor in the staves), water (a surface a little below the rim in the
+  settlement `still_water`), and sea water (the same surface in a new
+  `sea_water` 16 px texture, greyer and greener, drawn by
+  `tools/art/vessel_art.py` with its manifest row). The variant shown is
+  the selected good: `bucket`, `water-bucket`, `sea-bucket`.
+- **Held as the lantern is** (`held::light`, the mockup's `HOLD`): the
+  pickaxe's fist closed on the bail, the bucket hanging under it with the
+  eye's up, low at the side so the water shows over the rim. Its hold is a
+  tunable in `held.ron` (`vessel`). A bucket is **held, not worked**, as a
+  light is (`dual-wield` 3c): with a tool in the tool slot it is drawn in
+  the left hand and the left button keeps the tool; with none it is in the
+  right hand and the fist is put away. It sways with the held lights'
+  breath. Drawn only: no rule reads it.
+- **Lit as the terrain is:** its materials join `HeldMaterials`, which
+  `light_held` lays the field's light at the eye over, as the tools, the
+  torch and the weapons are; in shade or at night it is as dark as the
+  ground. It casts no shadow (first person).
+
+**The watering can.** A new item, two goods as the bucket is (the fill is
+the good, so the slot's icon shows it): `watering-can` (empty) and
+`full-watering-can` (fresh water), each stacking to 1, appended to the
+goods table so no saved code moves.
+- **Made at the workbench** from `planks` 4 and `rope` 1, the bucket's
+  station and stuff: a coopered wooden can, which the farming branch can
+  make before any smelting (recommendation taken, ask only with
+  screenshots; the carpenter is phase 3's).
+- **Filled from water as the bucket is**: the right button on fresh water
+  takes the source the eye meets (`liquid::bucket`, the bucket's own rule)
+  and swaps the empty can for a full one; at a finished well F fills it
+  (`well::draw`) and the well is not used up. **The sea refuses it
+  plainly**: on salt water the right button says "Salt water" and takes
+  nothing; there is no can of sea water.
+- **F waters a crop** as the bucket does: the prompt is "Water {crop}" with
+  "{left} of {all} left", F adds `bucket_adds` to that plot, and the last
+  watering swaps the can for an empty one. An empty can says "The can is
+  empty". The can holds `can_waterings` (10, `farming.ron`), and its fill
+  is its own record, `watering-can` (by player, `BucketSips`' `watered`), so
+  a bucket's sips and a can's waterings never share a count.
+- **It never spills**: the right button with a full can pours nothing and
+  places no water; it is never drunk from; nothing but F on a crop empties
+  it.
+- **One rule:** `pbd_core::farming::water::Vessel` names the bucket and the
+  can, their empty and full goods, their record and their waterings, and
+  what filling gives (a can at the sea: refused). `accept::water`, the
+  server's `water` and `draw_water`, and the client read it; single player
+  goes through the server's rule as now.
+- **Its look:** its own baked model in the same file, a coopered body in
+  `barrel` narrowing a little to a closed top, a carry handle arched over
+  the top in `timber`, a spout from low on the body up past the rim in
+  `plank`, and a rose at its end, every part one fitted form (the spout
+  tapers out of the body, the handle's feet blend into the top). Full, a
+  disc of `still_water` shows in the filling hole. Held by its handle as
+  the bucket by its bail, the spout forward across the view.
+- **Its icon:** 16 px pixel art in the bucket icons' palette with the 1 px
+  outline of the UI rule, empty and full (the full one with water at its
+  mouth and a drop at the rose), by `tools/art/vessel_art.py`.
+
+**The missions** (`starter-missions` design "The watering can after the
+bucket"): finishing "Water the field" unlocks the can's recipe, and a new
+Farming step after it, "Water with a can", asks for a can made and three
+crops watered with it.
+
+**Saves.** Two goods appended, one record kind new (`watering-can`, schema
+1; none reads as a can with nothing used), the recipe and the
+mission appended by id. Nothing an older save holds is read differently;
+an older build reading a newer save meets two unknown goods, as with every
+appended good.
+
 ## Risks / Trade-offs
 
 - **Crops can now be lost.** A field left alone withers in a little over two

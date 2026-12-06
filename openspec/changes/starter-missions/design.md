@@ -921,3 +921,27 @@ repro it" (the CRAFT plaque at the bench panel's foot, blank).
   and checks the glyphs are built again and are there, again on a switch to
   another bench, and still on the frames after. Seeing it hold in play is
   the desktop session's.
+
+## The watering can after the bucket (owner, 2026-12-05)
+
+**The owner:** "we should make a watering bucket thing too, so the player
+can't spill it all over. this would need to be added in addition to bucket
+mission" (`crop-water` design 12 is the can itself).
+
+- **Water the field** (`water-field`) keeps its place and its objective
+  (water poured or a crop watered from the bucket), and now `unlocks:
+  ["watering-can"]`: the can's recipe is locked until then.
+- **Water with a can** (`watering-can`, appended to the Farming branch)
+  needs `water-field`: make a watering can (`craft
+  watering-can|recipe:watering-can`, 1) and water crops with it (`pour
+  can`, 3; a crop watered with the can is `Pour` of `can`, the bucket's
+  stays `water`).
+- **Later steps do not change**: Harvest wheat still needs Water the field,
+  so the can is a step beside the line, never a new gate on it.
+- **Saves:** the id is new and appended; ids are what the `missions`
+  record holds. A world that finished Water the field before this build
+  opens with the can's recipe unlocked (the unlock reads done missions) and
+  "Water with a can" open; nothing done is lost.
+- Its words are plain: title "Water with a can", objectives "Make a
+  watering can" and "Water crops with the can", help "Make a watering can
+  at the workbench, fill it at water, then press F on a crop."

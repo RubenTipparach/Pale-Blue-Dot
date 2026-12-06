@@ -48,6 +48,11 @@ that rule, so it gets a change of its own rather than a line in
 - **One rule on the server**, `pbd_core::farming::water`, pure, run by the
   host in single player; a joined game's F watering becomes
   `Request::Water` (`crop-watering` task 3.3).
+- **A bucket in hand and a watering can** (owner, 2026-12-05; design 12):
+  the bucket is drawn in hand as a baked model by its fill, and a watering
+  can, made at the workbench once "Water the field" is done, waters crops
+  as the bucket does but never pours, never places water and refuses salt
+  water.
 
 ## Capabilities
 
@@ -74,3 +79,7 @@ that rule, so it gets a change of its own rather than a line in
 - `early-automation`: the noria, flume and aqueduct water cells by this rule
   (its old "a watered crop grows 1.5 times as fast" is replaced).
 - No save is reset and no planted crop dies on load (design 7).
+- Design 12: two goods appended (`watering-can`, `full-watering-can`), a
+  `watering-can` record, a recipe and a mission appended;
+  `held_vessels.glb` from `tools/art/vessel_models.py`, the can's icons and
+  a `sea_water` texture from `tools/art/vessel_art.py`; `held::vessel`.

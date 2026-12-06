@@ -95,3 +95,14 @@ grant SHALL still be dealt its fences once.
 
 - **WHEN** a new world opens
 - **THEN** its hotbar holds no fence, gate or torch, and nine of its ten slots are full
+
+### Requirement: The watering can follows the bucket
+
+The farming branch's "Water the field" SHALL unlock the watering can's
+recipe, and a mission after it SHALL ask for a can made and crops watered
+with it, without gating any later mission.
+
+#### Scenario: The can's step
+
+- **WHEN** Water the field is done
+- **THEN** the watering can's recipe is open at the workbench and "Water with a can" is open

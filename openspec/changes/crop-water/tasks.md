@@ -127,4 +127,28 @@ with screenshots):
       ("9 of 10 left", "Watered wheat"), `water-empty.jpg` ("Water wheat
       The bucket is empty"). Tests: `f_with_a_bucket_waters_a_crop_a_tenth_at_a_time`,
       `a_bucket_says_the_waterings_it_holds`.
-- [ ] 5.4 A held bucket: mockup beside today's hand, then a baked glTF.
+- [ ] 5.4 A held bucket: a baked glTF (design 12 replaces the mockup step:
+      the owner asked for it directly).
+
+## 6. A bucket in hand, and a watering can (design 12)
+- [ ] 6.1 `tools/art/vessel_models.py` bakes `held_vessels.glb` (bucket
+      empty, water, sea; can empty, full); `tools/art/vessel_art.py` draws
+      the `sea_water` texture with its manifest row and the two can icons.
+- [ ] 6.2 Core: `watering-can` and `full-watering-can` appended;
+      `farming::water::Vessel` (goods, record, waterings, fill: a can at
+      the sea refused); `can_waterings`; `accept::water` takes a full can;
+      `well::draw` fills an empty can.
+- [ ] 6.3 Server: `water` and `draw_water` read the vessel's own record.
+- [ ] 6.4 Client: F's offer and watering with a can, "The can is empty";
+      the right button fills an empty can at fresh water, refuses the sea
+      with "Salt water", and pours nothing from a full can; the well fills
+      a can.
+- [ ] 6.5 `held::vessel`: the bucket and the can drawn in hand by fill,
+      held as a light (left beside a tool), lit by the field.
+- [ ] 6.6 Tests: the can waters and its waterings count; it never places
+      water; it refuses salt water; a well fills it; the held view shows
+      the selected vessel's variant; the recipe opens with the mission;
+      the goods and the record read back from a save.
+- [ ] 6.7 Stills: the held bucket empty and full by day and in shade, the
+      can held, watering with it, its icon in the hotbar, the recipe and
+      the mission step; a contact sheet in `docs/screenshots/`.

@@ -106,3 +106,8 @@ Done on `claude/starter-missions` (2026-11-14): tests in `pbd_core::missions` an
 - [ ] F.1 Dig for bait before Go fishing, its bait catch dropped (design "Dig for bait before Go fishing"). Verify: a core test of the order and of old records part-way, dug and fished. A still of the reordered branch is for the desktop session.
 - [ ] F.2 The branch plaques inside their frame (design "The branch plaques on the tree"). Verify: the plaque test; stills of a few plaques for the desktop session.
 - [ ] F.3 The CRAFT word laid out again as its panel opens (design "The CRAFT word never goes missing"). Verify: the app test; seen holding in play by the desktop session.
+- [ ] F.4 Water with a can after Water the field, which unlocks the can's
+      recipe (design "The watering can after the bucket"). Verify: the
+      shipped tree loads with it; a core test that the recipe opens with
+      Water the field and that a can's watering counts; an old world past
+      Water the field opens it.
