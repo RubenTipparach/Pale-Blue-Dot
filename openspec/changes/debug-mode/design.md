@@ -119,3 +119,22 @@ to reach one. It becomes a drop-down, and Back and Next go.
   plaques and steppers). The open, highlight and pick rules are
   `ui_kit::DropList`, engine-free and tested, for the next screen that
   needs one; the builder owns its nodes.
+
+## 8. The ship builder's still opened empty (2026-12-05)
+
+Found in `docs/screenshots/shipyard-day/09-ship-builder.png`: the builder
+opened with empty wells, no block icons or counts, a black preview and no
+design name, and `--menu ship-builder-list` opened no list.
+
+Not a regression from the day's merges. Bisected by capture on one build:
+`--capture <png> --walk --menu ship-builder` paints the builder full (the
+Rowing Launch, the 99s, the preview), and the same line without `--walk`
+paints it empty. A `--capture` without `--walk`, `--fly` or `--tour` is a
+bare photo of the planet (`photo` in `desktop.rs`), which leaves out the
+walking plugins and with them `ShipsPlugin`; the builder's systems run only
+while `Ships` exists, so nothing painted the panel.
+
+The fix is to the capture path only: a `--menu` that names the ship
+builder, its list, the crane or the pump house
+(`menu::menu_needs_walker`) is taken on foot, never as a bare photo. No
+rule changes; a player always has the walker's world.

@@ -2572,3 +2572,24 @@ about 2.9 m, so a bay's walks are still reached by its stairs and the
 upright ladder; a jump reaches a platform where one stands within it. No
 drop-through on a down key (recommendation taken, ask only with
 screenshots: the ladder is the way down).
+
+## 21b. Nothing in hand under the crane's view (2026-12-05)
+
+Found in `docs/screenshots/shipyard-day/07-crane-mode-day.png`: crane mode
+held the camera over the dock, and the first-person shovel and hand were
+still drawn across the right of it. The hold systems (`held::hold`,
+`hold_lights`, `hold_weapons`) show the tool whenever the walker is active,
+and under crane mode (and build mode) the walker stays active, only its eye
+is not the camera.
+
+Fix: `held::put_away_under_view` runs after the hold systems and hides
+every held tool, fist, light and weapon while `BuildView::on` (crane mode
+or build mode). The hold systems set each one's visibility every frame, so
+leaving the view draws them again on the next. Pinned by
+`the_tool_is_put_away_under_the_build_view`.
+
+The tall pale-blue upright planes standing in the basin in the same still
+are the site's ghosts: the blueprint tint (`ghost_colour`) of unbuilt site
+pieces, here the staging's upright ladders that 28f5e4ee added to the yard
+(design 20), which the older `yard-cp` save has not built. They are
+expected, not a bug, and go once those pieces are built.

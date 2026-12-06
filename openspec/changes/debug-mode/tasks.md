@@ -41,3 +41,11 @@
       button, the list over the panel, clicks, Esc, Up, Down, Enter.
 - [x] 7.3 The still with the list open (`--menu ship-builder-list`):
       `docs/screenshots/debug-mode/ship-builder-drop-down.png`, RTX 3070.
+
+## 8. The ship builder's still (design 8)
+
+- [x] 8.1 `--menu ship-builder`, `ship-builder-list`, `crane` and `pump`
+      captures are taken on foot (`menu::menu_needs_walker`). Verify:
+      `a_ship_builder_capture_is_taken_on_foot`; the stills
+      `docs/screenshots/shipyard-day/09-ship-builder.png` and
+      `09-ship-builder-list.png` retaken full, RTX 3070.

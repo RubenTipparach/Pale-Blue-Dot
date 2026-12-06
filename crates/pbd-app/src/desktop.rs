@@ -1931,7 +1931,13 @@ pub fn run(args: &[String]) {
     {
         std::fs::create_dir_all(parent).expect("capture directory");
     }
-    let photo = launch.capture.is_some() && !launch.tour && !launch.walk && !launch.fly;
+    // A ship builder, crane or pump capture needs the walker's world: as a
+    // bare photo it has no `Ships`, and the builder opened empty.
+    let photo = launch.capture.is_some()
+        && !launch.tour
+        && !launch.walk
+        && !launch.fly
+        && !menu::menu_needs_walker(launch.menu.as_deref());
     // The world is opened BEFORE the app is built, because where the player
     // was standing decides where the planet's fine set and the column tier are
     // anchored. Restoring the pose afterwards would build the world around the
@@ -2201,7 +2207,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
     .add_plugins(crane::plugin)
-        .add_plugins(yard_capture::plugin)
+    .add_plugins(yard_capture::plugin)
     .add_plugins(ship_builder::plugin)
     .add_plugins(ship_preview::plugin)
     .add_plugins(ship_breaking::plugin)

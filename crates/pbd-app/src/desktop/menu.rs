@@ -760,6 +760,19 @@ pub fn opening_screen(menu: Option<&str>, world_named: bool, capture: bool) -> S
     }
 }
 
+/// Whether a `--menu` capture needs the walker's world (the walker, the
+/// ships, the held tools) rather than a bare photo of the planet: the ship
+/// builder's panel is painted from the `Ships` the walking plugins bring
+/// (`debug-mode`, "The ship builder's still"), and crane mode and the pump
+/// house work from the walker's eye. A `--capture` naming one of them is
+/// taken on foot even without `--walk`.
+pub fn menu_needs_walker(menu: Option<&str>) -> bool {
+    matches!(
+        menu,
+        Some("ship-builder" | "ship-builder-list" | "crane" | "pump")
+    )
+}
+
 /// The longest name a world can be given. `saves::slot_id` derives a legal
 /// directory from anything; this only keeps the row readable.
 pub const NAME_MAX: usize = 32;
@@ -2732,6 +2745,18 @@ mod tests {
         assert_eq!(opening_screen(None, false, true), Screen::Playing);
         assert_eq!(opening_screen(Some("pause"), true, true), Screen::Pause);
         assert_eq!(opening_screen(Some("saves"), true, true), Screen::Saves);
+    }
+
+    /// A ship builder, crane or pump capture is taken on foot, where the
+    /// ships and the yard are; the other menus may be a bare photo.
+    #[test]
+    fn a_ship_builder_capture_is_taken_on_foot() {
+        for menu in ["ship-builder", "ship-builder-list", "crane", "pump"] {
+            assert!(menu_needs_walker(Some(menu)), "{menu}");
+        }
+        for menu in [None, Some("pause"), Some("map"), Some("pack")] {
+            assert!(!menu_needs_walker(menu), "{menu:?}");
+        }
     }
 
     /// The name field: typed text goes in, Backspace takes it out, the

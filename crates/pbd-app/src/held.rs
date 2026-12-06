@@ -1189,6 +1189,7 @@ impl Plugin for HeldPlugin {
                     hold.in_set(HoldSet),
                     light::hold_lights.in_set(HoldSet),
                     weapon::hold_weapons.in_set(HoldSet),
+                    put_away_under_view,
                     bend_rod,
                     shade_hands,
                     light_held,
@@ -1754,6 +1755,33 @@ fn arm_bend(rest: Quat, wrist: Vec3, bend: f32) -> Transform {
     }
 }
 
+/// While the view is not the walker's eyes (build mode's camera, or crane
+/// mode's over the hook: `vehicle-yards` design 21), nothing is in hand on
+/// screen: the tool, the fist, the light and the weapon are hidden. The
+/// hold systems set each one's visibility every frame, so leaving the view
+/// draws them again on the next.
+#[allow(clippy::type_complexity)]
+pub fn put_away_under_view(
+    view: Option<Res<crate::build_view::BuildView>>,
+    mut drawn: Query<
+        &mut Visibility,
+        Or<(
+            With<Held>,
+            With<light::HeldLightView>,
+            With<weapon::HeldWeaponView>,
+        )>,
+    >,
+) {
+    if !view.is_some_and(|v| v.on) {
+        return;
+    }
+    for mut visibility in &mut drawn {
+        if *visibility != Visibility::Hidden {
+            *visibility = Visibility::Hidden;
+        }
+    }
+}
+
 /// Show the tool in hand, sway it, stroke while the dig works, and move the
 /// rod with the line.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -2152,6 +2180,54 @@ mod tests {
                 "{tool:?}: {fist}"
             );
         }
+    }
+
+    /// Under build mode's or crane mode's view (`vehicle-yards` design 21)
+    /// the tool in hand is put away, and leaving the view draws it again.
+    #[test]
+    fn the_tool_is_put_away_under_the_build_view() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .add_message::<StrokeImpact>()
+            .insert_resource(HeldConfig::default())
+            .insert_resource(WalkingReadout {
+                active: true,
+                ..default()
+            })
+            .init_resource::<Swinging>()
+            .init_resource::<RodCue>()
+            .init_resource::<RodMotion>()
+            .init_resource::<RodTipNow>()
+            .init_resource::<crate::build_view::BuildView>()
+            .insert_resource({
+                let mut slot = ToolSlot::default();
+                slot.hold(Tool::Shovel);
+                slot
+            })
+            .add_systems(Update, (spawn, hold, put_away_under_view).chain());
+        app.world_mut().spawn((WalkingCamera, Transform::default()));
+        app.update();
+        app.update();
+        let shown = |app: &mut App| {
+            let mut q = app.world_mut().query::<(&Held, &Visibility)>();
+            q.iter(app.world())
+                .filter(|(_, v)| **v != Visibility::Hidden)
+                .count()
+        };
+        assert_eq!(shown(&mut app), 1, "the shovel in hand on foot");
+        app.world_mut()
+            .resource_mut::<crate::build_view::BuildView>()
+            .on = true;
+        app.update();
+        assert_eq!(shown(&mut app), 0, "put away under the crane's view");
+        app.world_mut()
+            .resource_mut::<crate::build_view::BuildView>()
+            .on = false;
+        app.update();
+        assert_eq!(shown(&mut app), 1, "back in hand on leaving it");
     }
 
     /// With the pickaxe in hand on foot, the pickaxe's holder is shown and no

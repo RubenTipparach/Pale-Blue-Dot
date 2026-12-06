@@ -151,3 +151,7 @@ judged against what they would cost.
 - [x] 20.3 The route model climbs the ladder through the walker's `passes`. Verify: `a_route_climbs_out_of_the_basin_by_the_staging_ladder`, `the_route_models_ladder_climbs_are_the_walkers_grip`.
 - [ ] 20.4 Climbing out of the basin, dry and flooded, and the bot taking the ladder, played. For the desktop session's playtest.
 - [x] 20.5 A scaffold's boards are one-way platforms (`Surface::Platform`): jumped up through, landed and stood on, walked off. Verify: `a_walker_jumps_up_through_a_platform_lands_on_it_and_walks_off_it`, `the_route_models_ladder_climbs_are_the_walkers_grip`, `scaffolding_rings_the_storey`.
+
+## 21b. Nothing in hand under the crane's view (design 21b)
+
+- [x] 21b.1 The held tool, fist, light and weapon hidden while the build view is on (crane mode, build mode), drawn again on leaving it. Verify: `the_tool_is_put_away_under_the_build_view`; the still `docs/screenshots/shipyard-day/07-crane-mode-day.png` retaken, RTX 3070.
