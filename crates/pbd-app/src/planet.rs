@@ -785,8 +785,10 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
     let columns = world.resource::<crate::config::ColumnSettings>().clone();
     let scatter = world.resource::<crate::config::ScatterSettings>().clone();
     let built = {
-        let edits = &world.resource::<crate::saves::WorldSave>().edits;
-        build_planet(near, &columns, &scatter, edits, lod::build_threads())
+        let save = world.resource::<crate::saves::WorldSave>();
+        // The docks' walls before the planet's flood (`vehicle-yards` design 22).
+        crate::dock::prime(save);
+        build_planet(near, &columns, &scatter, &save.edits, lod::build_threads())
     };
     install(world, built);
     info!(
@@ -939,6 +941,7 @@ fn create_planet(
         widths,
         ..
     } = taken.unwrap_or_else(|| {
+        crate::dock::prime(&edits);
         build_planet(
             flight.spawn_direction,
             &columns,
@@ -3658,12 +3661,21 @@ mod tests {
 /// builds its sets on the loading thread.
 #[doc(hidden)]
 pub fn test_ground(anchor: Vec3) -> (PlanetFine, PlanetContact) {
+    test_ground_with(anchor, &pbd_core::edits::Edits::new())
+}
+
+/// [`test_ground`] with `edits` in its columns.
+#[doc(hidden)]
+pub fn test_ground_with(
+    anchor: Vec3,
+    edits: &pbd_core::edits::Edits,
+) -> (PlanetFine, PlanetContact) {
     let set = Arc::new(lod::generate_fine_live(
         anchor,
         lod::band_m(),
         lod::REGEN_DISTANCE_M,
         &crate::config::ColumnSettings::default(),
-        &pbd_core::edits::Edits::new(),
+        edits,
         4,
         None,
         0.0,

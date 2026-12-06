@@ -1028,7 +1028,8 @@ of it in a few seconds) and the pump drain the basin for free at
    cells only while something works it (`dock::PumpDrive`):
    - **a hand at the pump**: the pump house panel open and the use key (F)
      or its Pump plaque held, at `hand_pump_cells_per_s` (**1.5**, about
-     4 min for the basin);
+     4 min for the basin). Superseded by design 17: the hand works by
+     strokes on the hammer's beat, `hand_strokes_per_layer`;
    - **mechanical power**: a source's share, 0 to 1, at `pump_cells_per_s`
      times the share (**4.0** at the whole share, about 90 s);
    - with both, the faster (`dock::pump_rate`); with neither, nothing
@@ -1460,3 +1461,1301 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   record written, the ship back after a reload), a failing design and a
   short pack refused; a walker stands on a hex ship's deck through a turn
   and leaves it with its way; the helm taken steers the ship.
+
+## Desktop playtest of PR #176 (2026-12-03)
+
+- **Instrument: `--yard-kit <smelt|yard>` (measurement only).** The PR's playtest list
+  plays "with the materials in the pack", and no launch path puts a shipyard's
+  or a hangar's goods there short of hours of mining and smelting. Like
+  `--survival-kit`, `--yard-kit smelt` tops the pack up once a world with the seven
+  `advanced-smelting` stations, a water mill, power poles and the chains' inputs;
+  `--yard-kit yard` with the goods the yards' and hangars' pieces cost
+  (`building_costs.ron`, `yards`) and a set of ship blocks. Each carries a
+  stack of dirt for the bot's get-out routine and leaves the pack room for what it
+  digs (one kit of everything filled the pack, and the bot, unable to take a dug
+  cell or find a block to stand on, was held in a pit). The bot's `Tap` also
+  learns the build-mode keys (B, Z, K, G, R, Ctrl, Page Up/Down, End, minus, the
+  digits). It changes no
+  rule: a world without the flag plays as before. Findings from the run are
+  recorded below as they are made.
+- **Bug 1, fixed: the game panicked on the first frame of play** ("the UI kit
+  has no slot", `ui_kit.rs`). The ship builder's grid and palette asked the
+  stone set for a piece named `slot`; the set has `slot-idle`, `slot-hover`,
+  `slot-selected` and `slot-disabled`. Every launch of a merged main crashed
+  as the builder panel was spawned. Fix: the builder's slots use `slot-idle`.
+- **Run notes (2026-12-03, desktop, fast build).** All seven stations were
+  set down from the pack in an Explorer world by day
+  (`docs/screenshots/shipyard-playtest/A1-stations-day.png`). Not yet seen:
+  the chains, any station at night, the shipyard, the ship and the hangars.
+  `--spawn beach`, `--spawn mouth` and `--at` on this seed put the walker
+  inland, under an overhang or under water, and the bot's `Shore` and
+  `DeepShore` walks of 300 m stalled under overhangs ("No room above")
+  without reaching a coast, so the yard run is still owed.
+  - **Open, for the owner's eye:** the advanced blast furnace reads as a
+    brick chimney with two dark cylinders stood beside it, and the tar and
+    glass kilns as plain cones (CLAUDE.md, "No obvious primitives").
+  - **Open:** one `LATE_PIPELINE` on a skinned, vertex-coloured mesh a
+    second after `READY` at the river-mouth spawn (a creature's pipeline,
+    not one of this change's).- **Second sitting (2026-12-03).**
+  - **Blueprint ghost: not a bug.** It does show. The first stills were taken
+    before the queued B, 9 and wheel inputs had run. With the inputs played
+    first, the hangar's ghost stands at the aim, refused with "Needs dry
+    ground" (`E1-hangar-ghost-needs-dry-ground-day.png`). Z with the shipyard
+    in hand raises the tethered aerial view, and the footprint is refused with
+    "Too high above the sea" (`B1-aerial-refused-too-high-day.png`,
+    `B2-aerial-ghost-small-beach-day.png`). Neither is a pass of B: no place
+    was found that the yard takes. The panel does not name the plan in hand.
+    That is a gap for the owner to weigh, not a fix made here.
+  - **Bot under a roof: fix made, not yet seen to work.** A pillar the game
+    refuses for want of head room is counted (`digging::NO_ROOM_ABOVE`). When
+    the count moves during a get-out, the routine digs up for 4 s before it
+    builds again. In this sitting the routine was held twice in a trench and
+    gave up after 45 s, but neither stall was a refused pillar, so the new
+    branch never ran. A trench walk that ends nowhere is still open.
+  - **`--spawn coast`: added, misses.** It finds dry ground 0.5 to 3 m up,
+    with sea at least 6 m deep 25 m and 60 m off on some bearing. On this
+    seed it moved the spawn 1.5 km and landed 42.6 m up in a forest.
+    `--spawn beach` landed 60 m up in a desert. `column::surface_m`, which
+    both read, and the ground the world draws disagree here (rivers and
+    canyons carved after?). This is open. A start taken from the bot's
+    `DeepShore` goal (`--at 27.06 19.17`) put the walker by the sea, but in a
+    cliffed inlet where the shipyard is too high.
+  - **Bot inputs added:** `Site(seconds)`, which works a construction site
+    piece by piece with F held (and the pick on a piece F will not take);
+    `Tap("Dock:Flood|Drain|OpenGate|ShutGate")`; and
+    `Tap("Builder:Lay|Drop|Entry<n>")`. The yard kit carries a mallet and an
+    iron hammer. None of these has run yet.- **Third sitting (2026-12-03).**
+  - **Bug, fixed: `--spawn coast` and `--spawn beach` landed 40 to 60 m up.**
+    The cause was not `surface_m`. A measurement test at the coast spawn's
+    direction reads the same 41 m the walker stood on, and the coast search
+    read 1 m at the direction it chose. The difference was the new world's
+    start rule (`walking::new_world_start`, `taller-mountains` decision 8): it
+    walks a start to the nearest level plain, about a kilometre inland. Both
+    spawns are now exact starts, as `--at` is. `--spawn coast` also asks for
+    a low shore 15 m back and 15 m along.
+  - **Finding for the owner (screenshots B4, B5): on a natural coast no
+    shipyard passes.** The rule (`hex_ship::site::yard_site`) wants the
+    whole footprint within `shore_layers: 2` of the sea, and its mouth on
+    the ocean. Within 200 m of a low coast start, 843 origin and turn pairs
+    were tried: 361 too high, 481 under water, 1 with no ocean at the mouth.
+    A player has to level the ground first (here 7 to 9 cells dug or filled),
+    and nothing in the game says so. Recommendation, not yet taken: say
+    which cells are off the band, or widen the band.
+  - **Bug, fixed: the site compass pointed at a piece its stage still
+    holds** (a crane rail while the basin was still to dig).
+    `next_piece_near` now skips them.
+  - **Testing aids added:**
+    - `PBD_YARD_FIND`, a search for a site that passes, and a levelling plan.
+    - The bot's `Level(raise|lower|stand|replan|keep|target)` acts, and
+      `Tap("TurnUp|TurnDown")` for shift and the wheel.
+    - The `Site` act now tells dig pieces from built ones.
+    - `--yard-kit yard` tops the pack up every 5 s. The yard's bill (786
+      stone, 215 planks, 100 crushed stone, 96 cement) is more than a pack
+      holds, so a player would fetch from a store.
+  - **The set-out works.** With the site levelled, the aerial ghost turns
+    green and the shipyard is set out (B4). It is still there after a quit
+    and reload (B6). Stage 1 shows its dig marker and count (B5).
+  - **Open:** the aerial view at the edge of the loaded area shows white
+    void and stretched streaks (B3).  - **Stage 1, open (B7, B8): 284 of 366 dig pieces done, the rest not
+    reached.** The bot digs the basin piece by piece with the pick, about
+    4 s a piece. The last pieces are cells already open (the ghost prisms
+    hang in air over the basin, B7). The rule marks such a cell done with
+    F, but F offers nothing at them, aimed at the mark or under it. Whether
+    this is the bot's aim or the rule's `buildable` on an open cell is not
+    yet known, and stage 2 onward was not reached.
+  - **Bug in my own aid, fixed:** the bot's next-piece search
+    (`aimed_or_nearest` with no look) read every piece's ground every frame,
+    and the frame fell to 14 fps (p50 69 ms). It now runs every half second,
+    and the frame is back at 54 to 60 fps. The game's own code was not at
+    fault.
+  - **The pit routine left the basin alone.** The get-out routine was
+    building pillars of dirt in the basin while the bot dug it, read as a
+    pit. `Site` is now exempt, as `Dig` and `Mine` are.  - **Bug, fixed: in the basin, F took a later stage's piece over the dig
+    piece under it.** At the bottom of the basin, the dock floor (stage 2)
+    and the last dig pieces stand in the same cells. `aimed_target` scored
+    them by angle and distance alone, so F offered "Build dock floor",
+    refused it for its stage, and the dig piece behind it could not be
+    reached. A held piece now scores below one F can work now. The bot
+    also needed fixing: it stood on a pillar over the basin, out of F's
+    reach. It now digs down to a piece below it, or climbs to one above.- **Fourth sitting (2026-12-03 to 12-04): stage 1 stops at 322 of 366.**
+  - **Bot fix: watches and guards now see the act that is running.** They
+    read the shot's own act (a `Wait`), not the act queued over the control
+    port. So the dig guard stopped the pick at any cell under water, and the
+    pit watch built pillars of dirt in the basin. Both now read the queued
+    act first.
+  - **What still holds the bot:**
+    - A palm on a rim cell answers the pick with "Cut down the tree first",
+      and the bot's axe pass has not felled it yet.
+    - Pieces the bot cannot reach from where it stands send it back and
+      forth: rim cells overhead from the basin floor, cells under it from a
+      pillar. The pillar dirt it placed earlier also turned dug cells back
+      into dig pieces.
+  - **Not a game bug.** A player levels a basin top down from the rim. The
+    bot's site walk does not plan routes up and down steps, so the yard's
+    later stages (floor, walls, gate, rails, gantry, lamps, dock panel)
+    were not reached. C, D and E were not reached either.
+  - **Next:** give the bot a basin plan that digs a layer at a time from the
+    rim (a stair cut first), and felling as its own act.- **Plan: the bot's basin dig and felling (2026-12-04), before code.**
+  These are showcase bot acts, playing through the player's own inputs.
+  No game rule changes.
+  - **`Fell`.** Before it digs a basin cell, the bot checks the cell's
+    tree. If the cell grows a tree the axe has not felled (the rule the pick
+    obeys, `digging::under_standing_tree`), the bot takes the axe to its
+    trunk with the chop act's own walk and stroke until the axe has had all
+    its logs, then walks over what it dropped.
+  - **`Basin(seconds)`.** The yard's dig pieces are read every half second
+    by the game (`construction::YARD_DIGS`: cell, layer and mark of each
+    dig piece buildable now).
+    - The bot digs the highest layer still standing, nearest piece first,
+      standing on the cells of that layer that are not dug yet. When a layer
+      is gone it drops a metre onto the next.
+    - A cell already open is marked with F.
+    - The pick is held long enough for ore.
+    - It never stands in the cell it digs.
+  - **A walk-out stair, then the stair.** The asked-for "stair cut at one
+    end first" is kept as a rule on the dig order:
+    - The cells nearest one end of the basin (along its long axis) keep a
+      staircase. The end cell keeps every layer, the next keeps all but the
+      top layer, and so on.
+    - At any depth the bot can walk out a step at a time, and nothing is
+      placed in the footprint.
+    - The stair's own cells are dug last, from the top down, as the bot
+      walks down them. The last steps are left by cutting a step into the
+      bank beyond the yard's end, outside the footprint.
+  - **No pillar in a yard.** The get-out routine does not run during
+    `Basin`. Its own exits are the stair and a cut step outside the
+    footprint.
+  - **A checkpoint save.** The world with the yard just set out (levelled,
+    accepted, stage 1 untouched) is copied aside, and each run starts from a
+    copy. A rebuild no longer replays the levelling.
+- **Cross-notes (2026-12-04).** The owner's two building changes are written
+  up in `building-planner` design, "Blocks as scaffolding" and "A supply
+  crate per site". Both apply to yards:
+  - Blocks placed in or near a yard are scaffolding and crumble when it
+    completes. This replaces the dropped ladder piece and lets the bot
+    pillar inside a basin.
+  - A yard's goods are deposited in its supply crate.
+- **Frame time at the yard (14 fps, p50 48.7 ms, p99 256 ms, owner's
+  screenshot).** Measured with `--frame-log` (run48):
+  - `cpu_main` p50 15.7 ms, with a 65 ms frame every 0.5 s.
+  - The spikes are my bot aid: the twice-a-second search for the bot's
+    next piece and the yard's dig list (`aimed_or_nearest` with no look,
+    and `YARD_DIGS`). They checked all 553 pieces against all 355 built
+    ones.
+  - They now run only while a showcase bot works a site (`BOT_SITE`), and
+    the no-look search only reads pieces within 15 m.
+  - The F aim reads ground only near the eye (it was 2 ms a frame).
+  - A `cargo build` beside the game made it worse in the owner's last
+    view; builds no longer run while a game is open.- **Stutter while the yard is built (owner: "theres a lot of stutter",
+  run62).** Over the last 1500 frames: wall p50 16.8 ms, p99 341 ms, max
+  1994 ms. The spikes were all main-thread CPU.
+  - **The trigger.** Every built piece is an edit, so the light field's
+    version moved about once a second.
+  - **The cost.** On each move the town-outside bake re-checked whether its
+    five towns' light had changed (`bake_town_outsides`, "town bake kept:
+    5 towns": 125 to 528 ms). It looked up every probe's finest cell again
+    (`contact.finest_cell`) before digesting the field there.
+  - **The fix.** The probe cells are looked up once per fine set and
+    reused. The digest is the same check on the same cells, so the
+    picture is unchanged.- **Site: a standstill runs the get-out routine, never a tunnel
+  (2026-12-04).** `875486fd` made the `Site` act, still for 4 s, cut toward
+  its piece at any height, and it tunnelled into hillsides.
+  - Still 4 s with the piece no more than 1.2 m above the feet: the shared
+    get-out routine (`unstick_watch`, `StuckBy::Held`: pillar, step, dig
+    up), then a replan from where it ends up.
+  - A piece more than 1.2 m above: the step cut up toward it, as before.
+  - Blocks it places inside the site are scaffolding (building-planner,
+    "Blocks as scaffolding") and are left until the yard completes.
+- **The yard kit stocks the whole bill (2026-12-04).** The panel's first
+  line read 30 of 80: the crate held a fixed seven stacks of stone and two
+  of planks, and nothing the kit list lacked.
+  - `--yard-kit yard` now fills the site's crate once with
+    `site::still_needed` (every good the unbuilt pieces need), full stacks
+    while its twenty slots last, the rest riding on that good's last stack.
+    It is a measurement crate, never a player's.
+  - The pack keeps its tools and one stack of dirt; building goods never go
+    in it (owner: "not sitting in my damn inventory"). Spoil over half the
+    pack goes to the crate (unchanged).
+- **The bot reads the game's refusal (owner, 2026-12-04, screenshot at
+  49/167, F "Build seaward bank" over "Build the gate first": "your bot
+  should read this text lol").** The `Site` act kept striking a piece the
+  game refused. It now acts on the same refusal the player is shown, by its
+  cause, never by matching the shown words:
+  - **A yard's "X first"** (`yard::Refused`, its locale key
+    `shipyard.refused.*` / `hangar.refused.*`): the refusal names the part
+    wanted (`Refused::wants`: the gate, the rails, the floor, a dig piece,
+    the stage's parts). The bot's next-piece search takes only those pieces,
+    anywhere on the site, until none is left, and the bot walks to it.
+  - **"Cut down the tree first"** (`farm.tree_first`, counted by the dig
+    as `TREE_FIRST`): the bot runs `Fell` on the cell.
+  - **A good short** (`site.needs`, counted as `SITE_SHORT`): with
+    `--yard-kit yard`, the crate is stocked with the bill again, once per
+    shortage.
+  - A refused piece is never struck again while its refusal shows. Each
+    one goes in the readout: "game says: build the gate first, going to the
+    gate".
+- **Build(shipyard), run74: stalled on step 3, the gate (2026-12-04).**
+  `BOT_STUCK step=3 act="build caisson-gate at 1326167586/138 with hammer"
+  detector=no-change expected="piece of step 3 standing" observed="not
+  standing after 180 s"`.
+  - **Cause.** The gate is an edge piece on the basin's floor (layer 138):
+    its own cell is the seaward bank, still solid to the top (its sea-cut
+    digs wait on the gate), and its other side (`across`) is the dug basin.
+    The act walked to the piece's reference by distance along the ground
+    only, so it stood on the bank's top, 7 m over the gate, where F reaches
+    nothing.
+  - **Fix.** Each planned piece has a stand point. An edge piece (`across`
+    not its own cell) is struck from the `across` cell at the piece's
+    layer, inside the dug basin. Any other piece is struck from beside its
+    own place. The act walks to the stand point, and counts it reached only
+    within a metre along the ground and a metre and a half in height. It
+    then aims at the piece.
+  - **Caught sooner (coordinator, 2026-12-04).**
+    - *At plan time:* each reach step names its stand point ("reach
+      1326167586/138 from <across>/138"). The plan should also check that
+      the route reaches the stand and that F there reaches the piece,
+      height included, and refuse an unreachable stand as a plan error
+      before the bot moves. The stand is named now. The route and reach
+      check is planned (`bot-pathfinding`), not built.
+    - *The reach detector (built):* at the stand point, F must aim the
+      planned piece with the planned verb within 5 s. Otherwise BOT_STUCK
+      (`prompt-mismatch`) names the stand point and what F showed. The 180 s
+      no-change detector stays as the last net.
+  - **run75: the open side, not `across` (2026-12-04).** The gate's
+    `across` cell was the solid bank and its own cell the dug basin, so the
+    bot stood still on the bank's top, over its stand. The stand is now the
+    open side of the two at the piece's layer (air or water), read from the
+    world as it is.
+- **The plan's dry run (coordinator for the owner, 2026-12-04: stop
+  finding plan errors one live run at a time).** Before the bot's first
+  input, `bot_plan::dry::dry_run` checks every step of the site plan
+  against the loaded world, with the digs before each step taken out:
+  - a stand point is open, with head room and ground under it;
+  - F from it reaches the piece within the planner's reach, height
+    included;
+  - a route of walks, one-layer steps and drops leads to it from the last
+    stand, within two rings of the site;
+  - `yard::may_build` allows the piece at that step.
+  Each failing step goes into `plan-<goal>.txt` with its reason. The act
+  stops with BOT_STUCK (`off-plan`) unless there are none. The bot never
+  moves on a plan with a failing step.
+  - **First dry run, run77: 4 failing steps of 277**, all "no route" from
+    the basin floor (layer 138) up to stands on the rim (140 to 145). The
+    basin's sides are sheer. A player climbs out by a pillar, and blocks
+    placed in a site are scaffolding. So the route model gains the pillar
+    move (up a layer in place where the head has room). The act builds the
+    pillar with the shared get-out routine when its stand is over 1.2 m up
+    and it has not moved in 3 s.
+  - **Replaced (coordinator: no reacting): the climb is a planned step.**
+    The route model has no free pillar. Where the walk cannot reach a stand
+    above the floor, `plan_climbs` inserts one scaffold stair before that
+    step: heights 1, 2 .. n of dirt on a line of floor cells, the tallest
+    beside the stand's cell. Each is a step: "place scaffold dirt at
+    cell/layer xk, climb to layer". The stair stays, and later steps reuse
+    it, because the dry run routes over it by step-ups. The act walks onto
+    each base and runs `Pillar(k)`. A step not done in 180 s is BOT_STUCK
+    with its diagnosis, never a fallback.
+- **run82: the walk, not the plan (2026-12-04).** With zero dry-run
+  failures the bot still stalled on step 2, the gate. `BOT_STUCK step=2
+  ... detector=no-change ... not standing after 180 s`. The act walked with
+  the showcase's general `walk_to`, which plans its own legs and tunnels
+  ("digging through toward the goal"). It never took the drop into the
+  basin that the dry run had routed.
+  - **Fix.** The act walks the dry run's own route. Each piece step carries
+    the stand the dry run chose (`dry::stands`). The act asks
+    `dry::walk_path` for the route from its feet's block to that stand, on
+    the world as it is: walks, steps up of one with a jump, and drops. It
+    steers block by block and routes again only when off the route.
+  - No route is `BOT_STUCK ... detector=no-route`, never a tunnel.
+- **run84: water in the route model.** The bot spawned swimming in the sea
+  beside the yard. Its route dropped "through" the sea to the floor at 138,
+  which a swimmer cannot do, so it pressed W against the bank and stayed.
+  Water (a column's water block, as `feet_wet` reads it) now
+  floats the walker: a block at a water surface is
+  standable, and a drop through water is a dive (looking down and swimming;
+  run86: the basin is flooded, so the gate is struck from its floor under
+  water). Climbing out onto a bank is
+  the step-up move, with its jump.
+
+## Found 2026-12-04: a site piece built through the player
+
+The walker frozen at `yard-cp` stood inside a site piece's slab: the piece
+was built while the bot's body was in its block, and the dry run had chosen
+that very block as the stand. Two rules now:
+
+- **Build and push (replaces "Stand clear", owner, 2026-12-04: "stand clear
+  should not be a thing", "it should just build and push player").** F on a
+  site piece over the player's body builds it. The walker, finding no room
+  where it stands on its next tick, is pushed to the nearest open standing
+  spot, sideways or up, whichever push is shortest (`walking::free_standing`,
+  `swimming` 6.4), logged `PLAYER_PUSHED` with the distance. The refusal and
+  its key `site.stand_clear` are gone.
+- **The dry run's stands.** A stand is never one whose body blocks the piece
+  fills, and every built piece's filled blocks are solid for the stands and
+  routes of the steps after it
+  (`a_stand_is_never_inside_the_piece_it_builds_or_one_built_before`).
+
+The walker's footprint rescue (`swimming`, the same date) stays, for saves
+like `yard-cp` that already hold a body inside a piece.
+
+## 10b. A dig piece is dug with F and the right tool (owner, 2026-12-04)
+
+The owner: "rock = pickaxe, sand/soil = shovel", and "F should just use
+those tools if equipped". Before, F on a shipyard dig piece only marked an
+already open cell dug and otherwise said "Dig it with a pickaxe"; the cell
+was dug with the mouse.
+
+- **One tool rule.** `pbd_core::inventory::Tool::for_material(material)`: the
+  pickaxe for stone, rock and ore, the shovel for everything else (soil,
+  dirt, sand, gravel). The bot's `tool_for` and its build step call it; there
+  is no second copy. Pinned by `rock_takes_the_pickaxe_and_earth_the_shovel`.
+- **F digs with the game's own dig.** Held F on a dig piece whose block's
+  tool is in either hand sets `digging::SiteDig` to that hand, and
+  `dig_and_place` reads it as that hand's button held: the same break time,
+  stroke beat, crack overlay, drops, finds and durable edit as a click, and
+  `record_yard_dig` marks the piece dug when the cell clears. No parallel
+  dig. An open cell is still marked dug on the press.
+- **The wrong tool or none.** The press says `shipyard.needs_shovel`
+  ("Needs a shovel") or `shipyard.needs_pickaxe` ("Needs a pickaxe");
+  `shipyard.dig_with_pick` is gone.
+- **The prompt.** A dig piece is offered as `Act::Dig`, "Dig {thing}"
+  (`interact.act.dig`), not "Build".
+- **The bot** holds F at the stand with the tool `Tool::for_material` names, the
+  input a player now uses, not the left button.
+
+
+## The pump house works before the yard is finished (owner, 2026-12-04)
+
+The owner: "pump house should totally work without having to finish the
+whole thing". Until now the pump house's panel opened only once every
+piece of the yard was built (`yard::working`, decision 10), so a yard
+with five scaffold bays left could not flood or drain its dock.
+
+What the pump physically does (`dock::act`, `dock::work_water`): it lets
+the sea in through the sluices, pumps the basin dry, and opens and shuts
+the gate. That needs only three things, and nothing else of the yard:
+
+- the pump house itself;
+- the caisson gate, which holds the sea out of the basin;
+- every dock wall, which holds the basin's water in.
+
+`dock::pump_ready(pieces, built)` is that rule, one for the panel, the
+water's tick and the server. F on the pump house opens its panel once it
+holds; otherwise F names the first missing piece: "Build the gate first",
+"Build the dock walls first". Keel blocks, rails, the gantry, the office,
+the floor and the scaffolding do not stop the pump. The gantry, the
+office's ship builder and the coping lamps still wait for the whole yard,
+and say how many pieces are left ("5 yard pieces left", `building-planner`,
+"Where is the next piece"). Test: `dock::tests::the_pump_works_once_it_
+the_gate_and_the_walls_stand`.
+
+## The dock wall's top z-fights the coping ground (owner, 2026-12-04)
+
+The owner, at night at their yard (`yard-cp`, about 45.915 S 3.008 E):
+"z fighting", a speckled patch of stone and dark ground where the dock
+wall meets the coping.
+
+**Cause.** The coping is dug down to its layer `top`, so the ground's
+top there is `layer_altitude(top)`, the bottom of that layer
+(`column::layer_altitude`). A dock wall (`cut_yard.rs`, design 10) is
+three stepped prisms, and the top step's top was cut at exactly the same
+height, `plan_y(cell, top)`, and reaches `WALL_BACK_M` (0.6 m), plus 0.3 m
+past each corner, back over the coping cell. Over that strip the wall's
+stone cap and the terrain's top face are one plane, up-facing both, and
+the depth test picks between them per pixel. Ruled out: the water (the
+basin's water stands at sea level, a layer under the coping), the dug
+cell's side faces (the wall's face stands 0.05 m or more in front of the
+cell edge), and a ghost drawn over the built piece (the ghost is the
+site's, and goes when the piece is built).
+
+**Fix, at the source.** The top step's top stands `FLOOR_LIFT_M` (0.03 m)
+over the coping ground: the same lift, for the same reason, as the dock
+floor's top over the basin's dug floor. The lower steps are unchanged;
+the top step is 3 cm taller, which is all that changes in the picture. No
+depth bias. Test: `shipyard::tests::dock_wall_tops_clear_the_coping_ground`
+(every up-facing wall vertex near the coping height stands over it by
+more than half the lift; it fails on the flush top).
+
+## Walking the dock walls (owner, 2026-12-04)
+
+The owner: "walls of ship yard have no way for me to walk on them".
+
+**Cause.** A dock wall (`cut_yard.rs`, `Part::DockWall`) was cut as three
+stepped prisms, each a `Solid` and nothing else; the gate likewise one
+`Solid`. The walker's one collision path for built pieces (`Meets` in
+`walking.rs`, over `PlayerStructures`' `BuildingSolids`, which the bot's
+route model `passes` runs too) stands only on a piece's `Surface`s and
+treats a `Solid` as a wall with no top: `Solid::holds` lets feet already
+at its top through, but nothing ever puts the feet there, and a body over
+a solid with no ground under it sinks through it. So the wall's top was
+stood on only where the coping's terrain happened to be under the feet:
+the 5 cm overhang over the basin, the 0.3 m run past each corner, and any
+wall standing over coping ground lower than its top had no floor, and the
+walker dropped down its face. The 3 cm lift of the top step (the
+z-fighting fix above, `224024b1`) made it worse: the top's solid now
+stood 3 cm over the coping ground with only `Solid::holds`'s own 3 cm
+allowance and the 1.5 cm contact skin between a walker on the coping and
+a refused step. The gate's top was never a floor. Ruled out: the bot's
+cell model (`PieceBlocks` walls the basin-coping edge from the floor to
+the coping, which is the face; walking along the wall is walking the
+coping cells, which it already allows) and `Shape::filled_blocks` (the
+walker does not read it).
+
+**Fix, at the source, one path.** Each wall step and the gate is cut as
+what it is: a floor at its drawn top (`Surface::Floor`, the top step at
+the lifted height), and a solid face up to `TOP_STEP_UP_M` (0.1 m) under
+it. The band under the top is a step up, as a terrain ledge is, so a
+walker on the coping steps onto the top and off it at the walker's own
+climb, and below the band the face is still a wall from the basin. The
+mesh is unchanged. Both the walker and the bot's route model read these
+pieces through `Meets`, so they agree. No save changes: the cut is
+derived from the built pieces.
+
+Test: `shipyard::tests::a_walker_walks_on_the_dock_walls_and_the_gate`
+(for every wall: from the coping ground in onto the top, along its length
+and back off without being held, standing at the drawn top; the face
+held from the basin floor and a metre under the top; the gate's top
+stood on and its face held).
+
+## 17. The player pumps the dock out by hand (owner, 2026-12-04)
+
+The owner, 2026-12-04: "need to fix pump house so players can manually pump
+out the water themselves". Then, on the pump house panel's screenshot (a
+FLOODED dock, "Needs power or a hand at the pump" under its buttons): "also
+fix this horrendous ui to proper nineslice scaling".
+
+**What the pump did before (measured on the owner's save `yard-cp`).** The
+hand pump of design 16 was built: Drain set the works, and while the panel
+was open with F or the Pump plaque held, `run_pumps` took
+`hand_pump_cells_per_s` (1.5) cells a second. The save's journal holds the
+owner's eight presses of Drain (`rec @p shipyard-dock 1 1 (works:Drain)`)
+and one Open, and **not one water edit by the yard's author**: the pump
+never took a cell. The hand was only a held button with no beat, no sound,
+no motion and no level shown, and only after Drain had been pressed first; a
+click of Pump held for one frame moved a fortieth of a cell, and the basin
+reads FLOODED until its first cell goes. At 1.5 a second the 350-cell basin
+also wanted four minutes of a held key. Nothing in the panel said hold F,
+and nothing changed while it was held. The owner could not tell it was
+pumping, and it was not, in any way they could see. (The game was running
+for the owner's playtest, so the cause is read from the code and the
+journal, not reproduced in a bot run.)
+
+**Now, recommendation taken (ask only with screenshots):**
+
+1. **F held at the pump house works the pump by hand.** F on a built pump
+   house opens its panel, as before; held on, or held again with the panel
+   open, or the Pump plaque held, it pumps. Drain need not be pressed
+   first: the first stroke shuts the sluices and sets the works draining,
+   the dock's record written as the player's through the durable path.
+2. **Strokes on the hammer's beat.** The first stroke lands
+   `first_stroke_s` after the press, then one every `stroke_s`
+   (`building_planner.ron`, 0.23 s and 0.5 s: the mallet's and every
+   hammer's). Each stroke lifts a set volume out over the gate to the sea:
+   a basin layer's cells over `hand_strokes_per_layer`
+   (`blueprints.ron`, **24**: 50 cells a layer, about 2 a stroke). The
+   part of a cell left over carries to the next stroke, so a layer's 24
+   strokes lift exactly its 50 cells (`dock::stroke_cells`,
+   `dock::stroked`). The 7-deep basin is 168 strokes, about 85 s of F.
+3. **The real water.** The cells lifted are the basin's own water cells,
+   the top layer first (`dock::pump`, unchanged), written as air in the
+   tier the flow sim runs on (`apply_pumped`) and journaled under the
+   yard's author (`accept_water_by`), as the powered pump's are. The level
+   drops layer by layer through those cells; nothing cosmetic.
+4. **The readout.** The panel shows the basin's water in layers, "Water 5
+   layers" (`dock.water`, one/other), counted from the cells
+   (`dock::wet_layers`), four times a second while it is open.
+5. **Refused only for real reasons** (`dock::hand_stroke`): the gate open
+   to the sea, which would only refill it, "Shut the gate first"
+   (`dock.refused.shut_first`, the panel's own word for the gate); the
+   basin already dry, "The dock is dry" (`dock.refused.dry`, which Drain
+   also says now). The pump's own readiness (the house, the gate and the
+   walls built) still comes first.
+6. **Survival.** Each stroke costs `pump_stroke_pts` stamina
+   (`survival.ron`, **0.5**), a `Burst::PumpStroke` through the server's
+   `survival_act`, as a jump or a throw is. Explorer worlds spend nothing.
+7. **The hand rate is gone.** `hand_pump_cells_per_s` is replaced by
+   `hand_strokes_per_layer`; `pump_rate` is the powered share alone, and
+   the panel's words when draining with nothing at the pump say "Hold F at
+   the pump" (`dock.needs_work`). No save changes: the dock's record and
+   its `Works` are unchanged, and the preset fields are data.
+8. **Flooding is unchanged**: Flood's sluices and the gate as design 16.
+9. **Powered pumping comes later.** A water mill or windmill on the
+   shafts and gearboxes of `early-power` sets the pump house's share
+   (`DockDrives::set_share`, design 16 point 5); nothing feeds it yet.
+
+**The pumping motion is owed, not reused.** The held motions in the game
+are a tool's swing (the hammer's strike, the dig strokes), the bare fist's
+punch, the rod's cast and the oars' row. None is a hand working a pump
+handle: the hammer would show a hammer swung at nothing, the fist a punch.
+A pump handle's stroke (both hands down on the handle on the beat, up on
+the off-beat) is a new motion, and motion is mocked up beside today's
+before the game changes (the `animation` skill). Until then the strokes are
+read from the readout and the falling water.
+
+### The panel's 9-slice (the owner's "horrendous ui")
+
+**Found.** The kit's 9-slice is set up as designed: pieces baked for the
+whole-number UI scale, corners capped at their native size
+(`max_corner_scale` one over the scale), sides stretched along their length
+only. But when the window's height crosses a scale step after the panels
+are built (a window opened at 900 and maximised to 1440, or moved to
+another screen), `ui_kit::follow_window` bakes the kit again at the new
+scale and re-slices **only the nodes marked `KitPiece`**. Most panels'
+frames are spawned with `kit.nine(...)` alone: their image is the new bake
+but their slicer keeps the old scale's margins, so the corners are cut
+across the wrong texels, the bevels come out uneven and the rim smears.
+Unmarked 9-slices (all shared by the same bug): the pump house and gantry
+panel, the boat panel, build mode's hint, the construction site panel, the
+craft panels, the forge, the kitchen, the growth tree, the hangar screen,
+the join page, the missions panel and mission tree, the pack's panels, the
+path picker, the planner, the ship builder, the survival panels and the
+death screen, the town plan, and the loading screen.
+
+**Fixed in the shared place.** `follow_window` re-slices every sliced kit
+node, marked or not, finding an unmarked node's piece by its image
+(`UiKit::key_of`). One change, every panel above.
+
+**The pump house panel itself:**
+- the line under the lintel that said "Pump house" again is cut; the
+  lintel carries the title (the gantry's when the panel is on it);
+- its X sits inside the frame's top-right corner (`menu::lintel_inside`)
+  instead of overhanging it. Other panels keep the corner X of
+  `stone-and-wood-ui` until the owner says otherwise;
+- the four actions sit in two even columns and Pump across both, so no
+  plaque is left alone on a wrapped row;
+- the frame stays sized to its content.
+
+Proof in the cloud sense (unit and app tests): core tests that a stroke
+lifts a layer's cells over its strokes with the carry exact, that the hand
+stroke is refused only for an open gate or a dry basin, that strokes drop
+the level a layer at a time in the gate's test row and that the shipped
+basin is 60 to 120 s at the hammer's beat; the app test that a hand stroke
+is refused with the gate open, allowed shut, and that twelve strokes lift
+25 cells of the top layer, 24 empty it and the readout falls a layer, under
+the yard's author and back after a reload; the desktop tests that strokes
+land on the beat and that F or the Pump plaque held is a hand at the pump;
+the UI kit test that a rescale re-slices a marked and an unmarked panel.
+How it plays and the panel's before-and-after stills are the desktop
+session's (the game was open for the owner's playtest while this was
+written).
+
+Capture instrument: `--menu pump` (and `--menu crane`) loads a world and,
+once it settles, opens the pump house panel (or crane mode) of the shipyard
+nearest the eye, for stills only (`desktop/yard_capture.rs`).
+
+## 18. A ship is hammered together in the dock, one layer at a time (owner, 2026-12-05)
+
+The owner: "player still has to go hammer the boat together", then "hammering
+boat: 1 layer at a time" and "only when the lowest layer is complete does the
+game allow you to hammer the next one".
+
+**How it worked.** Lay down in the builder (`pbd_app::ships::lay_down`) took
+the whole bill of blocks from the pack (none in debug mode) and wrote the
+finished ship record on the keel blocks at once. Nothing was struck.
+
+**How it works now.** Lay down sets the design out as a ship site
+(`pbd_core::vehicle::hex_ship::build::ShipSite`, `pbd_app::ships::set_out`):
+the same yard, dock-dry, occupancy and design checks as before, but nothing
+taken from the pack. Each layer of the design is one piece:
+
+- **Order.** Layers are struck from the keel up: only the lowest unbuilt
+  layer is ever struck (`build::may_strike`), so nothing floats. F aimed at
+  any layer of the site works that lowest layer, as F on any cell of a dig
+  works the nearest (the owner, 2026-12-05: "instead of this message pop up
+  'finish layer below' just build it bro"; the refusal and its
+  `ship.site.layer_below` key are gone). Its strokes and the stroke
+  feedback land on that layer. Its reach is measured from the eye to the
+  nearest of its cells (`ships::strike_target`); out of reach, F says "Too
+  far" and the NEXT PIECE tick and the marker point at it. Test:
+  `f_on_an_upper_layer_strikes_the_lowest`.
+- **Tool.** By the layer's material, as every site piece (`hammers` design
+  0): the mallet where most of its cells are stone blocks (a block whose
+  recipe's largest input is stone, the ballast), a hammer otherwise
+  (`build::layer_tool`); the best unbroken one carried, `hammer::best_striker`.
+- **Strokes.** `ships.ron` `build: (layer_strokes: 2, cells_per_stroke: 6)`:
+  two strokes and one more for each six cells, times the tool's share in
+  `building_planner.ron` (`hammer_strokes`) through `hammer::strokes_for`, on
+  the site's own beat (`first_stroke_s`, `stroke_s`) and `StrikeClock`.
+- **Materials.** The layer's full bill of blocks, from the yard's supply
+  crate first and the pack for the rest (`supply_of`, `split_goods`,
+  `take_from_hold`, `take_goods`, free in debug mode), taken on the placing
+  stroke only.
+- **Shown.** The built layers drawn as the ship's own cells (lit as the
+  terrain is); the lowest unbuilt layer in the sites' ready ghost and the
+  rest in their waiting ghost, the same materials, dimmed and pulsed with
+  every site's. The hammer marker and the compass's NEXT PIECE tick point
+  at the lowest unbuilt layer's middle only.
+- **Complete.** Striking the last layer removes the site and writes the
+  ship's record in the same write (`ships::strike_layer`): the ship enters
+  the world as a laid-down one did, resting on the keel blocks, ready to
+  float when the dock floods.
+- **Not a ship before.** A site is not a `HexShip`: it is not stepped,
+  floated, walked as a deck or boarded. **The dock refuses to flood while
+  a ship is being built in it** (`dock::Refused::ShipUnbuilt`, "Finish the
+  ship first"), the simpler of the two rules (no water round ghosts, no
+  half a hull to float). Recommendation taken (ask only with screenshots).
+- **Changed mid-build.** Lay down again with a site in the dock takes the
+  new design over it (`ShipSite::redesign`): the built layers that the new
+  design keeps cell for cell, from the lowest up, stay built; the first
+  changed layer and every one above are ghosts again, and the blocks of any
+  built layer no longer standing go back to the pack (none in debug mode,
+  which took none), refused with "No room in the pack" if they do not fit.
+  The same shape as a building-planner site edited mid-build.
+- **Durable.** Sites are kept in the ships file beside the ships
+  (`ShipFile::sites`, `#[serde(default)]`, skipped when empty), written whole
+  with the pack's line through `WorldSave::record_pack` and `snapshot_ships`
+  at every set-out and every struck layer. A ships file from before has no
+  sites and reads unchanged; a ship already laid down whole in an old save
+  stays a ship.
+
+**Why not a planet `Piece`.** Building-site pieces are keyed on the planet's
+cells (`Shape`, charted on a `Patch`), and the ship's cells are in its own
+frame, turned along the keel line. The ship site reuses the site system's
+rules and resources (striker, strokes, clock, goods, supply crate, wear, the
+shown stroke, the ghost materials, the markers and the tick) and keeps only
+its aim (a ray against its own cells) and its record of its own. The
+construction strike runs first; the ship site's strike acts only when no
+planet piece is aimed.
+
+Tests: `build_tests` in `hex_ship::build` (one piece per layer, the
+order rule, a half-built site is no ship and the last layer makes one, the
+bill and strokes, a redesign), `ships::tests` (set out, struck to a ship,
+the dock refusing to flood), the locale test. In-game feel for the desktop
+session's playtest.
+
+**Built layers are stood on (owner, 2026-12-05: "built ship layers is
+missing collision, please let me stand").** The first build drew the built
+layers but gave them no collision, so the walker fell through. A site's
+built layers are now a deck on the walker's one deck path, the same as a
+finished ship's: `ships::move_ship_decks` keeps a `ShipDecks` entry for
+every site with a built layer, its solids cut by `cut_deck` from the built
+layers only (`ShipSite::split`) in the site's turned frame
+(`ships::site_frame`), keyed by a small `SiteDeck` entity. `Meets`,
+`WalkWorld` and the bot's route model all read `ShipDecks`, so they agree
+with no new path. The ghost layers are not cut, so they are walked
+through. When a layer is struck the deck is cut again in the same step.
+When the last layer makes the ship, the site's deck stays until the
+ship's own deck is in the list at the same frame origin, and both change
+over in one step: no gap and no double deck.
+
+Tests: `a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost`
+(walking) and `a_sites_built_layers_are_a_deck_handed_to_the_ship` (ships).
+
+## The dock's walls hold its water (owner, 2026-12-05)
+
+The owner, at night in their drained basin (`yard-cp`): "water rendering not
+working right here", "this area where there's water isn't fully drained",
+"the water surface hexes", "also a wall on the shipyard is missing". From the
+basin floor: hex-celled water tops overhead, a vertical face of water where a
+dock wall should be beside the gate, a flowing sheet over the floor, and the
+underwater tint on the lower walls.
+
+**Measured, not guessed: the save's own cells.** The final material of every
+basin cell, read back from `saves/yard-cp/edits.v1.log` (read only; the
+basin is layers 138 to 144, the sea's first air layer 145):
+- the pump took every one of the 350 basin cells (50 cells, 7 layers) to air,
+  journaled under the yard;
+- AFTER that the water rule wrote water back in: the two seaward basin cells
+  of the first row (`1326159394`, `1326159395`) hold falling water (79) from
+  layer 139 to 143, and the whole floor layer 138 holds flowing water at
+  levels 64 to 71, a slope running away from that corner;
+- the cell beyond the row's seaward end, `1326159396`, is not a basin cell:
+  it is the coping's corner by the gate (its basin neighbours are not all
+  seaward, so the layout makes it coping, not mouth). It was sand; the sea
+  reached it, its sand fell (`falling-sand`, `@wsand` edits at layers 138 to
+  144) and the rule made it still water from 138 to 143. That is the wall of
+  water the owner saw, and the hex tops overhead are the falling cells' and
+  its own.
+
+**The cause.** Only the gate's edges were closed to the water
+(`dock::closed_edges`). The dock walls (`DockWall`, on each basin-coping
+edge) were drawn pieces, but the rule saw open edges there; the coping is the
+ground the yard stands on. Where that ground is sand by the sea, it slumps,
+the sea stands in the corner cell, and from there it pours round the shut
+gate into the basin, faster than a hand pump lifts it. So the basin never
+drained there, and the water drawn was real water the rule kept making: the
+sim and the mesher were both right about the cells; the cells were wrong.
+
+**Why it looked like a timer** (owner: "must be a timer or something"):
+every leaked cell in the log is the flow rule's (`@wwater:flow/0`), none
+the yard's; no sluice, tide or reload wrote one. The pump's cells do not
+queue the rule (`apply_pumped`), so a drained basin sits still until
+something wakes the rule beside the slumped corner (a tier rebuild queues
+every edited water cell, or a neighbour's flow), and then the sea comes
+round the gate at a cell a tick (one a second).
+
+This is a correctness bug, not a look change: nothing about how falling water
+is drawn changes, so the waterfall rule's mockup does not apply.
+
+**The fix.** Every edge round the basin is a dock wall's or the gate's
+(`Layout::wall_edges` with `gate_edges`), and each BUILT dock wall's edge
+is closed to the water at every layer whatever the works (`dock::gates`
+through `dock::wall_barriers`, read from the built `DockWall` pieces, into
+the one closed-edge set the rule's `water_sides_of` already reads for the
+gate), so a fully built dock with its gate shut is watertight and water
+crosses into or out of it only through the gate. A wall not built, or taken
+down, is no barrier, and leaks at that edge. The gate's own edges open and close as before. In `yard-cp` the leaked
+water then has no source: queued at the build as edited water, the falling
+and flowing cells dry by the rule, and the pump lifts what stands.
+
+Proven by `every_edge_round_the_basin_is_a_wall_or_the_gate` (pbd-core: the
+two edge sets cover the basin's ring and the wall edges are the `DockWall`
+pieces') and `the_pump_house_works_the_dock_and_it_comes_back` (the walls'
+edges closed with the gate shut, and still closed with it open). The
+underwater tint and the sea's sheet already follow the columns
+(`dry-holes`); over a drained basin they were drawing the leaked water.
+Stills of the basin before and after are owed by the desktop once the game
+is closed.
+
+**After the walls held (owner, 2026-12-05, "water rendering in empty bay").**
+The save then holds no water in the basin's own layers (138 to 144 all
+air); what is left is real and outside them:
+- the sea standing in the coping cells beyond the walls (`1326159396`, the
+  `132617986x` row and others, up to the sea's top layer), now held by the
+  closed wall edges;
+- a few cells the player dug under the dock floor (layers 136 and 137 of
+  basin cells), which filled before the walls held and sit under the floor.
+
+The teal sheets standing in the drained basin were the mesher's: it drew a
+cell's sides from `sides_of`, which ignores closed edges, so the sea held
+behind a wall drew a full water side into the dry basin across the wall,
+with the water pass's refraction on it. The mesher now frames a cell with
+`water_sides_of` (as the rule does), so no side, corner or top level is
+taken across a closed edge (`water_flow::CellFrame`, `drawn_top_m`).
+Proven by `water_behind_a_closed_edge_draws_no_side_across_it`.
+
+Build ghosts (owner, the same day: "blueprint not rendering on top of
+water pass"): every ghost is `AlphaMode::Blend`, which raises the scene's
+alpha over dry ground to the ghost's own, and the water compose takes the
+alpha as "water may stand here" (`dry-holes` design 10), so a ghost below
+the sea's level over a drained basin was tinted and warped as water. The
+terrain writes only nought or one, and a ghost over wet ground leaves one,
+so the compose now takes a pixel for wet only where the alpha is whole
+(`step(0.999, scene.a)` in `water.wgsl`'s compose): every ghost, site,
+ship site, planner or build mode, is seen through air over dry ground and
+through the water over wet ground, with no change to the ghosts' own
+materials. The teal slabs high over the dock were the ship site's waiting
+ghost layers (its mast and sails), in the blueprint tint, not water.
+
+### The gauge and the lever (owner, 2026-12-05)
+
+The owner played the panel (DRAINING, "Water 6 layers", the five buttons,
+"Hold F at the pump") and asked for two changes, in the UI only, with no
+hand animation: a gauge of the basin's water, and "I need to hold pump to
+squeeze the pump down, let go of F for the lever to go up and press F again
+to push it down". So the hammer-beat repeat of point 2 above is replaced:
+
+1. **A press-and-release lever** (`dock::PumpLever`, one rule in core).
+   F held at the open pump house (or the Pump plaque held) pushes the lever
+   down over `lever_down_s`; at the bottom one stroke lands and lifts its
+   water. Held on there it does nothing more: the lever is spent until F is
+   let go. Let go, it rises over `lever_rise_s` and is armed again, so a
+   press before it is fully up pushes down from where it is. The panel's
+   F that opened it counts as the first press.
+2. **The times in RON** (`blueprints.ron`, recommendation taken, ask only
+   with screenshots): `lever_down_s` **0.35**, `lever_rise_s` **0.25**,
+   `hand_strokes_per_layer` still **24**. At a steady rhythm a stroke is
+   0.6 s, so the 7-deep basin's 168 strokes take about 100 s, inside the
+   60 to 120 s asked for; the water per stroke is unchanged.
+3. **The gauge**: a column beside the buttons, the kit's `scroll-track`
+   well filled from the bottom with its `fill-breath` water fill to the
+   basin's wet layers over its layers (`dock::gauge`), in whole native
+   pixels (68 px of fill at full), read four times a second with the
+   "Water N layers" line, so it falls and rises live.
+4. **The lever**: a second `scroll-track` slot beside the gauge with the
+   kit's `slider-knob` as the handle, moved down and up with the lever, in
+   whole native pixels. No new art: the kit's pieces fit.
+5. **The footer** says "Press F to pump" (`dock.needs_work`) when the dock
+   drains and nothing works it.
+6. Stamina is still one `Burst::PumpStroke` a stroke in Survival.
+
+Tests: core `a_stroke_needs_a_press_a_release_and_a_press` (holding gives
+one stroke, a release re-arms, a press mid-rise goes down from there, one
+stroke a press-and-release cycle) and `the_gauge_reads_the_wet_layers`, and
+the shipped basin's time now from the lever's times; the desktop's
+`f_pushes_the_lever_down_and_letting_go_lets_it_rise` (the lever down and
+held, then risen, and the handle and gauge at whole pixels).
+
+**A pull drains a layer (owner, 2026-12-05: "each lever pull should drain
+a layer").** `hand_strokes_per_layer` is **1**: one full pull, the lever to
+the bottom, lifts the basin's top layer, all its cells at once, and the
+gauge falls a layer. The 7-deep basin is 7 pulls; the 60 to 120 s target of
+point 2 is dropped, and the lever's times (`lever_down_s` 0.35,
+`lever_rise_s` 0.25) set only the feel. A pull lifts a layer's worth of
+cells from the top down, so after a mill's share has taken part of the top
+layer, a pull finishes it and takes the rest from the layer under it.
+Survival: `pump_stroke_pts` **5.0** a pull, a hard effort now that each one
+moves a layer (recommendation taken, ask only with screenshots). The app
+test now has one pull lift the 50 cells of the top layer and the next the
+layer under it, the readout falling 7, 6, 5.
+
+## 19. The yard's props unlit at night, the coping lamps dead (owner, 2026-12-05)
+
+The owner, at night at yard-cp (about 46.04 S 2.63 E): "elements not lit:
+gate, pump house, workyard, also the lamps are not emitting a light halo
+like the torch does". The sandstone coping, the dock walls and the ground by
+the lamps take the lamps' light; the gate, the pump house, the office, the
+gantry and the keel blocks stay flat dark, and the lamp heads look dead.
+
+**Finding 1: the plot props bake their light from the wrong places.** Every
+prop a cut places (the gate, the keel blocks, the pump house, the office,
+the hangars' props, and the wall props beside them) is drawn under its
+plot's root, which carries `LitByField` and `LitLikeTerrain`, and each mesh
+carries a `BakedField`, so it is baked vertex by vertex as a town's outside
+is (`field_light::bake_town_outsides`). That bake reads each vertex's
+position as planet-local, as a plot's own meshes are. But a prop is one
+shared mesh in the prop's own frame (a few metres round its foot), placed
+by its holder's transform. So every vertex was baked at `up * ground` for
+`up` the direction of a point near the planet's centre: the field read at
+scattered places across the world, in no relation to the yard, the same
+bake written into the one mesh every instance shares. At night that reads
+no sky and no lamp: dark. Fixed by giving each placed prop its own mesh
+with its holder's transform baked into its vertices (positions placed,
+normals turned by the inverse scale), spawned straight under the plot's
+root, so its positions are planet-local as the bake expects
+(`builds::placed`).
+
+**Finding 2: the lamps' glass and the windows lose their glow.**
+`yard_props::glow_at_night` raises the emissive of the props' plain
+`StandardMaterial`s at night. But every one is under a `LitByField` root,
+and `take_the_field` swaps it for a field-lit copy made once; and a
+terrain-lit mesh's emissive is dropped unless its root carries
+`GlowsAtNight`. So the glass never burned. Fixed: the glowing materials
+carry their full night emissive from the start, the coping lamps' roots
+and the plot props' holders carry `GlowsAtNight`, and the shader burns it
+by the night's share (`field_lit.wgsl`), as Metropoline's windows do; the
+CPU system is gone. The lamp glass burns at the terrain lanterns' own HDR
+glow, `(1.0, 0.80, 0.46) * lamp_glow` (6.0, `config.rs`), so the lite
+bloom gives it the same halo a lantern block and a torch's flame have; the
+windows keep 2.5.
+
+**The light the lamps cast was already right.** A finished yard's coping
+lamps are lamps in the cell light field (`planet_column`, "a finished
+shipyard's coping lamp"), which is the light on the coping and the ground
+round them. No Bevy point light is added; the fix costs nothing a frame
+beyond the props' own meshes, which were drawn before (a few thousand
+vertices more memory for the per-instance meshes, baked once).
+
+The gantry and the lamps themselves are drawn on their own roots (they
+move, or are placed per frame) and are lit at their bounds' corners, not
+baked; the night stills that check them are owed (the build at the time
+started on a crash in unrelated in-progress UI work), for the desktop
+session.
+
+**The pump's own pictures (owner, 2026-12-05: "needs a custom pump image,
+not the scrollbar lol").** The gauge and the lever stop borrowing the kit's
+scroll bar. `tools/art/ui_pump.py` draws them as pixel art in the kit's
+ramps (STONE, IRON, WOOD, BREATH), with the stone ink for the 1 px outline
+and flat tones lit from the top left. They are written at the kit's 8
+render px a native px, listed in `assets/ui/slices.json` and in the kit's
+`STONE` list so they load:
+- `pump-body`, 32 x 48: a cast-iron hand pump banded on a stone plinth,
+  its spout to the right and the handle's pin on its cap;
+- `pump-handle-up`, `-mid`, `-down`, 32 x 48 on the body's canvas: the
+  long oak handle alone, drawn over the body. The panel shows the frame
+  for the lever's travel (`handle_frame`): down while F is held, rising on
+  release;
+- `pump-tank-0` to `pump-tank-7`, 24 x 48: the basin as a stone well cut
+  open, a tick on its wall at every layer, and water filled band by band
+  from the floor with a bright surface line. The panel shows the frame
+  for the wet layers (`tank_frame`).
+The basin and the pump sit side by side at native size, left of the
+buttons, which are unchanged. The first gauge named `scroll-track`,
+`fill-breath` and a stone `slider-knob`, which are not loaded, and the game
+panicked at startup (fixed in `f6d68bf1`). So the kit's test that every
+piece the code names is in `slices.json` now also requires it in `STONE`
+or `OAK`, and `every_pump_picture_is_in_the_kit` checks each pump picture's
+name, list and size. Recommendation taken (ask only with screenshots): the
+art and its three handle frames.
+
+## 21. The crane carries the builder (owner, 2026-12-05)
+
+The owner, on a sloop site whose mast, yard and sail layers stand far over
+the hull: "I can't hammer the mast so there needs to be a way to either:
+let player climb masts/sails or use the crane to do it", then "when using
+the crane, camera should be hovering over the shipyard so I can use
+wasd/shift ctrl", and the keys: F builds with the crane, Tab leaves it.
+
+**What was there.** A ship site is struck one layer at a time from the
+keel up (design 18), with F from the eye within the site's reach (5 m).
+The hull's layers are stood on, but a mast's layers rise ten to twenty
+metres over the basin's floor, above anything the player can stand on, so
+the first mast layer could never be struck and the ship never finished.
+The gantry crane (design 11) only ran along its rails and its trolley
+across, from its panel's four held buttons; its hook hung at one height.
+
+**What changes.**
+
+- **The hook moves up and down.** `gantry::Place` gains `hook_m`, the
+  hook's platform above the basin's floor, held between the floor and the
+  preset's `gantry_hook_top_m` (20 m) and moved at `gantry_hook_m_s`
+  (1.5 m/s) by the lever's new `lift` (`gantry::drive`). The gantry still
+  runs only along its rails and its trolley only across the basin's outer
+  rows: `Travel::hold` stops all three at their ends.
+- **Crane mode.** "Work the crane" on the gantry's panel (F at the
+  gantry's lever opens it, as before) switches to a crane view. The
+  walker stays where it stood, still and held; it is not carried, so no
+  floor moves under it and there is nothing for the walker's collision or
+  the route model to meet. (The brief's first shape, a platform the
+  walker rides, gave way to the owner's camera: a platform that is a
+  walker floor stays a possible later step, on the shared deck path, if
+  the owner wants to ride it.)
+- **The crane camera.** Hovering above and behind the dock: from the
+  gantry's landward end, 14 m over the coping and 12 m back from the
+  hook along the rails, looking at the hook. It follows the hook as it
+  moves. The mouse turns it within limits: yaw 60 degrees either side of
+  down the dock, pitch 25 to 75 degrees down, raw displacement with no
+  easing. This is its own camera mode: the first-person rule of raw mouse
+  look with no smoothing still holds for the walker's view, and is
+  unaffected. Recommendation taken (ask only with screenshots).
+- **The keys, through the game's bindings.** A new controls group,
+  `crane`, live only in crane mode (`Live::Crane`), so the remap and the
+  controls page treat it as every other group: W/S along the rails, A/D
+  the trolley across, Shift raises the hook, Ctrl lowers it, F builds,
+  Tab leaves. Its readers read the default keys, which the remap sets from
+  any rebind. While crane mode is live the on-foot group is not, so W does
+  not also walk.
+- **F builds at the hook.** F strikes the site's lowest unbuilt layer
+  when it is within the site's reach (5 m) of the hook's platform,
+  measured from the hook instead of the eye (`gantry::hook_reaches`: the
+  height from the platform to the layer's span and the plan distance from
+  the hook to the layer's middle). Everything else about the stroke is
+  design 18's: the order, the tool from the pack, the strokes on the
+  site's beat, the materials from the supply crate and the pack, the
+  durable write. Out of reach it says the site's usual "Too far".
+- **Tab leaves.** The camera goes back to the walker's eye where it was
+  left, looking where it looked. (Not Esc, which keeps opening the pause
+  menu, and not F, which builds.)
+- **Button prompts.** While crane mode is live, a small group of key caps
+  in the HUD's lower left, clear of the compass and the hotbar: the UI
+  kit's `key` piece with the bound key's name (`{key:...}`) and a short
+  label from the locale: Move, Raise, Lower, Build, Leave
+  (`crane.move`, `crane.raise`, `crane.lower`, `crane.build`,
+  `crane.leave`).
+- **The hook is drawn.** The rope's scale follows `hook_m`, the hook
+  hangs at its foot, with the small plank cradle under it lit by the
+  field as every yard prop.
+- **Survival.** The walker is not carried, so nothing falls. Building
+  from the crane costs the stroke's stamina as building by hand does.
+- **Durable.** The hook's height saves in the dock's record beside the
+  gantry's place (`Dock::gantry_hook_cm`, `#[serde(default)]`, written
+  when the crane is left as the gantry's place is). A record from before
+  has none and hangs the hook at the top, where it was drawn, so a save
+  opens unchanged.
+
+**The bot.** The planner gets a "work crane" move later: where a ship
+site's next layer is out of reach of every stand the route model knows,
+it plans walking to the gantry's lever, crane mode, driving the hook over
+the layer's middle to within reach, F to the layer's strokes, and Tab.
+Not in this change; until it lands, a bot building a ship stops at the
+first layer out of reach with a `SHOWCASE_STALL` naming it.
+
+**Follow-on: climbing a built mast.** Once built, a mast could be climbed
+as the staging's upright ladder is (`Surface::Ladder`, design 20). The
+ladder surface is still being landed by its own agent (uncommitted when
+this was written), so the mast's ladder is a short follow-on task (21.6),
+not this change: a built mast layer's cells cut a `Surface::Ladder` up the
+mast's aft face in `deck::solids`, so the walker and the route model
+read it through the one deck path.
+
+**Built.** First the core (`97667dee`): the hook's travel and drive, the
+reach rule, the preset's two numbers and the record's field. Then crane
+mode (`desktop/crane.rs`), with these choices as built (recommendation
+taken, ask only with screenshots):
+- **The hook's top is 16 m** over the basin's floor, not 20: the baked
+  gantry's girders stand 8.75 m over its rails and the rails 8 m over the
+  floor, so the hook hangs under the girders. A mast layer up to about
+  21 m is in reach.
+- **The camera is the architecture view's** (`BuildView`, with a `crane`
+  flag so build mode leaves it alone): it eases toward the hook and holds
+  the walker's pose, which Tab hands back unchanged. The mouse turns it by
+  a right drag, as build mode's does, within the limits above.
+- **No new controls group.** The crane reads its keys as their on-foot
+  defaults after the remap (W, A, S, D, Shift, F, and Tab, the pack's
+  second key), so a player's rebinds hold, and then takes the keyboard for
+  the frame so the pack, build mode and the click see nothing. Ctrl is no
+  on-foot slot, so it is fixed. The prompts name the key bound in each
+  default's place (`crane::bound`). A `crane` group with its own `Live`
+  context, rebindable apart from walking, is left for the controls
+  page's next change.
+- **F from the hook** is `ships::hook_target`: the nearest site's lowest
+  unbuilt layer, `Ok` within the site's reach of the platform. The stroke
+  is design 18's own (`ship_site::strike` with the crane's F).
+- **The hook is drawn at its height**, the rope scaled from the drum to
+  it (`dock::HookDrop`). The cradle is not drawn yet: it needs a baked
+  model (21.5).
+
+Tests: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends` (riding
+the crane raises the hook to a mast layer's reach, from the floor it does
+not), `the_gantry_stays_on_its_rails` (every lever, every place inside
+its travel), `the_gantry_runs_its_rails_and_stops_at_the_ends`, and the
+dock record's old-save read.
+## 20. Climbing out of the basin: the staging's ladder (owner, 2026-12-05)
+
+The owner: "I should also be able to climb out the ladder portion of the
+yard too", pointing from the basin floor at the staging: the poles, the
+board walks at two heights and the slanted ladders between them.
+
+**What was there.** The staging is the planner's scaffold
+(`building::scaffold`), cut once per board walk (`YardPreset::walks`,
+every `walk_layers` = 3 from the floor: walks at 3 m and 6 m, the coping
+at 8 m). Each walk's cut put its stair ladder (`Surface::Flight`, 0.25 m
+rises on 0.22 m runs) off the *same* first bay, from the dock floor up to
+that walk. A flight is boxed down to its base, so the 6 m ladder's box
+swallowed the 3 m one: only the 6 m walk was reachable, and nothing at all
+went from it to the coping, 2 m higher. The dock wall's three steps rise
+2.7 m each. The basin could not be left on foot; no ladder in the game was
+climbable as a ladder, only walked as a steep stair. There was no rope,
+vine or ladder climbing anywhere (searched "ladder" and "climb": the water
+climb of `swimming` 4 and the scaffold's flight are all there is).
+
+**What changes.**
+
+- **An upright ladder, `Surface::Ladder`.** A surface that holds no
+  floor: its rails' plan line (`at`), the side it is climbed from
+  (`face`), its half width, its feet's span (`bottom`, `top`) and the
+  `landing` stepped off onto at the top. `Surface::grip` is the one rule
+  of who holds it: a body whose feet are within 0.35 m of the held line
+  (0.35 m out from the rails), across its width, its feet from half a metre
+  under its foot to its top; at the top it is also taken hold of from the
+  landing behind it, to climb down. The walker (`walking::ladder_step`)
+  and the bot's route model (`WalkQuery::passes`) both ask it.
+- **The walker on a ladder.** Moving toward the ladder's face climbs,
+  away from it climbs down, at 1.6 m/s: a walker on the ground facing it
+  and pressing W walks up it, and one on the landing walking out over it
+  goes down it. Held, the body is placed on the ladder each tick, its
+  speed nought and counted as standing, so no fall is read off it. At the
+  top it steps off onto the landing with the water climb's eased rise and
+  step (`Climb`); Space near the top does the same, and Space lower down
+  lets go. Going down, it lets go where the feet meet a floor or the
+  ground. It works the same from the water: a swimmer pressing toward a
+  ladder takes hold and climbs out, which is how a flooded basin, whose
+  walls no swimmer climbs, is left.
+- **Survival.** Climbing a ladder costs stamina as any climb does
+  (`stamina.spend.climb_pts_per_m`): the survival tick counts every metre
+  risen on a ladder, where a step up counts only rises over 0.2 m a tick. A
+  winded climber (`survival-mode` design 12, `can_climb_out` off) hangs on
+  and can only go down.
+- **The staging gets one upright ladder, floor to coping.** Off the board
+  walks' outer edge of the built bay with the lowest cell
+  (`scaffold::staging_ladder_bay`, the one rule the cut and the route model
+  read), its rails two poles and its rungs plank, in the scaffold's own
+  textures, stepped off onto the dock wall's top behind it
+  (`scaffold::staging_ladder`). Each walk's stair ladder now goes off a
+  different bay (`scaffold_laddered`), so no flight stands inside another,
+  and none off the upright ladder's bay.
+- **The bot.** `PieceBlocks` knows the ladder's blocks (over the bay's
+  block, up to the coping); the route model moves a layer up or down
+  between two of them only where the walker itself says it holds there
+  (`passes` asked on one cell, never short-cut by the plan's digs), and
+  off the top onto the landing where `passes` says so. So a route out of
+  the basin goes up the ladder, and the route model and the walker agree.
+  Driving the bot's keys up a ladder (facing it and holding W) is the
+  desktop's playtest.
+
+Recommendation taken (ask only with screenshots): one upright ladder per
+yard, rather than one per bay; pressing away climbs down rather than
+letting go, so a ladder can be gone down at all, with Space to let go.
+
+**One-way platforms (owner, 2026-12-05).** "Like old school nintendo
+games, you can jump up and your head would go through a platform but your
+feet would land on it." A scaffold's boards (the yard's staging and a
+house's scaffold alike) are no longer solids but `Surface::Platform`: a
+convex outline and a top. `BuildingSolids::stand_in` takes its top as a
+floor within the walker's reach, as any floor, and never as a ceiling,
+and it is in no solid, so a body under it walks and jumps freely and its
+head passes up through it; feet that come down onto it stand on it, and
+walking off its side falls. The route model reads it through the same
+`stand` (`WalkQuery::piece_solid`): the platform's block is stood on and
+the block under it is open. The walks are 3 m apart and a jump rises
+about 2.9 m, so a bay's walks are still reached by its stairs and the
+upright ladder; a jump reaches a platform where one stands within it. No
+drop-through on a down key (recommendation taken, ask only with
+screenshots: the ladder is the way down).
+
+## 21b. Nothing in hand under the crane's view (2026-12-05)
+
+Found in `docs/screenshots/shipyard-day/07-crane-mode-day.png`: crane mode
+held the camera over the dock, and the first-person shovel and hand were
+still drawn across the right of it. The hold systems (`held::hold`,
+`hold_lights`, `hold_weapons`) show the tool whenever the walker is active,
+and under crane mode (and build mode) the walker stays active, only its eye
+is not the camera.
+
+Fix: `held::put_away_under_view` runs after the hold systems and hides
+every held tool, fist, light and weapon while `BuildView::on` (crane mode
+or build mode). The hold systems set each one's visibility every frame, so
+leaving the view draws them again on the next. Pinned by
+`the_tool_is_put_away_under_the_build_view`.
+
+The tall pale-blue upright planes standing in the basin in the same still
+are the site's ghosts: the blueprint tint (`ghost_colour`) of unbuilt site
+pieces, here the staging's upright ladders that 28f5e4ee added to the yard
+(design 20), which the older `yard-cp` save has not built. They are
+expected, not a bug, and go once those pieces are built.
+
+## 21c. The gantry stands square (owner, 2026-12-05)
+
+The owner, on `docs/screenshots/shipyard-day/07-crane-mode-day.png`: "The
+gantry should be parallel. They shouldn't be out of sync like that", then
+"Beam should never be diagonal. No functional reason".
+
+**How it worked.** `Yard::gantry_feet` set each foot on its own rail row
+by the plan's `x` (`plan::middle`), interpolated between that row's cells.
+The two rail rows are six plan rows apart, and the chart does not lay a
+plan row's `x` level across rows on the ground: measured on `saves/yard-cp`
+(a test reading a scratch copy), the rails themselves are parallel (0.03
+degrees apart) but the feet stood a constant 2.65 m apart along the dock at
+every place, so the beam ran diagonally across the basin.
+
+**How it works now.** The gantry is one rigid frame with one place along
+the dock. The dock's axis is the two rails' run averaged and laid flat on
+the ground (`Yard::dock_axis`). The record's single `along_m` is mapped to
+one distance on that axis, between the ends both rails reach, and each foot
+is where its rail's polyline crosses that distance (`cross_at`). The beam
+then has no component along the axis: square at every place, at the rail
+ends, and for every saved place. The dock record already keeps one place
+(`gantry_cm`, along and across), never a place per leg or per rail, so old
+saves load as they are: their place is clamped to the travel as before and
+stands square. No layout or save format changes.
+
+Test: `dock::tests::the_gantry_feet_stand_level_along_the_dock_axis`, on
+yards set out in five spots and turns, at eleven places from end to end and
+places read from records (one before the hook was kept, one past each end):
+both feet within a centimetre of the same distance along the axis, the
+beam's cosine to it under 0.001. Still:
+`docs/screenshots/shipyard-day/07-crane-mode-square.png`.
+
+## 22. A drained dock stays drained across a reload (owner, 2026-12-05)
+
+The owner: "yard drainage not persistent between save load?" Drained by the
+pump house, quit, loaded: the basin full or part full again.
+
+**Measured in the save** (`saves/yard-cp/edits.v1.log`, read only). The
+pump's cells are journaled: each drain is a run of `@wyard:building-site/1
+<cell> <layer> 0` lines (350 at line 4590, 111 at 5214, 98 at 5461, 350 at
+5576), so candidate 1 (the pump not durable) is out, and the dock's record
+says `Drain` throughout (candidate 3 out). After three of the drains the
+rule, `@wwater:flow/0`, writes water back into basin cells only: 47 cells
+at 4946, 50 at 5099, 50 at 5332, 13 floor cells at 5560. The refills at
+5099 and 5332 are byte for byte the same 114 lines, each following a drain
+and the start-of-session pack lines (5325 to 5331): no play makes the same
+114 writes twice. It is the same world built the same way: a load.
+
+**The cause.** A tier's build floods every air cell under sea level the sea
+reaches (`flood_from`, `volumetric-water` phase 2), and it reads which
+edges water may not cross from `dock::closed_edges()`, a process-wide copy
+that only `follow_gates` writes. `follow_gates` runs in `Update`, once the
+planet exists. The loading thread builds the world's first fine set before
+it, so that build saw no closed edges, or the last world's: the sea walked
+through the dock walls into the drained basin as derived water, and the rule
+then settled it and journaled the settled water, which is what the next
+load reads back. `gate_changed` later closed the edges, but a flood already
+made is not undone by closing them.
+
+**The fix.** The closed edges (and the coping lamps) are a function of the
+save's records alone, so they are put in place from the save before any
+planet is built from it: `dock::prime(&save)` computes them with the same
+`gates` the systems use and sets both, called by the loading thread before
+`PreparedPlanet::build`, by `rebuild_planet`, and by `create_planet` when
+it builds the planet itself. Every flood and every rule tick after a load
+then sees the walls. Saves already holding the journaled refill keep it:
+the pump drains it again (no save is rewritten).
+
+Pinned by `a_reloaded_dock_has_its_walls_before_the_planet_is_built` (the
+reopened save's primed edges are every wall and the shut gate) and
+`the_builds_flood_stops_at_a_closed_edge` (the build's flood does not cross
+a closed edge into a drained cell, and does without it).
+
+## 23. The mouth's corners, the teal basin, holes under the floor (owner, 2026-12-05)
+
+The owner, on `docs/screenshots/shipyard-day/07-crane-mode-square.png`:
+"Missing segment, bottom of yard still teal", then "a problem with ocean
+depth" and "You have code that tints underwater blocks". Asked with it: a
+drained dock with holes dug under the sea's level, tested as a matrix.
+
+**The missing segment: the mouth's corners.** Retaken from a scratch copy of
+`saves/yard-cp`, it is there in today's build. The layout (shipyard.rs
+`layout`) gives every edge round the basin to a dock wall or to the gate,
+and `every_edge_round_the_basin_is_a_wall_or_the_gate` already held that,
+corners included. The gap is in what is drawn: the 10 by 5 basin's seaward
+end zigzags (the end cells `(9, 0)`, `(9, 1)`, `(8, 2)`, `(8, 3)`, `(7, 4)`),
+and the two outer rows' end cells meet the mouth on a slant, sides 5 and 1,
+half a cell BEHIND the gate's face. Those two edges are gate edges, so no
+dock wall stood on them, but the gate is one straight slab across the mouth
+on the gate cell's side 0 (12.8 m), and it does not reach back to them: at
+each corner the stepped wall stopped at the last coping edge and the gate
+began half a cell further out, and the ground beyond showed through. The
+water was never at fault there: the gate closes those edges for the rule.
+
+The fix: `Layout::corner_edges` is the gate edges whose middle stands
+behind the gate's face (two, one each side of the gate's row, mirror images
+across it), and the gate's piece, when cut (`cut_yard`, `Part::Gate`),
+finds those two edges on the planet from its own cell and the mouth cell
+across its face and cuts a dock wall's steps on each, solid and walked on
+as any dock wall. They stay gate edges for the water, so nothing about the
+rule changes. First tried as two new `DockWall` pieces: piece ids are by
+shape, so every yard, `yard-cp` included, gained two pieces left to build,
+and an unfinished yard has no pump and no coping lamps (the retaken still
+came back dark, the pump refused `WallsFirst`). Drawn with the gate, no
+save changes and no yard reopens. Pinned by
+`the_mouths_corners_are_the_two_gate_edges_behind_its_face` and
+`the_gate_walls_the_mouths_corners` (the gate cut alone holds a walker out
+of both corners halfway up the dock, at three turns).
+
+**The teal: the water compose tinting dry buildings under the sea's level.**
+Measured on the scratch copy with the pump's instrument (`PBD_DOCK_WATER=1`
+logs each working dock's wet cells by layer, from the tier): the basin from
+its floor (138) to the sea (145) holds no water; 13 cells in holes under
+the floor do (4 at layer 136, 9 at 137), out of sight under the dock's
+floor piece. The terrain's own underwater tint
+(`planet_surface.wgsl`) already follows the column's own water top
+(`column_water_top_m`), so a dry dug column is not tinted. The teal is the
+dock's floor and walls, which are a player building's meshes
+(`builds::spawn_plot`, field-lit): they write a whole alpha like any opaque
+mesh, and the water compose (`water.wgsl`) takes a whole alpha under the
+sea's level as "water may stand here" (`dry-holes` design 10, 83792a73) and
+fogs it with the sea's depth colour, by depth under sea level. The fix: a
+root marked `DryUnderSea` (every player building's) has its field row's
+`high.w` one, and `field_lit.wgsl` writes a nought alpha for it, as the
+terrain does over a dry column. A known limit, recommendation taken (ask
+only with screenshots): a flooded dock's walls under its water lose the
+compose's underwater fog, though the water's own sheet still lies over
+them. The per-column answer for buildings (a building fragment wet only
+where its column holds water over it) is left for when that is seen.
+
+**Holes under the floor: the pump reaches them.** The pump took only the
+basin's cells from the floor to the sea, so water in a hole dug under the
+floor stayed. `dock::sump_cells` is every basin cell from `SUMP_LAYERS`
+(8) under the floor to the floor; the pump takes their water too, after
+the basin's (highest first), and the dock does not read dry while a hole
+holds water (`dock::with_sump`, full still by the basin alone). Solid
+ground there is never touched: only water cells are pumped. In `yard-cp`
+the dock's record says `Drain`, so the 13 cells are lifted once the pump
+works (a hand at it, or a share).
+
+**The rule for holes and the sea.** A closed edge (a built dock wall, the
+shut gate) closes its two columns to water at every layer, from the bed to
+the sky. So no hole dug in or under the basin lets the sea in, wherever it
+runs, as long as every edge round the basin is closed: a tunnel under a
+wall crosses that wall's edge at some layer and is held. Water reaches the
+basin only along a path that crosses an OPEN edge: the gate let open, or a
+wall not yet built or taken down. Holes in the coping under the sea's level
+fill only if they reach the sea some other way, and never cross into the
+basin.
+
+The matrix (`planet_column` water tier,
+`a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out`), each
+after the build's flood and 64 ticks of the rule: floor holes 1, 2 and 3
+deep, a hole at a wall's foot, a hole at the far corner, a tunnel under the
+sea wall to the sea's column, a coping hole under sea level, and a tunnel
+under the coping wall into the coping: the basin stays dry in every one and
+its columns' records carry no water top (no tint). The same hole with the
+walls open floods and is tinted. The pump's side:
+`the_pump_lifts_the_water_in_holes_under_the_floor` (holes 1 to 3 deep in
+the middle, at a wall's foot and at a corner). The gate's corner on the
+plan is `the_gate_walls_the_mouths_corners`.
+
+Still: `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070,
+from a scratch copy of `yard-cp` (`--walk --menu crane --time 12 --frames
+1500`), deleted after.

@@ -844,7 +844,7 @@ fn a_dry_face_is_not_seen_through_the_sea() {
     let compose = wgsl_fn_body(&water, "compose");
     let masked = compose.find("wet *= mask;").unwrap();
     let gated = compose
-        .find("if (!sky && !under) { wet *= scene.a; }")
+        .find("if (!sky && !under) { wet *= step(0.999, scene.a); }")
         .expect("the compose wets a dry face");
     let used = compose.find("if (wet > 0.0 && view.fx.x > 0.0)").unwrap();
     assert!(

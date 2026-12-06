@@ -296,6 +296,8 @@ pub enum Refused {
         need: u32,
         have: u32,
     },
+    /// A redesign gives back more blocks than the pack holds.
+    PackFull,
 }
 
 impl Refused {
@@ -307,6 +309,7 @@ impl Refused {
             Refused::Empty => tr("ship.lay.empty"),
             Refused::Fails(check) => check_text(check),
             Refused::TooBig => tr("ship.lay.too-big"),
+            Refused::PackFull => tr("ship.pack_full"),
             Refused::Short { block, need, have } => tr_with(
                 "ship.lay.short",
                 &[("count", &(need - have)), ("block", &block.good().name())],

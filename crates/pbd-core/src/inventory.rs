@@ -66,6 +66,19 @@ impl Tool {
             .expect("every tool is in ALL")
     }
 
+    /// The tool that digs `material`: the pickaxe for stone, rock and ore,
+    /// the shovel for everything else (soil, dirt, sand, gravel). One rule
+    /// for the player's F on a site dig piece and the bot's choice (owner,
+    /// 2026-12-04: "rock = pickaxe, sand/soil = shovel").
+    pub fn for_material(material: crate::terrain::Material) -> Tool {
+        use crate::terrain::Material;
+        if matches!(material, Material::Stone | Material::Rock | Material::Ore) {
+            Tool::Pickaxe
+        } else {
+            Tool::Shovel
+        }
+    }
+
     pub fn name(self) -> Localized {
         tr(match self {
             Tool::Rod => "tool.rod.name",
@@ -855,6 +868,17 @@ impl Hands {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rock_takes_the_pickaxe_and_earth_the_shovel() {
+        use crate::terrain::Material;
+        for m in [Material::Stone, Material::Rock, Material::Ore] {
+            assert_eq!(super::Tool::for_material(m), super::Tool::Pickaxe, "{m:?}");
+        }
+        for m in [Material::Soil, Material::Dirt, Material::Sand] {
+            assert_eq!(super::Tool::for_material(m), super::Tool::Shovel, "{m:?}");
+        }
+    }
+
     use super::*;
 
     /// The app's predicate stands in: a seed good is "held in the left".

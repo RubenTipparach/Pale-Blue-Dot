@@ -1274,6 +1274,13 @@ pub fn use_key(
             } else {
                 note.say(wall_s, tr("farm.till_under_block"));
             }
+        } else if shovel
+            && let Some(target) = aim.target
+            && digging::material_of(&fine, &save, (target.dig.cell, target.dig.layer))
+                .is_some_and(|m| m != Material::Air && !farming::tillable(m))
+        {
+            // Sand, stone and the like: say so rather than do nothing.
+            note.say(wall_s, tr("farm.cant_till"));
         }
         return;
     };

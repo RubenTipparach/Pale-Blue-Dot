@@ -2,6 +2,7 @@ mod arrival;
 mod automation;
 mod boat;
 mod body_albedo;
+mod bot_build;
 mod breeding;
 mod build_mode;
 mod character_ui;
@@ -11,6 +12,7 @@ mod construction;
 mod cpu_times;
 mod cracks;
 mod craft;
+mod crane;
 mod digging;
 mod dock;
 mod drops_view;
@@ -61,7 +63,10 @@ mod scroll_list;
 mod sea_gather;
 mod ship_breaking;
 mod ship_builder;
+mod ship_preview;
+mod ship_site;
 mod showcase;
+mod site_markers;
 mod slots;
 // Advanced smelting's stations drawn (`advanced-smelting`).
 mod smelting;
@@ -81,6 +86,7 @@ mod toasts;
 mod town_plan;
 mod water;
 mod weather_ui;
+mod yard_capture;
 
 use avian3d::prelude::*;
 use bevy::{
@@ -362,6 +368,8 @@ pub struct Launch {
     /// `--survival-kit`: one of each survival good and both new stations in
     /// the pack (`survival-mode` 4.10, a capture instrument).
     pub survival_kit: bool,
+    /// `--yard-kit`: the yards' playtest goods in the pack (measurement).
+    pub yard_kit: Option<String>,
     /// `--intro-done`: a test start past the starter trunk's intro
     /// (`survival-mode` design, "Run 8"): "Make a fire" and every mission
     /// above it marked done in the world's record, and the intro's results
@@ -752,6 +760,7 @@ impl Launch {
             pick_glow: None,
             hold: None,
             survival_kit: false,
+            yard_kit: None,
             intro_done: false,
             at_sleep: false,
             lay_weapons: None,
@@ -1127,6 +1136,14 @@ impl Launch {
                     );
                 }
                 "--survival-kit" => result.survival_kit = true,
+                "--yard-kit" => {
+                    i += 1;
+                    result.yard_kit = Some(
+                        args.get(i)
+                            .expect("--yard-kit requires smelt or yard")
+                            .clone(),
+                    );
+                }
                 "--intro-done" => result.intro_done = true,
                 "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
@@ -1246,8 +1263,12 @@ impl Launch {
                                 | "guide"
                                 | "missions"
                                 | "breeding"
+                                | "ship-builder"
+                                | "ship-builder-list"
+                                | "pump"
+                                | "crane"
                         ),
-                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions or breeding"
+                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding, ship-builder, ship-builder-list, pump or crane"
                     );
                     result.menu = Some(screen.clone());
                 }
@@ -1359,8 +1380,11 @@ impl Launch {
                     i += 1;
                     let spawn = args.get(i).expect("--spawn requires a place").clone();
                     assert!(
-                        spawn == "mouth" || spawn == "snow" || spawn_biome(&spawn).is_some(),
-                        "--spawn knows mouth, snow and the biomes (beach, fields, desert, \
+                        spawn == "mouth"
+                            || spawn == "snow"
+                            || spawn == "coast"
+                            || spawn_biome(&spawn).is_some(),
+                        "--spawn knows mouth, snow, coast and the biomes (beach, fields, desert, \
                          jungle, swamp, mountains, tundra)"
                     );
                     result.spawn = Some(spawn);
@@ -1562,6 +1586,8 @@ impl Launch {
                     );
                     result.stroll_leg = Some(seconds);
                 }
+                // Read by `pbd_app::debug_mode::init` before this.
+                "--debug" | "--no-debug" => {}
                 "--no-audio" => result.audio.off = true,
                 "--audio-log" => result.audio.log = true,
                 "--audio-wav" => {
@@ -1905,7 +1931,13 @@ pub fn run(args: &[String]) {
     {
         std::fs::create_dir_all(parent).expect("capture directory");
     }
-    let photo = launch.capture.is_some() && !launch.tour && !launch.walk && !launch.fly;
+    // A ship builder, crane or pump capture needs the walker's world: as a
+    // bare photo it has no `Ships`, and the builder opened empty.
+    let photo = launch.capture.is_some()
+        && !launch.tour
+        && !launch.walk
+        && !launch.fly
+        && !menu::menu_needs_walker(launch.menu.as_deref());
     // The world is opened BEFORE the app is built, because where the player
     // was standing decides where the planet's fine set and the column tier are
     // anchored. Restoring the pose afterwards would build the world around the
@@ -2169,10 +2201,15 @@ pub fn run(args: &[String]) {
     .add_plugins(furniture::plugin)
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
+    .add_plugins(site_markers::plugin)
+    .add_plugins(ship_site::plugin)
     // A shipyard's dock: its gate and pump (`vehicle-yards` design 11).
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
+    .add_plugins(crane::plugin)
+    .add_plugins(yard_capture::plugin)
     .add_plugins(ship_builder::plugin)
+    .add_plugins(ship_preview::plugin)
     .add_plugins(ship_breaking::plugin)
     .add_plugins(hangar_screen::plugin)
     .add_plugins(power::plugin)
@@ -2352,6 +2389,7 @@ pub fn run(args: &[String]) {
     })
     .init_resource::<digging::Aim>()
     .init_resource::<digging::Mining>()
+    .init_resource::<digging::SiteDig>()
     .insert_resource(ClearColor(if std::env::var("PBD_NO_SKY").is_ok() {
         // The hole detector's background: nothing in the palette is near it,
         // so a magenta pixel is a pixel with no world behind it.
@@ -2392,7 +2430,7 @@ pub fn run(args: &[String]) {
             frame_graph::setup,
             photo_camera,
             overlay_ui::spawn,
-            cracks::spawn,
+            (cracks::spawn, cracks::spawn_far_ghost),
             farm::make_looks,
             regrow_view::make_looks,
             farm::spawn_note,
@@ -2486,6 +2524,7 @@ pub fn run(args: &[String]) {
         (
             menu::capture_rebind,
             menu::name_input,
+            ship_builder::list_keys,
             join_ui::address_input,
             chat_ui::input,
             menu::toggle,
@@ -2616,7 +2655,7 @@ pub fn run(args: &[String]) {
                 digging::warm_server_worms,
                 pbd_app::roads::take_stakes,
                 digging::dig_and_place,
-                cracks::show,
+                (cracks::show, cracks::show_far_ghost),
                 digging::shake_on_impact,
             )
                 .chain()
@@ -2693,6 +2732,9 @@ pub fn run(args: &[String]) {
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
             (
                 survival_kit::give_kit,
+                survival_kit::give_yard_kit,
+                bot_build::plan_and_watch,
+                bot_build::guard_digs,
                 survival_kit::give_intro,
                 survival_kit::lay_weapons,
             )
@@ -3082,7 +3124,11 @@ pub fn run(args: &[String]) {
                 .map_or(launch.yaw.unwrap_or(0.0), |l| l.0)
                 .to_radians(),
             turn: launch.turn.to_radians(),
-            exact_start: launch.at.is_some(),
+            // A coast or a beach asked for is kept as asked: the new world's
+            // search for a level plain walked it a kilometre inland and 40 m
+            // up (the PR #176 playtest, `vehicle-yards`).
+            exact_start: launch.at.is_some()
+                || matches!(launch.spawn.as_deref(), Some("coast" | "beach")),
             start_up_m: launch.up,
             auto_step: player.auto_step,
             ..default()
@@ -4007,6 +4053,56 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
             return snow;
         }
         warn!("no snowfield found; spawning at the default");
+    }
+    if launch.spawn.as_deref() == Some("coast") {
+        // An open coast for the shipyard (`vehicle-yards`, "Desktop playtest
+        // of PR #176"): the nearest dry land a little above the sea whose
+        // ground falls, within 25 m on some bearing, to sea at least 6 m
+        // deep and stays sea 60 m out, so it is the sea's shore and not a
+        // lake's (a lake stands above the sea). A measurement instrument,
+        // like `--spawn snow`.
+        let h = pbd_app::planet::surface_height;
+        let open = |d: Vec3| {
+            let ground = h(d);
+            if !(0.5..=3.0).contains(&ground) {
+                return false;
+            }
+            let east = d.cross(Vec3::Y).normalize_or(Vec3::X);
+            let north = east.cross(d).normalize();
+            (0..12).any(|k| {
+                let a = k as f32 * std::f32::consts::TAU / 12.0;
+                let way = east * a.cos() + north * a.sin();
+                let at = |m: f32| (d + way * (m / planet_radius())).normalize();
+                if !(h(at(20.0)) < -1.0 && h(at(60.0)) < -4.0) {
+                    return false;
+                }
+                // A shore wide and low enough for a shipyard: inland of
+                // here, 20 m along the shore and 15 m back, all within
+                // 2.5 m of the sea.
+                let side = way.cross(d).normalize();
+                (-1..=1).all(|i| {
+                    (1..=2).all(|j| {
+                        let p = d
+                            + (side * (i as f32 * 5.0) - way * (j as f32 * 5.0)) / planet_radius();
+                        (0.0..=3.0).contains(&h(p.normalize()))
+                    })
+                })
+            })
+        };
+        let found = fibonacci_sphere(400_000)
+            .filter(|d| open(*d))
+            .max_by(|a, b| a.dot(default).total_cmp(&b.dot(default)));
+        if let Some(coast) = found {
+            info!(
+                "spawn moved {:.0} m to the nearest open coast: ground {:.1} m by generator {} at r={} m",
+                coast.dot(default).clamp(-1., 1.).acos() * planet_radius(),
+                h(coast),
+                pbd_app::planet::generator_version(),
+                planet_radius()
+            );
+            return coast;
+        }
+        warn!("no open coast found; spawning at the default");
     }
     if let Some(wanted) = launch.spawn.as_deref().and_then(spawn_biome) {
         // The nearest dry land inside the named biome, with the same biome

@@ -253,7 +253,7 @@ impl Slices {
 
 /// The stone pieces the game draws, by their name in `slices.json` (the file
 /// is `assets/ui/stone/<name>.png`).
-pub const STONE: [&str; 27] = [
+pub const STONE: [&str; 43] = [
     "frame",
     "lintel",
     "slot-idle",
@@ -274,13 +274,30 @@ pub const STONE: [&str; 27] = [
     "compass",
     "compass-pointer",
     "compass-town",
+    "arrow",
     "map-frame",
     "emblem",
+    "slot-hex-idle",
+    "slot-hex-hover",
+    "slot-hex-filled",
     "close-idle",
     "close-hover",
     "close-pressed",
     "close-disabled",
     "key",
+    // The pump house's pictures (`vehicle-yards` 17, tools/art/ui_pump.py).
+    "pump-body",
+    "pump-handle-up",
+    "pump-handle-mid",
+    "pump-handle-down",
+    "pump-tank-0",
+    "pump-tank-1",
+    "pump-tank-2",
+    "pump-tank-3",
+    "pump-tank-4",
+    "pump-tank-5",
+    "pump-tank-6",
+    "pump-tank-7",
 ];
 
 /// The oak pieces the timber menus draw (`assets/ui/oak/<name>.png`; named
@@ -762,7 +779,7 @@ pub fn follow_window(
     mut ui_scale: ResMut<UiScale>,
     mut kit: ResMut<UiKit>,
     mut images: ResMut<Assets<Image>>,
-    mut pieces: Query<(&KitPiece, &mut ImageNode)>,
+    mut pieces: Query<(Option<&KitPiece>, &mut ImageNode)>,
 ) {
     let Ok(window) = windows.single() else {
         return;
@@ -774,9 +791,18 @@ pub fn follow_window(
     }
     if scale != kit.scale {
         kit.bake(&mut images, scale);
+        // Every 9-slice drawing a kit piece, marked or not: a panel spawned
+        // with `nine` alone kept the old scale's margins on the new bake,
+        // its corners and edges smeared across the wrong texels.
         for (piece, mut node) in &mut pieces {
-            if matches!(node.image_mode, NodeImageMode::Sliced(_)) {
-                node.image_mode = kit.slicer(&piece.0);
+            if !matches!(node.image_mode, NodeImageMode::Sliced(_)) {
+                continue;
+            }
+            let key = piece
+                .map(|p| p.0.clone())
+                .or_else(|| kit.key_of(node.image.id()).map(str::to_string));
+            if let Some(key) = key {
+                node.image_mode = kit.slicer(&key);
             }
         }
         info!("UI_KIT rebaked scale={scale}");
@@ -787,6 +813,72 @@ pub fn follow_window(
 /// slicer the new margins.
 #[derive(Component, Clone, Debug)]
 pub struct KitPiece(pub String);
+
+/// A lying kit piece stood on end (`ui-cleanup` design 12): drawn as a
+/// child of an upright node, laid out as long as its parent is tall and
+/// turned a quarter round its middle, so its own end caps cap the top and
+/// bottom. A lying piece drawn straight into a tall node showed its long
+/// side stretched into a flat box, and [`hold_slice_minimums`] widened the
+/// node to the piece's length.
+#[derive(Component, Clone, Debug)]
+pub struct OnEnd;
+
+/// `set`'s lying 9-slice `piece` on end, filling its parent: spawn it as
+/// the parent's first child, so the parent's other children draw over it.
+pub fn on_end(kit: &UiKit, set: Set, piece: &str) -> impl Bundle {
+    (
+        kit.nine(set, piece),
+        KitPiece(set.key(piece)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        UiTransform {
+            rotation: Rot2::degrees(90.0),
+            ..default()
+        },
+        OnEnd,
+    )
+}
+
+/// Where a piece on end sits in a parent `size` (native px): its layout box
+/// (left, top, width, height) before the quarter turn, centred on the
+/// parent's, so after the turn it covers the parent exactly.
+pub fn on_end_box(size: Vec2) -> (f32, f32, f32, f32) {
+    (
+        (size.x - size.y) / 2.0,
+        (size.y - size.x) / 2.0,
+        size.y,
+        size.x,
+    )
+}
+
+/// Keep every piece on end the length of its parent.
+pub fn stand_on_end(
+    parents: Query<&ComputedNode>,
+    mut ends: Query<(&ChildOf, &mut Node), With<OnEnd>>,
+) {
+    for (parent, mut node) in &mut ends {
+        let Ok(computed) = parents.get(parent.parent()) else {
+            continue;
+        };
+        let (left, top, width, height) =
+            on_end_box(computed.size() * computed.inverse_scale_factor());
+        let want = (px(left), px(top), px(width), px(height));
+        if (node.left, node.top, node.width, node.height) != want
+            || node.min_width != Val::Auto
+            || node.min_height != Val::Auto
+        {
+            node.left = want.0;
+            node.top = want.1;
+            node.width = want.2;
+            node.height = want.3;
+            // A short parent holds no minimum of the lying piece's length.
+            node.min_width = Val::Auto;
+            node.min_height = Val::Auto;
+        }
+    }
+}
 
 /// A key's stone glyph (owner, 2026-11-16: "make some stone button glyphs
 /// ... to go with the controls prompt"): the kit's own stone button, 9-sliced
@@ -1571,6 +1663,7 @@ impl Plugin for UiKitPlugin {
                     show_tooltip,
                     draw_kit_text,
                     hold_slice_minimums,
+                    stand_on_end,
                 )
                     .chain()
                     .before(UiSystems::Prepare)
@@ -1583,8 +1676,74 @@ impl Plugin for UiKitPlugin {
     }
 }
 
+/// A drop-down's rules (`debug-mode` design 7): shut, or open with one
+/// entry highlighted. The caller owns the entries, their nodes and which
+/// one is chosen; this decides what a click or a key does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DropList {
+    pub open: bool,
+    /// The entry the keys are on.
+    pub highlight: usize,
+}
+
+impl DropList {
+    /// The button pressed: open on the chosen entry, or shut.
+    pub fn toggle(&mut self, chosen: usize) {
+        self.open = !self.open;
+        self.highlight = chosen;
+    }
+
+    /// Shut, choosing nothing (Esc, a click off the list).
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
+    /// Move the highlight `by` entries, held inside the `len` entries.
+    pub fn step(&mut self, by: i32, len: usize) {
+        if !self.open || len == 0 {
+            return;
+        }
+        self.highlight = (self.highlight as i32 + by).clamp(0, len as i32 - 1) as usize;
+    }
+
+    /// Pick entry `at` of `len` (a click, or Enter on the highlight): it
+    /// is the choice if it exists, and the list shuts either way.
+    pub fn pick(&mut self, at: usize, len: usize) -> Option<usize> {
+        let was = self.open;
+        self.open = false;
+        (was && at < len).then_some(at)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// The drop-down opens on the chosen entry, steps inside its entries,
+    /// picks and shuts; a shut list picks nothing.
+    #[test]
+    fn a_drop_list_opens_steps_and_picks() {
+        let mut d = DropList::default();
+        assert_eq!(d.pick(0, 3), None);
+        d.toggle(2);
+        assert!(d.open);
+        assert_eq!(d.highlight, 2);
+        d.step(1, 3);
+        assert_eq!(d.highlight, 2);
+        d.step(-5, 3);
+        assert_eq!(d.highlight, 0);
+        d.step(1, 3);
+        assert_eq!(d.pick(d.highlight, 3), Some(1));
+        assert!(!d.open);
+        d.toggle(0);
+        d.close();
+        assert!(!d.open);
+        d.toggle(0);
+        d.toggle(0);
+        assert!(!d.open);
+        d.toggle(0);
+        assert_eq!(d.pick(7, 3), None);
+        assert!(!d.open);
+    }
+
     use super::*;
 
     fn slices() -> Slices {
@@ -1677,7 +1836,14 @@ mod tests {
                     let name = &rest[q + 1..];
                     let name = &name[..name.find('"').unwrap()];
                     seen += 1;
-                    if !s.pieces.contains_key(&set.key(name)) {
+                    // In `slices.json`, and loaded: a name the lists miss
+                    // panics at startup as surely as a missing one (the
+                    // pump panel's `scroll-track`, `vehicle-yards` 17).
+                    let loaded = match set {
+                        Set::Stone => STONE.contains(&name),
+                        Set::Oak => OAK.contains(&name),
+                    };
+                    if !s.pieces.contains_key(&set.key(name)) || !loaded {
                         missing.push(format!("{}: {}", p.display(), set.key(name)));
                     }
                 }
@@ -1978,6 +2144,64 @@ mod tests {
         assert_eq!(font.sampler, ImageSampler::nearest(), "the pixel font");
     }
 
+    /// A lying piece stood on end in an 8 x 270 groove is laid out 270 x 8
+    /// about the groove's middle, so the quarter turn covers the groove.
+    #[test]
+    fn a_piece_on_end_covers_its_parent_after_the_turn() {
+        let (left, top, w, h) = on_end_box(Vec2::new(8.0, 270.0));
+        assert_eq!((w, h), (270.0, 8.0));
+        assert_eq!(left + w / 2.0, 4.0, "centred across");
+        assert_eq!(top + h / 2.0, 135.0, "centred down");
+    }
+
+    /// A window grown a step re-bakes the kit, and every 9-slice of it takes
+    /// the new scale's margins: a panel spawned with `nine` alone (no
+    /// `KitPiece`, as the pump house's frame was) as well as a marked one,
+    /// so no corner is drawn off the old scale's texels.
+    #[test]
+    fn a_rescale_reslices_every_panel_marked_or_not() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        app.init_resource::<UiScale>()
+            .add_systems(Update, follow_window);
+        let (bare, marked) = {
+            let kit = app.world().resource::<UiKit>();
+            assert_eq!(kit.scale, 2);
+            (
+                kit.nine(Set::Stone, "frame"),
+                (
+                    kit.nine(Set::Stone, "button-idle"),
+                    KitPiece(Set::Stone.key("button-idle")),
+                ),
+            )
+        };
+        let bare = app.world_mut().spawn(bare).id();
+        let marked = app.world_mut().spawn(marked).id();
+        let mut window = Window::default();
+        window.resolution.set_physical_resolution(2560, 1440);
+        app.world_mut().spawn((window, PrimaryWindow));
+        app.update();
+        assert_eq!(app.world().resource::<UiKit>().scale, 3);
+        for (e, key) in [
+            (bare, Set::Stone.key("frame")),
+            (marked, Set::Stone.key("button-idle")),
+        ] {
+            let node = app.world().get::<ImageNode>(e).unwrap();
+            let NodeImageMode::Sliced(s) = &node.image_mode else {
+                panic!("{key} sliced");
+            };
+            let want = app
+                .world()
+                .resource::<UiKit>()
+                .slices
+                .piece(&key)
+                .slice
+                .unwrap();
+            assert_eq!(s.border.min_inset.y, want[0] as f32 * 3.0, "{key}");
+            assert_eq!(s.max_corner_scale, 1.0 / 3.0, "{key}");
+        }
+    }
+
     /// The map frame is drawn with no centre: the slicer always fills one,
     /// so the bake clears it.
     #[test]
@@ -2186,5 +2410,38 @@ mod tests {
             let png = RgbaImage::from_raw(size.x, size.y, data).expect("rgba8");
             png.save(out.join(format!("{name}@2.png"))).unwrap();
         }
+    }
+}
+
+/// The UI's layers, lowest first (owner, 2026-12-04: "menu, map, pack,
+/// goals/compass, then overlay"): a node's `GlobalZIndex` comes from its
+/// layer, so a higher layer always draws over a lower one. Only the
+/// hammer markers take theirs from here so far; the screens that still set
+/// their own number are listed in `building-planner` design, "Hammer
+/// markers: where to finish".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UiLayer {
+    /// Markers over the world: under every panel.
+    Overlay,
+    /// The HUD: missions, the compass, the site panel, the hotbar.
+    Hud,
+    /// The pack.
+    Pack,
+    /// The map.
+    Map,
+    /// The menus: pause, settings, the stations' screens.
+    Menu,
+}
+
+impl UiLayer {
+    /// The layer's `GlobalZIndex`.
+    pub const fn z(self) -> GlobalZIndex {
+        GlobalZIndex(match self {
+            UiLayer::Overlay => -1,
+            UiLayer::Hud => 0,
+            UiLayer::Pack => 20,
+            UiLayer::Map => 30,
+            UiLayer::Menu => 40,
+        })
     }
 }

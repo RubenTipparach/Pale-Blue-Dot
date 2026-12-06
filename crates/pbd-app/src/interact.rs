@@ -121,6 +121,9 @@ pub enum Act {
     Plan,
     /// Strike a site's piece with the mallet (design 6).
     Build,
+    /// Dig a site's dig piece with the shovel or the pickaxe its block
+    /// takes (`vehicle-yards` design 10b).
+    Dig,
     /// Take a marked piece down (design 7).
     TakeDown,
     /// Set a piece of furniture in its slot (design 6).
@@ -197,7 +200,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 66] = [
+pub const ACTS: [Row; 67] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -241,6 +244,7 @@ pub const ACTS: [Row; 66] = [
     row(Act::Fill, "fill", Reader::Site),
     row(Act::TakeDown, "take_down", Reader::Site),
     row(Act::Build, "build", Reader::Site),
+    row(Act::Dig, "dig", Reader::Site),
     row(Act::DrawWater, "draw_water", Reader::Site),
     row(Act::Work, "work", Reader::Yard),
     row(Act::ShutSluice, "shut_sluice", Reader::Power),

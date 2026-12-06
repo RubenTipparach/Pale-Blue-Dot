@@ -15,6 +15,8 @@
 //! The lookup is the caller's: this crate knows nothing about tiers or LOD
 //! sets, so the app passes a closure that answers what stands at a point.
 
+#[cfg(test)]
+use glam::Quat;
 use glam::Vec3;
 
 /// How far a player can reach, metres. Tenebris's `INTERACT_MAX_DIST` at our
@@ -87,6 +89,41 @@ pub fn march_to(
                 });
             }
             place = Some(sample);
+        }
+        travelled += STEP_M;
+    }
+    None
+}
+
+/// How far past the aimed block [`beyond`] follows the ray, metres: more
+/// than the longest chord through one cell's prism (a 2.83 m tile by a
+/// 1 m layer, about 3.1 m), so a ray always gets out the other side.
+pub const BEYOND_M: f32 = 4.0;
+
+/// The empty cell on the far side of the aimed block: the ray continued
+/// through `target.dig` to the first sample outside it (`outward-placement`
+/// design 1). That sample's cell is the neighbour across the face the ray
+/// leaves by - one of a hexagon's six sides, a pentagon's five, or the
+/// bottom - so no face index is needed on a lattice that is not a grid.
+///
+/// `None` when the cell beyond is solid, unknown (a gap in the lookup) or
+/// past [`BEYOND_M`]: there is nowhere to put a block.
+pub fn beyond(
+    eye: Vec3,
+    direction: Vec3,
+    target: &Target,
+    mut at: impl FnMut(Vec3) -> Option<Sample>,
+) -> Option<Sample> {
+    let direction = direction.normalize_or_zero();
+    if direction == Vec3::ZERO {
+        return None;
+    }
+    let inside = (target.dig.cell, target.dig.layer);
+    let mut travelled = target.distance + STEP_M;
+    while travelled <= target.distance + BEYOND_M {
+        let sample = at(eye + direction * travelled)?;
+        if (sample.cell, sample.layer) != inside {
+            return (!sample.solid).then_some(sample);
         }
         travelled += STEP_M;
     }
@@ -173,5 +210,91 @@ mod tests {
             200,
             "the last KNOWN empty layer, not the unknown one"
         );
+    }
+
+    /// A one-cell-wide pillar (cell 0, x in [0, 2.8)) standing 11 m tall
+    /// over ground 5 m tall, in strips of 2.8 m cells along x.
+    fn pillar(point: Vec3) -> Option<Sample> {
+        let cell = (point.x / 2.8).floor() as i32;
+        let top = if cell == 0 { 11.0 } else { 5.0 };
+        Some(Sample {
+            cell: (cell + 100) as u32,
+            layer: point.z.floor() as usize,
+            solid: point.z < top,
+        })
+    }
+
+    #[test]
+    fn aimed_at_a_top_face_near_its_edge_the_far_side_is_beside_it() {
+        let eye = Vec3::new(1.4, 0.0, 13.0);
+        let look = Vec3::new(2.5, 0.0, 11.0) - eye;
+        let target = march(eye, look, pillar).expect("the pillar is in reach");
+        assert_eq!((target.dig.cell, target.dig.layer), (100, 10));
+        let far = beyond(eye, look, &target, pillar).expect("air beside the pillar");
+        assert_eq!(far.cell, 101, "the side neighbour toward the aim");
+        assert_eq!(far.layer, 10, "level with the pillar's top block");
+        // Without the far side, the block still goes on top.
+        assert_eq!(target.place.map(|p| (p.cell, p.layer)), Some((100, 11)));
+    }
+
+    #[test]
+    fn aimed_at_the_middle_it_places_on_top_and_has_no_far_side() {
+        let eye = Vec3::new(1.4, 0.0, 13.0);
+        let target = march(eye, -Vec3::Z, pillar).expect("the pillar is in reach");
+        assert_eq!(target.place.map(|p| (p.cell, p.layer)), Some((100, 11)));
+        assert_eq!(
+            beyond(eye, -Vec3::Z, &target, pillar),
+            None,
+            "straight down leaves by the bottom, into the pillar"
+        );
+    }
+
+    #[test]
+    fn a_pentagon_cell_bridges_into_one_of_its_five_neighbours() {
+        use crate::cell_key;
+        // On the gold-standard ladder (600 m at level 8, 2.83 m tiles),
+        // the first level that carries keys.
+        const R: f32 = 600.0;
+        const LEVEL: u8 = 8;
+        // An icosahedron vertex is a pentagon at every level.
+        let up = Vec3::new(0.0, 1.0, 1.618_034).normalize();
+        let key_of = |p: Vec3| cell_key::key(cell_key::nearest(p, LEVEL)).expect("a cell");
+        let pentagon = key_of(up);
+        let world = |p: Vec3| -> Option<Sample> {
+            let cell = key_of(p);
+            let height = p.length() - R;
+            let top = if cell == pentagon { 11.0 } else { 5.0 };
+            Some(Sample {
+                cell,
+                layer: height.floor().max(0.0) as usize,
+                solid: height < top,
+            })
+        };
+        let side = up.any_orthogonal_vector().normalize();
+        let mut neighbours = Vec::new();
+        // Aim at the rim in ten directions round the pentagon: every far
+        // cell is a side neighbour level with its top, and there are five.
+        for k in 0..10 {
+            let toward = Quat::from_axis_angle(up, k as f32 * std::f32::consts::TAU / 10.0) * side;
+            // From a metre over the top, behind the middle, at the rim
+            // ahead: the ray leaves by the side well above the bottom.
+            let eye = (up * R - toward * 0.8).normalize() * (R + 12.0);
+            let aim_at = (up * R + toward * 0.85).normalize() * (R + 11.0);
+            let look = aim_at - eye;
+            let target = march(eye, look, world).expect("the pillar is in reach");
+            assert_eq!(target.dig.cell, pentagon);
+            let far = beyond(eye, look, &target, world).expect("air beside the pentagon");
+            assert_ne!(far.cell, pentagon);
+            assert_eq!(far.layer, 10, "level with the top block");
+            let apart = cell_key::key_direction(far.cell)
+                .expect("a direction")
+                .angle_between(up)
+                * R;
+            assert!(apart < 3.5, "an adjacent cell, {apart} m away");
+            if !neighbours.contains(&far.cell) {
+                neighbours.push(far.cell);
+            }
+        }
+        assert_eq!(neighbours.len(), 5, "a pentagon has five sides");
     }
 }

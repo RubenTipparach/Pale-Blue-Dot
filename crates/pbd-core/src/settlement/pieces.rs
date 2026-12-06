@@ -207,6 +207,43 @@ pub enum Surface {
         margin: f32,
         outline: Vec<Vec2>,
     },
+    /// An upright ladder (`vehicle-yards` design 10, "The staging's
+    /// ladder"): its rungs on the plan line through `at`, `half_width`
+    /// either side, climbed from the side `face` points to (a unit plan
+    /// vector), its feet from `bottom` to `top`. At the top the climber
+    /// steps off onto `landing` at `top`. It holds no floor: it is gripped
+    /// ([`Surface::grip`]).
+    /// A one-way platform over a convex outline, counter-clockwise
+    /// (`vehicle-yards` design 20, the owner: "like old school nintendo
+    /// games"): its `top` holds feet that come down onto it, and nothing
+    /// under it is stopped by it, so a body jumps up through it and lands
+    /// on it. Never a ceiling.
+    Platform { outline: Vec<Vec2>, top: f32 },
+    Ladder {
+        at: Vec2,
+        face: Vec2,
+        half_width: f32,
+        bottom: f32,
+        top: f32,
+        landing: Vec2,
+    },
+}
+
+/// How far out from a ladder's rungs a climber's centre is held, metres.
+pub const LADDER_HOLD_M: f32 = 0.35;
+/// How far from the held line a body still takes hold of a ladder, metres.
+pub const LADDER_GRIP_M: f32 = 0.35;
+
+/// A ladder gripped: where the body is held in plan, which way faces it
+/// (from the ladder to the climber), its feet's span, and where it steps
+/// off at the top. All in the piece's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grip {
+    pub hold: Vec2,
+    pub face: Vec2,
+    pub bottom: f32,
+    pub top: f32,
+    pub landing: Vec2,
 }
 
 /// A tread's depth under its top: what a stair's underside is.
@@ -308,7 +345,54 @@ impl Surface {
                     out.push((t - TREAD_M, t));
                 }
             }
+            // Gripped, never stood on; a platform is a floor only from above
+            // ([`BuildingSolids::stand_in`]).
+            Surface::Ladder { .. } | Surface::Platform { .. } => {}
         }
+    }
+
+    /// The ladder a body whose feet are at `feet` over plan point `p` takes
+    /// hold of: within [`LADDER_GRIP_M`] of its held line, across its
+    /// width, its feet between a little under its foot and its top. The one
+    /// rule the walker and the bot's route model both ask.
+    pub fn grip(&self, p: Vec2, feet: f32) -> Option<Grip> {
+        let Surface::Ladder {
+            at,
+            face,
+            half_width,
+            bottom,
+            top,
+            landing,
+        } = self
+        else {
+            return None;
+        };
+        let d = p - *at;
+        let off = d.dot(*face) - LADDER_HOLD_M;
+        let across = d.perp_dot(*face);
+        // At its top it is taken hold of from the landing behind it too, to
+        // climb down.
+        let behind = if feet >= *top - 0.1 {
+            LADDER_HOLD_M + (*at - *landing).length() + LADDER_GRIP_M
+        } else {
+            LADDER_GRIP_M
+        };
+        if off > LADDER_GRIP_M
+            || off < -behind
+            || across.abs() > *half_width
+            || feet < bottom - 0.5
+            || feet > top + 0.25
+        {
+            return None;
+        }
+        let side = Vec2::new(-face.y, face.x);
+        Some(Grip {
+            hold: *at + *face * LADDER_HOLD_M - side * across,
+            face: *face,
+            bottom: *bottom,
+            top: *top,
+            landing: *landing,
+        })
     }
 }
 
@@ -471,6 +555,14 @@ impl BuildingSolids {
         (floor.map(radius), ceiling.map(radius))
     }
 
+    /// The first ladder that takes hold of a body whose feet are at `feet`
+    /// (a point in the frame): [`Surface::grip`].
+    pub fn grip_in(&self, feet: Vec3) -> Option<Grip> {
+        self.surfaces
+            .iter()
+            .find_map(|s| s.grip(Vec2::new(feet.x, feet.z), feet.y))
+    }
+
     /// [`BuildingSolids::stand`] for a point already in the frame, the floor
     /// and the ceiling as heights in the frame (its `y`): the caller makes
     /// them radii in whatever precision its space needs (`world-frames`
@@ -484,9 +576,16 @@ impl BuildingSolids {
         for s in &self.surfaces {
             s.intervals(plan, &mut spans);
         }
+        // One-way platforms: a floor within the reach as any is, never a
+        // ceiling, so a body under one passes up through it.
+        let platforms = self.surfaces.iter().filter_map(|s| match s {
+            Surface::Platform { outline, top } if inside(outline, plan) => Some(*top),
+            _ => None,
+        });
         let floor = spans
             .iter()
             .map(|s| s.1)
+            .chain(platforms)
             .filter(|&top| top <= p.y + reach)
             .max_by(f32::total_cmp);
         let ceiling = spans

@@ -482,9 +482,16 @@ pub const INTERACT_SLOT: &str = "interact:KeyF";
 /// "board" keeps that.
 pub const BEFORE_INTERACT: [&str; 2] = ["hands:KeyE", "vehicles:KeyF"];
 
-const HANDS: [Binding; 6] = [
+const HANDS: [Binding; 7] = [
     row(&[Key::Mouse(MouseButton::Left)], " ", "use_tool"),
     row(&[Key::Mouse(MouseButton::Right)], " ", "place"),
+    // Shift + place: the far side of the aimed block (`outward-placement`
+    // design 3). A chord, so it clashes with nothing that reads Shift alone
+    // (sprint).
+    Binding {
+        chord: true,
+        ..row(&PLACE_FAR_KEYS, " + ", "place_far")
+    },
     Binding {
         range: true,
         ..row(
@@ -590,6 +597,12 @@ const WORLD: [Binding; 7] = [
     // with either, a day every five seconds.
     row(&[Key::Board(KeyCode::BracketLeft)], " ", "time_back"),
     row(&[Key::Board(KeyCode::BracketRight)], " ", "time_forward"),
+];
+
+/// Shift held with the place click (`outward-placement`).
+const PLACE_FAR_KEYS: [Key; 2] = [
+    Key::Board(KeyCode::ShiftLeft),
+    Key::Mouse(MouseButton::Right),
 ];
 
 /// The repro key (`repro-capture`; the owner, 2026-11-16: "add a button

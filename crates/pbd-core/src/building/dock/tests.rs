@@ -287,49 +287,38 @@ fn flood_fills_the_basin_gradually_to_the_seas_level() {
     assert_eq!(state(works, row.water()), State::Flooded, "stays flooded");
 }
 
-/// Design 16: the pump needs working. With nothing at it, it takes nothing
-/// and the panel says so; by hand it takes the hand's rate; a mechanical
-/// source takes the powered rate by its share; with both, the faster.
+/// Design 16: the powered pump needs a share. With nothing at it, it takes
+/// nothing and the panel says so; a mechanical source takes the powered
+/// rate by its share; a hand at the pump works it by strokes, not a rate.
 #[test]
 fn the_pump_needs_a_hand_or_power() {
     let rates = PumpRates {
-        hand: 1.5,
+        hand_strokes_per_layer: 24,
         powered: 4.0,
     };
     let none = PumpDrive::default();
     let hand = PumpDrive {
         hand: true,
-        share: 0.0,
+        ..PumpDrive::default()
     };
     let half = PumpDrive {
-        hand: false,
         share: 0.5,
+        ..PumpDrive::default()
     };
     let full = PumpDrive {
-        hand: false,
         share: 1.0,
+        ..PumpDrive::default()
     };
     assert_eq!(pump_rate(rates, none), 0.0);
-    assert_eq!(pump_rate(rates, hand), 1.5);
+    assert_eq!(pump_rate(rates, hand), 0.0, "a hand works by strokes");
     assert_eq!(pump_rate(rates, half), 2.0);
     assert_eq!(pump_rate(rates, full), 4.0);
-    assert_eq!(
-        pump_rate(
-            rates,
-            PumpDrive {
-                hand: true,
-                share: 0.25
-            }
-        ),
-        1.5,
-        "the faster of the two"
-    );
     for bad in [-1.0, f32::NAN, 3.0] {
         let r = pump_rate(
             rates,
             PumpDrive {
-                hand: false,
                 share: bad,
+                ..PumpDrive::default()
             },
         );
         assert!((0.0..=4.0).contains(&r), "{bad}: {r}");
@@ -339,19 +328,174 @@ fn the_pump_needs_a_hand_or_power() {
     assert!(!needs_work(Works::Drain, PART, rates, half));
     assert!(!needs_work(Works::Drain, DRY, rates, none), "nothing to do");
     assert!(!needs_work(Works::Shut, PART, rates, none), "not told to");
-    assert_eq!(
-        tr("dock.needs_work").to_string(),
-        "Needs power or a hand at the pump"
-    );
+    assert!(tr("dock.needs_work").to_string().ends_with("to pump"));
     // A second with nothing at the pump takes nothing.
     let mut carry = 0.0;
     assert_eq!(pumped(pump_rate(rates, none), 1.0, &mut carry), 0);
-    // Two seconds by hand: three cells.
-    assert_eq!(pumped(pump_rate(rates, hand), 2.0, &mut carry), 3);
 }
 
-/// The shipped shipyard's rates: the sluices faster than a hand, a mill's
-/// whole share faster than a hand, each above zero.
+/// Design 17: a stroke lifts a layer's cells over the strokes a layer
+/// takes; whole cells come out, the part carried to the next stroke, so
+/// a layer's strokes lift exactly its cells.
+#[test]
+fn a_stroke_lifts_a_set_volume() {
+    assert_eq!(stroke_cells(50, 25), 2.0);
+    assert_eq!(stroke_cells(50, 0), 0.0, "no strokes set: nothing");
+    assert_eq!(stroke_cells(0, 24), 0.0);
+    let per = stroke_cells(50, 24);
+    let mut carry = 0.0;
+    let mut cells = 0;
+    for _ in 0..24 {
+        cells += stroked(1, per, &mut carry);
+    }
+    assert_eq!(cells, 50, "a layer's strokes lift the layer");
+    assert!(carry < 1e-3, "{carry}");
+    // Three strokes landed in one frame lift what three apart would.
+    let mut a = 0.0;
+    let mut b = 0.0;
+    let one: usize = (0..3).map(|_| stroked(1, 2.5, &mut a)).sum();
+    assert_eq!(one, stroked(3, 2.5, &mut b));
+    assert_eq!(stroked(0, 2.5, &mut b), 0);
+}
+
+/// Design 17: a hand stroke is refused only for real reasons, the gate
+/// open to the sea ("Shut the gate first") or a dry basin ("The dock is
+/// dry"); otherwise it drains, whatever the works were told before.
+#[test]
+fn a_hand_stroke_is_refused_only_for_real_reasons() {
+    assert_eq!(
+        hand_stroke(false, Works::Shut, FULL),
+        Err(Refused::Unfinished)
+    );
+    assert_eq!(
+        hand_stroke(true, Works::Open, FULL),
+        Err(Refused::ShutFirst)
+    );
+    assert_eq!(hand_stroke(true, Works::Shut, DRY), Err(Refused::Dry));
+    assert_eq!(hand_stroke(true, Works::Drain, DRY), Err(Refused::Dry));
+    for works in [Works::Shut, Works::Flood, Works::Drain] {
+        assert_eq!(
+            hand_stroke(true, works, PART),
+            Ok(Works::Drain),
+            "{works:?}"
+        );
+        assert_eq!(
+            hand_stroke(true, works, FULL),
+            Ok(Works::Drain),
+            "{works:?}"
+        );
+    }
+    assert_eq!(Refused::ShutFirst.text().to_string(), "Shut the gate first");
+    assert_eq!(Refused::Dry.text().to_string(), "The dock is dry");
+}
+
+/// Design 17: strokes empty the basin layer by layer from the top, the
+/// readout's layer count falling one a layer's strokes, and a 7-deep
+/// shipped basin takes a minute or two at the hammer's beat.
+#[test]
+fn strokes_drop_the_level_layer_by_layer() {
+    let mut row = Row::new();
+    sluice(&mut row, 5.0, 4);
+    assert!(row.water().full());
+    let layers = usize::from(SEA - FLOOR);
+    let layer_cells = row.basin().len() / layers;
+    assert_eq!(wet_layers(row.wet()), layers);
+    let per = stroke_cells(layer_cells, 4);
+    let mut carry = 0.0;
+    for gone in 1..=layers {
+        for _ in 0..4 {
+            let n = stroked(1, per, &mut carry);
+            for (c, l) in pump(row.wet(), n) {
+                row.cells.insert(id(c, l), Cell::Air);
+            }
+        }
+        assert_eq!(wet_layers(row.wet()), layers - gone, "layer {gone}");
+        for c in BASIN {
+            assert!(!row.cells[&id(c, SEA - gone as u16)].is_liquid());
+        }
+    }
+    assert!(row.water().dry());
+    assert_eq!(
+        hand_stroke(true, Works::Drain, row.water()),
+        Err(Refused::Dry)
+    );
+    // The pumped cells are not renewed by the rule behind a shut gate.
+    settle(&mut row, Works::Drain);
+    assert!(row.water().dry());
+    // The shipped basin (the owner, 2026-12-05: "each lever pull should
+    // drain a layer"): a pull a layer, so the 7-deep basin is 7 pulls.
+    let preset = crate::building::presets::Presets::shipped()
+        .yard("shipyard")
+        .unwrap()
+        .clone();
+    assert_eq!(preset.hand_strokes_per_layer, 1);
+    assert_eq!(stroke_cells(50, preset.hand_strokes_per_layer), 50.0);
+    assert!(preset.lever_down_s > 0.0 && preset.lever_rise_s > 0.0);
+}
+/// Design 17 (the owner: "hold pump to squeeze the pump down, let go of F
+/// for the lever to go up and press F again"): a press holds the lever
+/// down to one stroke; holding on gives no more; a release lets it rise and
+/// re-arms it; a press before it is fully up pushes down from where it is.
+#[test]
+fn a_stroke_needs_a_press_a_release_and_a_press() {
+    let (down_s, rise_s, dt) = (0.35, 0.25, 0.05);
+    let mut lever = PumpLever::default();
+    let mut strokes = 0;
+    // Held for three seconds: one stroke, the lever at the bottom.
+    for _ in 0..60 {
+        strokes += u32::from(lever.step(true, dt, down_s, rise_s));
+    }
+    assert_eq!(strokes, 1, "holding gives one stroke");
+    assert_eq!(lever.down, 1.0);
+    // Let go a tenth of a second: part way up, armed again.
+    for _ in 0..2 {
+        assert!(!lever.step(false, dt, down_s, rise_s));
+    }
+    assert!(
+        lever.armed && lever.down > 0.5 && lever.down < 1.0,
+        "{lever:?}"
+    );
+    // Pressed again from there: down sooner than from the top.
+    let mut frames = 0;
+    while !lever.step(true, dt, down_s, rise_s) {
+        frames += 1;
+        assert!(frames < 7, "from where it is");
+    }
+    assert!(frames < 6, "{frames}");
+    // Let go fully: up again in its rise time.
+    for _ in 0..6 {
+        lever.step(false, dt, down_s, rise_s);
+    }
+    assert_eq!(lever.down, 0.0);
+    // Press, release, press, release...: one stroke a cycle.
+    let mut n = 0;
+    for _ in 0..10 {
+        for _ in 0..8 {
+            n += u32::from(lever.step(true, dt, down_s, rise_s));
+        }
+        for _ in 0..6 {
+            n += u32::from(lever.step(false, dt, down_s, rise_s));
+        }
+    }
+    assert_eq!(n, 10);
+}
+
+/// The gauge: the basin's layers holding water over its layers.
+#[test]
+fn the_gauge_reads_the_wet_layers() {
+    assert_eq!(gauge(7, 7), 1.0);
+    assert_eq!(gauge(0, 7), 0.0);
+    assert!((gauge(6, 7) - 6.0 / 7.0).abs() < 1e-6);
+    assert_eq!(gauge(9, 7), 1.0, "never over full");
+    assert_eq!(gauge(3, 0), 0.0);
+    let mut row = Row::new();
+    sluice(&mut row, 5.0, 2);
+    let layers = usize::from(SEA - FLOOR);
+    assert_eq!(gauge(wet_layers(row.wet()), layers), 0.5, "two of four");
+}
+
+/// The shipped shipyard's rates: the sluices and a mill's whole share each
+/// above zero, and the hand's strokes set.
 #[test]
 fn the_shipped_rates_are_ordered() {
     let preset = crate::building::presets::Presets::shipped()
@@ -359,10 +503,9 @@ fn the_shipped_rates_are_ordered() {
         .unwrap()
         .clone();
     let r = preset.pump_rates();
-    assert!(r.hand > 0.0 && r.powered > r.hand, "{r:?}");
-    assert!(preset.fill_cells_per_s > r.hand);
+    assert!(r.hand_strokes_per_layer > 0 && r.powered > 0.0, "{r:?}");
+    assert!(preset.fill_cells_per_s > 0.0);
 }
-
 /// Drain takes four cells a second, the highest first, until the basin is
 /// dry; the rule, not queued by the pump, never renews what it took.
 #[test]
@@ -443,9 +586,175 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     let dock = Dock {
         works: Works::Drain,
         gantry_cm: Some([120, -40]),
+        gantry_hook_cm: Some(1450),
     };
     let text = ron::to_string(&dock).unwrap();
     assert_eq!(ron::from_str::<Dock>(&text).unwrap(), dock);
     let parked: Dock = ron::from_str("(works: Shut)").unwrap();
     assert_eq!(parked, Dock::default());
+    // A record from before the hook moved reads with the hook unset.
+    let old: Dock = ron::from_str("(works: Shut, gantry_cm: Some((120, -40)))").unwrap();
+    assert_eq!(old.gantry_hook_cm, None);
+}
+
+#[test]
+fn the_pump_works_once_it_the_gate_and_the_walls_stand() {
+    use crate::building::shipyard::Part;
+    use crate::building::{Piece, Shape};
+    let piece = |cell: u32, part: Part| {
+        Piece::new(
+            "stone",
+            Shape::Yard {
+                cell,
+                across: 0,
+                layer: 200,
+                part,
+            },
+        )
+    };
+    let pieces = [
+        piece(1, Part::PumpHouse),
+        piece(2, Part::Gate),
+        piece(3, Part::DockWall),
+        piece(4, Part::DockWall),
+        piece(5, Part::KeelBlock),
+        piece(6, Part::Scaffold),
+        piece(7, Part::Office),
+    ];
+    let built = |n: &[usize]| -> BTreeMap<u64, Piece> {
+        n.iter()
+            .map(|&i| (pieces[i].id(), pieces[i].clone()))
+            .collect()
+    };
+    assert_eq!(pump_ready(&pieces, &built(&[])), Err(Refused::Unfinished));
+    assert_eq!(
+        pump_ready(&pieces, &built(&[0, 2, 3])),
+        Err(Refused::GateFirst)
+    );
+    assert_eq!(
+        pump_ready(&pieces, &built(&[0, 1, 2])),
+        Err(Refused::WallsFirst)
+    );
+    // Keel blocks, scaffolding and the office do not matter to the pump.
+    assert_eq!(pump_ready(&pieces, &built(&[0, 1, 2, 3])), Ok(()));
+    assert_eq!(
+        Refused::GateFirst.text().to_string(),
+        "Build the gate first"
+    );
+}
+
+/// The row with the sea standing in the land's column too (a coping cell of
+/// sand the sea reached and slumped, as at `yard-cp` 2026-12-05), settled
+/// with `closed` as the barriers. The basin's water after.
+fn settled_with_wet_coping(works: Works, closed: BTreeSet<(u32, u32)>) -> Water {
+    let mut row = Row::new();
+    for l in 1..SEA {
+        row.cells.insert(id(9, l), Cell::Source);
+    }
+    row.joined = works.passes();
+    let mut gated = Gated {
+        grid: &mut row,
+        closed: &closed,
+        key: col,
+    };
+    let mut queue = Queue::new();
+    let ids: Vec<u32> = gated.grid.cells.keys().copied().collect();
+    for at in ids {
+        queue.touch(&gated, at);
+    }
+    queue.settle(&mut gated, Rules::default(), 400);
+    assert!(queue.is_empty(), "the rule settles");
+    row.water()
+}
+
+/// A fully built dock is watertight (owner, 2026-12-05: "leaky walls,
+/// please fix so water never leaks into a fully built dock"): with the
+/// gate shut and the dock wall built, a drained basin beside the sea on
+/// both sides stays dry; open the gate and it floods; take the wall away
+/// and the sea leaks in at that edge.
+#[test]
+fn a_built_dock_is_watertight_and_leaks_where_a_wall_is_missing() {
+    let gate = edge(MOUTH, *BASIN.start());
+    let wall = edge(*BASIN.end(), 9);
+    let shut = settled_with_wet_coping(Works::Shut, [gate, wall].into_iter().collect());
+    assert!(shut.dry(), "walls and shut gate: {shut:?}");
+    let open = settled_with_wet_coping(Works::Open, [wall].into_iter().collect());
+    assert!(open.full(), "the gate open: {open:?}");
+    let leaky = settled_with_wet_coping(Works::Shut, [gate].into_iter().collect());
+    assert!(!leaky.dry(), "no wall: the sea leaks in, {leaky:?}");
+}
+
+/// `vehicle-yards` design 23, the owner's holes under the waterline: the
+/// pump lifts the water standing in holes dug under the basin's floor, one
+/// to `SUMP_LAYERS` deep, after the basin's own (deepest last), and the dock
+/// does not read dry while a hole holds water.
+#[test]
+fn the_pump_lifts_the_water_in_holes_under_the_floor() {
+    use crate::building::plan::flat_patch;
+    use crate::building::presets::Presets;
+    use crate::building::shipyard::{lay, plan_cells};
+    let preset = Presets::shipped().yard("shipyard").unwrap().clone();
+    let patch = flat_patch(14);
+    let laid = lay(
+        &preset,
+        &plan_cells(&patch, &preset, patch.keys[0], 0).unwrap(),
+    )
+    .unwrap();
+    let plan = ShipyardPlan {
+        preset: "shipyard".into(),
+        sea: 200,
+        ground: BTreeMap::new(),
+    };
+    let floor = preset.floor(plan.sea);
+    let sump = sump_cells(&preset, &plan, &laid);
+    let basin = basin_cells(&preset, &plan, &laid);
+    assert_eq!(sump.len(), 50 * usize::from(SUMP_LAYERS));
+    assert!(
+        sump.iter()
+            .all(|&(_, l)| l < floor && l + SUMP_LAYERS >= floor)
+    );
+    let keys = laid.basin();
+    // Holes 1 to 3 deep in the middle, at a wall's foot and at a corner
+    // (the first and last basin cells), with the floor's lowest layer wet.
+    let mut wet: Vec<(u32, u16)> = Vec::new();
+    for (k, depth) in [(keys[0], 1u16), (keys[25], 2), (keys[49], 3)] {
+        wet.extend((floor - depth..floor).map(|l| (k, l)));
+    }
+    wet.push((keys[10], floor));
+    let all: BTreeSet<(u32, u16)> = basin.iter().chain(&sump).copied().collect();
+    assert!(
+        wet.iter().all(|c| all.contains(c)),
+        "every hole is the pump's"
+    );
+    // Pumped one by one: the basin's cell first, then the holes top down.
+    let mut left = wet.clone();
+    let mut order = Vec::new();
+    while !left.is_empty() {
+        let next = pump(left.iter().copied(), 1);
+        left.retain(|c| *c != next[0]);
+        order.push(next[0]);
+    }
+    assert_eq!(order[0], (keys[10], floor));
+    assert!(order.windows(2).all(|w| w[0].1 >= w[1].1), "{order:?}");
+    // The water reads: a basin dry but for its holes is not dry, nor full.
+    let dry_basin = Water {
+        wet: 0,
+        cells: basin.len(),
+    };
+    assert!(!with_sump(dry_basin, 6).dry());
+    assert!(!with_sump(dry_basin, 10_000).full());
+    assert!(with_sump(dry_basin, 0).dry());
+    let part = Water {
+        wet: 7,
+        cells: basin.len(),
+    };
+    assert_eq!(
+        with_sump(part, 6),
+        part,
+        "the basin's own water reads as it did"
+    );
+    assert_eq!(
+        state(Works::Drain, with_sump(dry_basin, 6)),
+        State::Draining
+    );
 }

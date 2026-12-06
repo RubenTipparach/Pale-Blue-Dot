@@ -742,8 +742,12 @@ says they are playtesting:
   is waiting and what it holds;
 - build when the owner says they are done or asks for one.
 
-The one exception is the bot's own game: beside a bot run I started (and
-nobody else's game), a build is fine at `BelowNormal` priority.
+**No exceptions, enforced (owner, 2026-12-03):** "CARGO BUILD SHOULD BE
+IMPOSSIBLE IF GAME IS RUNNING" (after a build beside a bot's game dropped it
+to 14 fps). The bot's own game is no exception any more: close it, then build.
+A `PreToolUse` hook (`.claude/hooks/no_build_while_game.py`, wired in
+`.claude/settings.json`) refuses any `cargo build`, `test`, `clippy`, `check`,
+`run` or `build-play` while `pbd-app.exe` is running.
 
 ## Build with `fast`, always; `--release` only for performance (owner, 2026-11-13)
 
@@ -755,6 +759,13 @@ same profile `build-play.bat` uses). It is incremental and skips link-time
 optimisation, so a small change rebuilds in seconds (about 10 s for a
 comment edit, 20 s for a changed constant in `walking.rs`), where
 `--release` takes 9-15 minutes.
+
+**Tests and clippy too (owner, 2026-12-05):** "Always run with fast. Release
+is only for perf". Every `cargo test`, `cargo clippy` and `cargo check` passes
+`--profile fast`, so it reuses `target/fast`. Never the default `dev`
+profile: it builds a second full copy into `target/debug` (52 GB on
+2026-12-05, which filled the disk). No agent makes its own target directory
+or worktree build.
 
 `--release` (`build-play.bat --full`) is for performance work only:
 `tools/perf_suite.py`, `--frame-log` numbers, benchmark reports and their

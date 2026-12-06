@@ -70,7 +70,9 @@ impl Author {
         }
         let (process, record) = rest.strip_prefix('w')?.split_once(':')?;
         let (kind, id) = record.split_once('/')?;
-        if !is_word(process) || !is_word(kind) {
+        // The kind in the token is a record kind, so it may hold `_`
+        // (`town_life`); checking it as a word made every such line damaged.
+        if !is_word(process) || !is_kind(kind) {
             return None;
         }
         Some(Author::World {

@@ -56,9 +56,18 @@ sheet's *tilled soil* tile (`biomes.json` tile 14, (2,3)) on its top, the
 earth tile on its sides. It is render code 14, drawn from the fields sheet
 whatever biome it sits in (M8 notes the tile exists only there).
 
-- **`E` with the shovel in hand** on a grass, dry grass, jungle grass, dirt,
-  soil or sand block with air over it turns it to tilled soil. Snow, stone,
-  rock and ore do not till (M8: "rock, ice and regolith cannot be tilled").
+- **`E` with the shovel in hand** on a grass, dry grass, jungle grass, dirt
+  or soil block with air over it turns it to tilled soil. Sand, desert sand,
+  snow, stone, rock and ore do not till (owner, 2026-12-05: "till sand is
+  not a thing lol"; sand tilled until then). On those the prompt offers no
+  Till, and F with the shovel says "Can't till this". The rule is one
+  function, `farming::tillable`, read by the prompt, the action, the refusal
+  and the bot. The plant map keeps sand as ground for wild crops
+  (`farming::plant_ground`), so the desert's wild chili grows where it did;
+  chili seed comes from those plants now, not from tilling sand. Tilled
+  soil a save already made from sand stays tilled soil: the edit names only
+  `Tilled`, not what it was, and the player's work is not reverted.
+  Earlier text: Snow, stone, rock and ore do not till (M8: "rock, ice and regolith cannot be tilled").
   *M8 draws a hoe. Recommendation taken (ask only with screenshots): the
   shovel tills*, because a fifth tool widens the tool slot's saved bit mask
   (`hand` line), which an older build refuses, for a verb the shovel already

@@ -5,7 +5,7 @@
 //! bar with [`bar`]. Every length is native px.
 
 use bevy::prelude::*;
-use pbd_app::ui_kit::{self, KitPiece, Set, UiKit};
+use pbd_app::ui_kit::{self, Set, UiKit};
 
 /// The scroll bar's width, native px: the stone `slider-track` on end.
 pub const BAR_W: f32 = 8.0;
@@ -152,8 +152,6 @@ pub fn bar(
     parent
         .spawn((
             Button,
-            kit.nine(Set::Stone, "slider-track"),
-            KitPiece(Set::Stone.key("slider-track")),
             Node {
                 width: px(BAR_W),
                 height: px(track),
@@ -164,6 +162,7 @@ pub fn bar(
             track_extra,
         ))
         .with_children(|t| {
+            t.spawn(ui_kit::on_end(kit, Set::Stone, "slider-track"));
             t.spawn((
                 Button,
                 Node {

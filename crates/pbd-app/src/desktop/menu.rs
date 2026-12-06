@@ -754,9 +754,23 @@ pub fn opening_screen(menu: Option<&str>, world_named: bool, capture: bool) -> S
         Some("guide") => Screen::Guide,
         Some("missions") => Screen::Missions,
         Some("breeding") => Screen::Breeding,
+        Some("ship-builder" | "ship-builder-list") => Screen::ShipBuilder,
         _ if !world_named && !capture => Screen::Title,
         _ => Screen::Playing,
     }
+}
+
+/// Whether a `--menu` capture needs the walker's world (the walker, the
+/// ships, the held tools) rather than a bare photo of the planet: the ship
+/// builder's panel is painted from the `Ships` the walking plugins bring
+/// (`debug-mode`, "The ship builder's still"), and crane mode and the pump
+/// house work from the walker's eye. A `--capture` naming one of them is
+/// taken on foot even without `--walk`.
+pub fn menu_needs_walker(menu: Option<&str>) -> bool {
+    matches!(
+        menu,
+        Some("ship-builder" | "ship-builder-list" | "crane" | "pump")
+    )
 }
 
 /// The longest name a world can be given. `saves::slot_id` derives a legal
@@ -1116,6 +1130,30 @@ pub(super) fn title_board(
     set: Set,
     text: Localized,
 ) {
+    title_board_with(parent, kit, set, text, ());
+}
+
+/// [`lintel`] whose title can be changed (`title` marks its text), its X
+/// inside the frame as every panel's is: the pump house's (owner,
+/// 2026-12-04: "fix this horrendous ui").
+pub(super) fn lintel_inside(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    text: Localized,
+    title: impl Bundle,
+) {
+    close_x(parent, kit, Set::Stone);
+    title_board_with(parent, kit, Set::Stone, text, title);
+}
+
+/// [`title_board`] with `title` on its text.
+fn title_board_with(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    set: Set,
+    text: Localized,
+    title: impl Bundle,
+) {
     let board = TITLE_BOARD;
     let (above, below) = title_row_margins(kit.inset(Set::Stone));
     parent
@@ -1138,7 +1176,7 @@ pub(super) fn title_board(
                 },
             ))
             .with_children(|board| {
-                board.spawn(KitText::new(text, ui_kit::OAK_LABEL));
+                board.spawn((KitText::new(text, ui_kit::OAK_LABEL), title));
             });
         });
 }
@@ -1950,6 +1988,10 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 Node {
                                     flex_direction: FlexDirection::Column,
                                     flex_grow: 1.0,
+                                    // Shrinks to leave the groove its room
+                                    // inside the frame, however wide a row.
+                                    flex_basis: px(0),
+                                    min_width: px(0),
                                     row_gap: px(3),
                                     max_height: px(WORLDS_LIST_HEIGHT),
                                     overflow: Overflow::scroll_y(),
@@ -1961,8 +2003,6 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 SaveList,
                             ));
                             well.spawn((
-                                kit.nine(Set::Stone, "slider-track"),
-                                KitPiece("slider-track".into()),
                                 Node {
                                     width: px(8),
                                     flex_shrink: 0.0,
@@ -1974,6 +2014,7 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 WorldsTrack,
                             ))
                             .with_children(|groove| {
+                                groove.spawn(ui_kit::on_end(kit, Set::Stone, "slider-track"));
                                 groove.spawn((
                                     kit.whole(Set::Oak, "slider-knob"),
                                     Node {
@@ -2036,6 +2077,14 @@ fn draw_order(slots: &[Slot], playing: Option<&String>) -> Vec<usize> {
     open.into_iter()
         .chain((0..slots.len()).filter(|row| Some(*row) != open))
         .collect()
+}
+
+/// Whether another world in the list has `row`'s name.
+fn shares_name(slots: &[Slot], row: usize) -> bool {
+    slots
+        .iter()
+        .enumerate()
+        .any(|(other, slot)| other != row && slot.file.name == slots[row].file.name)
 }
 
 /// Draw the list. Rebuilt rather than updated, because the list changes SHAPE
@@ -2217,6 +2266,12 @@ pub fn rebuild_saves(
                             .with_children(|under| {
                                 under.spawn(note(since(slot.file.played_unix_s), ui_kit::TEXT_DIM));
                                 under.spawn(note(mode.name().into(), ui_kit::TEXT_DIM));
+                                // Two worlds of one name (a copied save
+                                // keeps the name it was saved under) are
+                                // told apart by their folders.
+                                if shares_name(&index.slots, row) {
+                                    under.spawn(note(slot.id.clone(), ui_kit::TEXT_DIM));
+                                }
                             });
                     });
                     if here {
@@ -2690,6 +2745,18 @@ mod tests {
         assert_eq!(opening_screen(None, false, true), Screen::Playing);
         assert_eq!(opening_screen(Some("pause"), true, true), Screen::Pause);
         assert_eq!(opening_screen(Some("saves"), true, true), Screen::Saves);
+    }
+
+    /// A ship builder, crane or pump capture is taken on foot, where the
+    /// ships and the yard are; the other menus may be a bare photo.
+    #[test]
+    fn a_ship_builder_capture_is_taken_on_foot() {
+        for menu in ["ship-builder", "ship-builder-list", "crane", "pump"] {
+            assert!(menu_needs_walker(Some(menu)), "{menu}");
+        }
+        for menu in [None, Some("pause"), Some("map"), Some("pack")] {
+            assert!(!menu_needs_walker(menu), "{menu:?}");
+        }
     }
 
     /// The name field: typed text goes in, Backspace takes it out, the

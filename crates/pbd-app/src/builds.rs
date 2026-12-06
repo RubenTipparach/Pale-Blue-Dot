@@ -472,6 +472,7 @@ pub fn spawn_plot(
             TownRoot,
             LitByField,
             LitLikeTerrain,
+            crate::field_light::DryUnderSea,
             Transform::from_translation(centre),
             Visibility::default(),
         ))
@@ -574,15 +575,20 @@ pub(crate) fn spawn_props(
         let front = right.cross(prop.up).normalize_or_zero();
         let rotation = Quat::from_mat3(&Mat3::from_cols(right, prop.up, front));
         let stretch = prop.tall_m.map_or(1.0, |t| t / height);
+        let mesh = placed_prop(
+            world,
+            &mesh,
+            Transform {
+                translation: prop.at,
+                rotation,
+                scale: Vec3::new(1.0, stretch, 1.0),
+            },
+        );
         let child = world
             .spawn((
                 Mesh3d(mesh),
                 MeshMaterial3d(material),
-                Transform {
-                    translation: prop.at,
-                    rotation,
-                    scale: Vec3::new(1.0, stretch, 1.0),
-                },
+                Transform::IDENTITY,
                 BakedField::default(),
                 RoomLights(Vec::new()),
             ))
@@ -621,21 +627,25 @@ fn spawn_yard_prop(world: &mut World, root: Entity, prop: &pbd_core::building::c
     let front = right.cross(prop.up).normalize_or_zero();
     let rotation = Quat::from_mat3(&Mat3::from_cols(right, prop.up, front));
     let stretch = prop.tall_m.map_or(1.0, |t| t / height);
+    let place = Transform {
+        translation: prop.at,
+        rotation,
+        scale: Vec3::new(1.0, stretch, 1.0),
+    };
+    // Its windows and lamp glass burn at night (`vehicle-yards` 19).
     let holder = world
         .spawn((
-            Transform {
-                translation: prop.at,
-                rotation,
-                scale: Vec3::new(1.0, stretch, 1.0),
-            },
+            Transform::IDENTITY,
             Visibility::default(),
+            crate::field_light::GlowsAtNight,
         ))
         .id();
     world.entity_mut(root).add_child(holder);
     for look in looks.into_iter().filter(|l| l.node == prop.model) {
+        let mesh = placed_prop(world, &look.mesh, place);
         let child = world
             .spawn((
-                Mesh3d(look.mesh),
+                Mesh3d(mesh),
                 MeshMaterial3d(look.material),
                 Transform::IDENTITY,
                 BakedField::default(),
@@ -643,6 +653,38 @@ fn spawn_yard_prop(world: &mut World, root: Entity, prop: &pbd_core::building::c
             ))
             .id();
         world.entity_mut(holder).add_child(child);
+    }
+}
+
+/// A prop's mesh placed by `place` into its plot's frame, its own copy:
+/// the plot's bake reads a vertex's position as planet-local
+/// (`field_light::bake_town_outsides`), so a prop shared in its own frame
+/// would be baked from the field at the wrong places and every instance
+/// would share one bake (`vehicle-yards` 19).
+fn placed_prop(world: &mut World, mesh: &Handle<Mesh>, place: Transform) -> Handle<Mesh> {
+    let mut meshes = world.resource_mut::<Assets<Mesh>>();
+    let Some(mut m) = meshes.get(mesh).cloned() else {
+        return mesh.clone();
+    };
+    place_mesh(&mut m, place);
+    meshes.add(m)
+}
+
+/// `mesh`'s positions moved by `place` and its normals turned with it (by
+/// the inverse scale, so a stretched prop keeps its faces' normals).
+pub(crate) fn place_mesh(mesh: &mut Mesh, place: Transform) {
+    use bevy::mesh::VertexAttributeValues;
+    if let Some(VertexAttributeValues::Float32x3(ps)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for p in ps.iter_mut() {
+            *p = place.transform_point(Vec3::from(*p)).to_array();
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x3(ns)) = mesh.attribute_mut(Mesh::ATTRIBUTE_NORMAL) {
+        for n in ns.iter_mut() {
+            let turned = place.rotation * (Vec3::from(*n) / place.scale);
+            *n = turned.normalize_or_zero().to_array();
+        }
     }
 }
 
@@ -858,6 +900,44 @@ impl Plugin for BuildsPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `vehicle-yards` 19: a placed prop's mesh is in its plot's frame, so
+    /// the plot's bake reads the field where the prop stands, and its
+    /// normals turn with it (by the inverse scale when stretched).
+    #[test]
+    fn a_placed_prop_is_baked_where_it_stands() {
+        let mut mesh = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            bevy::asset::RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32, 2.0, 0.0]])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[1.0f32, 1.0, 0.0]]);
+        let at = Vec3::new(0.0, 0.0, 6.0e5);
+        place_mesh(
+            &mut mesh,
+            Transform {
+                translation: at,
+                rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                scale: Vec3::new(1.0, 2.0, 1.0),
+            },
+        );
+        let p = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap()[0];
+        assert!(
+            Vec3::from(p).distance(at + Vec3::new(0.0, 0.0, 4.0)) < 1e-2,
+            "{p:?}"
+        );
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(n)) =
+            mesh.attribute(Mesh::ATTRIBUTE_NORMAL)
+        else {
+            panic!("normals");
+        };
+        let want = Vec3::new(2.0, 0.0, 1.0).normalize();
+        assert!(Vec3::from(n[0]).distance(want) < 1e-4, "{:?}", n[0]);
+    }
     use pbd_core::building::rules::RULES;
     use pbd_core::building::{Class, Opening, Shape};
     use pbd_core::locale::Locale;

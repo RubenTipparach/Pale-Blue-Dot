@@ -943,3 +943,390 @@ Docks and train stations wait for phase 5's ships and trains.
   toggle and the removal toggle are there for the owner to try; decisions 7
   and 11 are recommendations taken (ask only with screenshots) until the
   owner tunes them in M6.
+
+## Blocks as scaffolding (owner, 2026-12-04)
+
+The owner: "all blocks should be treated as scaffolding for when building
+stuff, once construction is done, the player can hammer the door in and the
+scaffolding crumbles", and "that way, no matter the size of structures
+player can always climb in any direction". So there is no height limit and
+no special climbing piece: placing blocks is how the player reaches any part
+of any site. (A ladder piece was drafted first and dropped for this.)
+
+- **What counts.** A block the player places inside an active construction
+  site's footprint, or within 2 cells of it, is marked as that site's
+  scaffolding. This covers pillars, steps and bridges. A site is active from
+  set-out until it completes.
+- **Recorded.** Each mark is a record (`scaffold` kind: site id, cell, layer,
+  material) taken in the same transaction as the placement. It survives a
+  reload.
+- **The plan's cells win.** A scaffold block never stands for a plan piece:
+  - It never counts as a built piece.
+  - It never fills a dig piece's cell as far as the site is concerned. A
+    dig piece is done when its cell is open, and a scaffold block in it is
+    simply struck out with the pick when the bot or player gets to it.
+  - Placing a scaffold block where a built piece stands is refused, as any
+    placement into a solid cell is.
+- **Completion.** The site's last piece (a house's door, a yard's last
+  piece) is hammered in as today, and that completes the site. Every
+  scaffolding block of that site then crumbles: a short dust burst (the
+  dig particles) and the block-break sound, played per block. Its material
+  goes back to the player, into the pack, or dropped at the player's feet
+  as items where the pack is full (recommendation taken, ask only with
+  screenshots).
+  - A scaffold block the player has already dug out is not given back
+    twice: only blocks still standing crumble.
+- **The bot.** It builds scaffolding freely inside a site, and its stuck
+  rule allows pillars there. This also ends the "pillars refill dug cells"
+  problem: a pillar on a dig cell is scaffolding, not a plan cell.
+- **Tests.** Core:
+  - a placement in or near a site's footprint is marked;
+  - a placement elsewhere is not;
+  - completion lists the site's standing scaffold.
+
+  App:
+  - the marks survive a reload;
+  - completing a site removes its scaffold and gives the blocks back;
+  - a full pack drops them.
+
+## A supply crate per site (owner, 2026-12-04)
+
+The owner, on the shipyard panel's "99/46": "it should be deposited into a
+supply crate".
+
+- **The crate.** Every construction site gets a supply crate, set down with
+  it at the site's edge: the nearest cell outside the footprint to the
+  site's origin, on its ground. It is the game's own chest model and
+  storage (`storage-chests`), recorded as the site's (`SiteBody::crate`).
+- **Depositing.** The player puts materials in by F on the crate, which
+  opens it like a chest, or by dropping a stack on it. Pieces are built
+  from the crate's stock, not the pack.
+- **The panel.** The site panel shows the crate's count against what is
+  still needed (`{have}/{count}`), met in white and short in red as today.
+- **Saved.** The crate's contents are saved as a chest's are.
+- **On completion.** Anything left stays in the crate, which becomes a
+  normal crate the player can empty or break.
+- **Old sites.** A site set out before this has no crate. Its pieces are
+  still built from the pack, so a save keeps playing (CLAUDE.md, "Saved
+  games survive every change"). A crate is added to it the first time it
+  is opened after this lands.
+- **The bot and the yard kit.** The bot hauls goods into the crate (an act
+  that opens it and moves each stack the site still needs). `--yard-kit
+  yard` tops up the pack, and the bot deposits from it.
+- **Correction:** the "99" counts on the shipyard panel were the yard kit's
+  full stacks, not a display cap.
+
+### The scaffolding mockup (2026-12-03)
+
+The owner: "can you mockup how scaffolding grids work?". M6 version 8's
+Scaffolding tab (`docs/mockups/building.html#scaffold`,
+`docs/mockups/building/scaffold.js`) shows the two sections above on a small
+house site and on the shipyard's basin:
+
+- the zone (footprint and a 2-cell ring) as a faint ground overlay in build
+  mode;
+- a scaffold block drawn as the placed block's own texture, pale, with
+  corner poles and rope lashing painted into the texture; the same block
+  outside the zone is ordinary;
+- a stair round the house to the eaves, and a stair down the basin's north
+  row;
+- the supply crate with its stock against what is still needed, Deposit
+  from the pack, pieces built from the crate only;
+- Hammer the door (or the gate) once every other piece is built, the
+  scaffold crumbling into chunks that fade, and the toast "Scaffolding
+  cleared, 34 blocks returned".
+
+One difference to settle in the game: the mockup refuses a scaffold block
+in any cell the plan owns, built or not (the ghost red, "Plan cell"), where
+the section above refuses only a built piece's cell and lets a dig cell
+take one. The mockup's rule is the brief's (recommendation taken, ask only
+with screenshots); the dig-cell case stays as written above. Screenshots:
+`docs/screenshots/scaffolding/`, rendered on the desktop's GPU.
+
+## One rule: F with the tool in hand (owner, 2026-12-04)
+
+The owner: "simplify build system". Approved for build the same day with
+one change: "any tool in inventory".
+
+**As approved (supersedes the rule and the `best_striker` row below):**
+- F on a site piece works when the piece's tool is anywhere the player
+  carries it: the hotbar, the pack or the tool slot. Nothing needs to be
+  held.
+- The best unbroken one is used: for a built piece, the hammer or mallet in
+  `best_striker`'s quality order (so `best_striker` **stays**); for a dig
+  piece, the shovel or pickaxe `Tool::for_material` names for its block, at
+  the best tier carried (the tool slot's tier, or stone for a tool item in
+  the slots), not broken.
+- None carried: "Needs a X", one line.
+- A dig through F digs at that tool's speed though it is not held
+  (`digging::SiteDig` carries the tool and tier into `dig_and_place`), and
+  the hand shows that tool while F strikes, through the held-tool display's
+  own `in_hand` (`SiteStrike::dig_tool`), then the hand goes back.
+- An open dig cell is marked dug on F's first stroke; take-down uses the
+  piece's tool as building does; Fill stays apart.
+- The bot holds F at its stand, with no tool switching for site work.
+
+**F on any cell digs (owner, 2026-12-04: "if there's blocks to dig out,
+pressing F on any cell will dig out stuff").** While a site has dig pieces
+left, F aimed at any of its pieces digs: the aimed dig piece, else the
+nearest dig piece in reach (`reach_m`) that the stages allow, the higher on
+a tie (`nearest_dig`, pinned by `f_picks_the_nearest_dig_block_in_reach`).
+`SiteDig` carries that block into `dig_and_place`, so the cracks show on
+the block being dug, not on the aimed one. A build piece whose stage is
+open is built instead; an aimed dig piece held by a stage, with no dig in
+reach, says "Nothing to dig here" (`shipyard.nothing_to_dig`). The prompt
+names the dig piece: "Dig {thing}".
+
+**The view turns to the dug block (owner, 2026-12-04: "the camera should
+move to the block that is being dug").** While F digs, the look turns to
+the block's reference point, 95% of the way in `dig_look_turn_s` (0.15 s,
+`building_planner.ron`), and holds on it while F is held; the raw mouse
+still applies on top, and on release the look is the player's alone
+(`walking::LookTurn`, `turn_look`, pinned by
+`the_dig_look_turns_onto_the_block`). This is an exception the owner asked
+for to CLAUDE.md's raw, un-eased mouse look: a scripted turn, not easing
+of the mouse. The bot holds F in reach and does not wait on its aim.
+
+**The rule.** F on any site piece uses the tool in the hand:
+- the hammer builds wood pieces, the mallet stone pieces;
+- the shovel digs earth, the pickaxe rock (`Tool::for_material`,
+  `vehicle-yards` 10b);
+- the wrong tool or none: one short line, "Needs a hammer", "Needs a
+  mallet", "Needs a shovel", "Needs a pickaxe";
+- no other refusal but the stage order and the goods a piece costs.
+
+**Every special case in `desktop::construction::strike` today, and what
+becomes of it:**
+
+| Today | Becomes |
+| --- | --- |
+| `best_striker`: the best hammer or mallet anywhere on the hotbar, not broken | **Goes.** The held tool only; a broken one is "Needs a hammer" (`survival::striker_broken` still asked of the held one). |
+| `site.needs_hammer` / `site.needs_mallet` | **Stays**, as the rule's "Needs a X". |
+| `SiteTool` per piece (`costs.tool_of`, hammer by default) | **Stays**: it names which tool a piece takes. |
+| Dig pieces: F with the right tool drives the left-click dig (`SiteDig`, 10b) | **Folds in**: the dig piece's tool is `Tool::for_material` of its block. |
+| Dig piece over an open cell (air, water, lamp) marked dug on the press (`place_with_hands`) | **Folds in**: an open dig piece needs no tool and is marked on the first stroke with whatever is held. |
+| `shipyard.needs_shovel` / `needs_pickaxe` | **Stays**, the same line. |
+| `Act::Fill`: furniture set in its slot by hand on the press | **Stays apart**: furniture is carried, not struck; no tool. The one exception. |
+| `Act::TakeDown`: marked pieces struck down, goods refunded | **Folds in**: the same tool as builds it; `build.needed_by` (a piece another stands on) **stays**, it is structural, not a refusal of the tool. |
+| Held stages (`target.held`, `yard::may_build_in`, `Refused::*`) | **Stays**: the stage order. |
+| Stand clear (`site.stand_clear`, `body_in`) | **Gone** (2026-12-04): built, the player pushed out (`PLAYER_PUSHED`). |
+| Yard dig refused in `dig_and_place` (`yard_dig_refused`) | **Stays**: the stage order, said on the press. |
+| Town land (`digging.town_land`) and under a standing tree (`farm.tree_first`), on dig pieces | **Stays**: they are the dig's rules, a dig piece is a dig. |
+| Goods short (`site.needs`), crate then pack | **Stays**: a cost, not a tool refusal. |
+| Town-growth node strike (`growth.strike`, paid from the town stash) | **Stays**: who pays, not how F works. |
+| Well shaft dug as it is struck (`DigShaft`) | **Stays** as a result of building that piece. |
+| Strokes counted to `need`, reset when the aim leaves | **Stays**: the hammer's beat (`building::hammer`). |
+| Bot: `BOT_WANT` / `wanted_piece`, `plan_next` targets | **Stays**: targeting, not the rule. Its tool choice becomes "the piece's tool", one call. |
+
+**Tasks when built:** drop `best_striker` from the strike for the held
+tool; make the open dig piece a stroke; one `needs_line(tool)` for all four
+lines; app tests for each row that changes.
+
+
+## Aiming at a piece: the view meets what is drawn (owner, 2026-12-04)
+
+The owner, in a shipyard's basin: "raycast is clunky, idk why it doesn't
+show build wall when I'm looking right at it from a normal angle". Looking
+square at a dock wall's face gave no F prompt; looking down at its foot or
+corner gave "F Build dock wall".
+
+**Cause.** `aimed_or_nearest` scored every piece by one point, its
+`reference`: the mean of its cells' directions lifted by a fixed amount
+(0.5 m for any yard piece). A dock wall is drawn from its layer to the
+coping (`basin_layers + coping_layers`, 8 m on the shipped preset), but its
+one point sat at its foot. The look had to fall within `1 - cos <= 0.08`
+(about 23 degrees) of that foot, and the reach (`reach_m + 1`, 5 m) was
+measured to it too, so a look at the face's middle from a few metres out
+missed on angle and often on reach. Terrain and other solids played no
+part; nothing else stood in front.
+
+**Fix.** One shared ray-against-piece function in `build_mode.rs`:
+`aim_span` gives each piece a vertical segment up the middle of what is
+drawn and a radius round it (a dock wall or caisson gate from its layer to
+the coping, half an edge wide; a rampart, tower or aqueduct over its
+column; a yard's own-cell piece about its cell; every other piece its
+reference point with no radius, aimed at exactly as before). `aim_at` finds
+where the view meets that span and returns the point, its distance and how
+far off the look it is (zero on a hit); `span_distance` is the span's
+nearest to the eye. With a look, the site target uses `aim_at` for its
+score and measures the reach to the point the view meets, and its reach
+prefilters use `span_distance`. The bot's no-look nearest piece, the dig
+rule ("F on any cell digs") and the view turn keep reading the reference
+point and the `Target` this returns, unchanged.
+
+**Test.** `build_mode::tests::a_dock_walls_face_is_aimed_at_square_on`: a
+dock wall, an eye in the basin 3 m out, a look at the face's middle; the
+old cone to the foot misses, the new aim hits within reach, a look away
+does not, and a lantern is still aimed at its reference point.
+
+## Where is the next piece (owner, 2026-12-04)
+
+The owner, at a shipyard that looked finished: F on the pump house said
+"Finish the yard first", the panel read "Build the yard 162/167" and
+"25 of 553 left", and the compass's tick read "Next piece 0 m". "So I get
+this message, but I'm not told where to go to fix it."
+
+**Why the tick read 0 m.** The tick took the aimed piece first, whatever
+it was, and only fell back to the nearest buildable one when nothing was
+aimed. Standing at the pump house the aim (or the nearest piece in reach)
+was most likely a piece the stages held (a stage 3 scaffold bay beside
+the player while five stage 2 pieces were still to build elsewhere; read
+from the code and the screenshot, not reproduced): the tick sat at
+the player's feet on a piece F would refuse. The fallback was also cut at
+`ghost_reach_m` (40 m), so a big yard's last pieces past that from the
+player's end were never pointed at.
+
+**The rule, one for every site.** `yard::nearest_open(pieces, built,
+distance)` in the core picks a site's nearest piece that is not built and
+that `yard::may_build_in` allows now (a house's, a wall's or a well's piece
+always is; a yard's by its stage order). The compass's tick
+(`next_piece_near`) takes it over every site with a piece within
+`ghost_reach_m`, however far across that site the piece is. An aimed piece
+whose stage is held is no longer the tick; an aimed piece that may be built
+still is.
+
+**The refusal counts.** F on a yard's works (the pump house, the gantry,
+the yard office, a hangar's bench) before the yard is finished says how
+many pieces are left: "5 yard pieces left", "1 hangar piece left"
+(`dock.refused.pieces_left`, `hangar.pieces_left`, plural by `{count}`;
+`construction::unfinished_note`). With none left to build but the yard
+still not working (a piece marked to take down) it says the plain
+"Finish the yard first".
+
+**The ghosts to build now stand out.** The ghosts were already two
+groups, buildable now (`ghost_opacity`) and waiting (`ghost_waiting_
+opacity`). The buildable group now swells slowly, its opacity raised by up
+to `ghost_pulse` (0.6) and back over `ghost_pulse_s` (1.6 s), through the
+existing ghost material: a tint, never an edge. Both are tunables in
+`building_planner.ron`, validated.
+
+Proved by unit tests (`yard::tests`: the nearest piece the stages allow,
+built and placeless pieces passed over, the next stage once one is done, a
+house's piece always open, the refusal's count). How it reads in the
+world is for the desktop's playtest.
+
+## Hammer markers: where to finish (owner, 2026-12-04)
+
+The owner, at the same shipyard after the NEXT PIECE tick went in: "can you
+try and use something and see if the markers show up for where to finish
+the build? I feel like these should be like hammer icons telling you where
+to go to finish".
+
+**What Part 1 found** (stills in `docs/screenshots/shipyard-markers/`,
+`before-*.png`, the owner's `yard-cp` save at 162/167, GPU captures): the
+compass's tick is there and points one way, but it is one tick on a strip
+at the top of the screen; the five pieces left read nowhere in the view.
+The ghosts that may be built now do swell, but a ghost 30 m off at night
+is a faint cyan tint, and a dig piece has no ghost worth the name (it is a
+cell of ground to take out). The player is told how many are left and
+roughly which way, never where each one stands.
+
+**The rule: one shared predicate.** `yard::open_pieces(pieces, built,
+distance, range_m, cap)` in the core returns a site's pieces that may be
+built now, nearest first, at most `cap`, within `range_m`. "May be built
+now" is the one rule `nearest_open` already uses (not built, allowed by
+`may_build_in` at the site's stage; a house's, wall's or well's piece
+always is); `nearest_open` and `open_pieces` share it (`is_open`), so the
+compass, the markers and the bot cannot disagree.
+
+**Which site.** The player's site is the one `next_piece_near` already
+picks: every site with a piece within `ghost_reach_m`, the one whose open
+piece is nearest. Its open pieces get markers; no other site's do.
+
+**What a marker is.** A screen-space HUD icon, a UI node, never a 3D
+billboard (owner, through the coordinator: "the markers are on the UI
+layer, so they don't scale or do anything funny"):
+- the tool the piece wants, from the item icons the hotbar draws (their
+  1 px outline is a UI icon's, so it stays): a hammer for a wood piece, the
+  mallet for a stone piece (`costs.tool_of`), and for a dig piece the
+  shovel or the pickaxe by `Tool::for_material` of the block in the cell;
+- a fixed pixel size, a whole multiple of the UI kit's scale like the
+  hotbar's icons; it never changes size with distance and has no
+  perspective. Only its screen position follows the piece's aim point
+  (`reference`, the same point the tick uses);
+- no distance fade: shown inside `range_m`, gone past it.
+
+**How many.** At most `cap` (8) markers, the nearest open pieces first,
+so a 500-piece house site shows the eight next to the player, not a swarm.
+
+**Off screen.** The nearest open piece, when it is behind the player or
+outside the view, gets its icon pinned at the screen's side edge toward it (held in the middle band of the height, 0.3 to 0.7, off the compass and the hotbar) with
+the compass's own pointer (`compass-pointer`) beside it turned to point
+the way, so the player knows which way to turn. Only the nearest one; the
+others show when turned to.
+
+**Never over a panel.** The markers show only while playing on foot with
+no panel or menu open: the game's own `Screen::Playing` and the walker's
+captured cursor, the state every panel already sets, never a list of
+panels. On the plain HUD their root sits at a global z below every HUD
+panel (`GlobalZIndex(-1)`), so the site panel, the missions, the hotbar
+and the compass draw over them.
+
+**Cost.** A fixed pool of `cap` + 1 nodes spawned once; nothing spawned
+or despawned in play. The open pieces are chosen every
+`refresh_s` (0.25 s; a dig piece's block is read from the world for its
+icon, only for the chosen few), and each frame only the chosen pieces are
+projected (`world_to_viewport`) and their nodes moved, written only on a
+change.
+
+**Captures.** The markers are HUD like the compass and the site panel,
+and show wherever those show, captures included; a demo that wants a
+clean frame hides the HUD as it does now.
+
+**Tunables** in `building_planner.ron`, `markers: (range_m, cap,
+size_px, edge_px, refresh_s)`, validated.
+
+Proved by unit tests (`yard::tests`: which pieces get a marker, nearest
+first, capped, in range, a held stage's pieces left out). How they read in
+the world: after stills at the same spots, `after-*.png`.
+
+**The UI's layers (owner, 2026-12-04).** The owner's order, top to bottom:
+menu, map, pack, goals and compass (the HUD), then the overlay (the
+markers). The game had no shared z-order, only numbers set screen by
+screen, so it is now one enum, `ui_kit::UiLayer` (`Overlay` -1, `Hud` 0,
+`Pack` 20, `Map` 30, `Menu` 40), and the markers take `Overlay`. The other
+screens are not moved to it in this change; where they stand today:
+- match the order: the HUD roots (compass, hotbar, site panel) at the
+  default 0; the station screens and talk (`menu::layer()` at 10), the
+  map (9) and the pause blackout (9) all above the HUD;
+- do not match: the map (9) sits *under* the pack (`pack.rs` 10, its
+  drag layer 20) and the menus (`timber_layer` 10), where the owner wants
+  it over the pack; the missions panel (`missions.rs` 12) and the mission
+  tree (11, 12, 30) and the path picker (12, 25) sit above the pack and
+  the menus though they are goals (HUD); toasts (6), the equipment panels
+  (5, 15), the survival HUD (5, 10) and the husbandry hearts (5) are HUD
+  above 0; growth tree 11, chat 8 and survival places 10 are unplaced.
+  Moving each onto `UiLayer` is a later change.
+
+**Revised after the first stills (2026-12-04, the coordinator's review:
+"the markers don't read").** A bare item icon was lost on dark ground and
+the 2x pointer read as a brown chip. Now:
+- every marker is the hotbar's own slot well (`slot-idle`, 24 UI px) with
+  the 16 px tool icon inside, so it reads on any ground, day or night;
+- the off-screen badge is pinned to the left or right edge the player
+  should turn toward, never low and central: `edge_px` (32) in from that
+  edge, between 0.55 and 0.75 of the screen's height (below the site and
+  missions panels, above the hotbar), lower for a piece below and higher
+  for one above, with the arrow tilted the same way;
+- the arrow is the kit's `compass-pointer` at three times its size, out
+  past the badge's outer side. The kit has no other arrow piece; a
+  purpose-drawn one is a later art task;
+- a bare number on the edge badge counts the marked pieces off screen on
+  that side when more than one is (no words, so no locale key).
+Stills, all GPU, in `docs/screenshots/shipyard-markers/`: the owner's pose
+(`after-night-owner-pose`), and a vantage on the coping 5 m back from the
+pieces facing them and facing away, at night and at noon
+(`after-night-toward`, `after-night-away`, `after-day-toward`,
+`after-day-away`), and with the pack open (`after-panel-open`: hidden).
+
+**Second revision (2026-12-04).** The arrow is now the kit's own `arrow`
+piece: a 12 x 12 brass arrow with the stone ink's 1 px outline, drawn by
+`tools/art/ui_arrow.py` (written at the kit's 8 render px a native px,
+listed in `slices.json`, loaded with the stone pieces), drawn pointing
+right and turned the way to go, tilted for a piece below or above.
+On-screen badges closer than a badge's width merge into one
+(`site_markers::merge`, nearest first: the merged badge keeps the nearest
+piece's place and icon) with the count in the slot's corner, as the
+hotbar shows a stack. The day stills are at noon of the save's own day
+(the scratch save's `world_seconds`), which gives a blue sky; `--time` on a
+loaded world did not.

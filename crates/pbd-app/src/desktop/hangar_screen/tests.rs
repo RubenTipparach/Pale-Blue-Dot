@@ -136,5 +136,11 @@ fn f_on_an_unfinished_hangars_bench_says_why() {
     assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
     assert!(app.world().resource::<StationAt>().0.is_none());
     let note = &app.world().resource::<FarmNote>().text;
-    assert_eq!(*note, tr("hangar.unfinished").to_string().to_uppercase());
+    // How many pieces are left, not a bare "finish it".
+    let sites = app.world().resource::<Sites>();
+    let site = *sites.by_id.keys().next().expect("the hangar's site");
+    let built = &app.world().resource::<pbd_app::builds::Builds>().pieces;
+    let want = pbd_app::construction::unfinished_note(sites, site, built).to_string();
+    assert_ne!(want, tr("hangar.unfinished").to_string());
+    assert_eq!(*note, want.to_uppercase());
 }

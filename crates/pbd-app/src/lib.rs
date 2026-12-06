@@ -30,6 +30,7 @@ pub mod construction;
 pub mod controls;
 #[cfg(feature = "desktop")]
 pub mod critters;
+pub mod debug_mode;
 pub mod dock;
 #[cfg(feature = "desktop")]
 pub mod drops;

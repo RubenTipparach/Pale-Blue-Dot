@@ -281,6 +281,28 @@ impl<'a> Meets<'a> {
             .is_some_and(|p| p.holds(centre, HALF_HEIGHT, BODY_RADIUS))
     }
 
+    /// The ladder a body whose feet are at the planet point `feet` takes
+    /// hold of (`vehicle-yards` design 10, "The staging's ladder"), as
+    /// planet points: the held place at the feet's height, the way out from
+    /// the ladder to the climber, the feet's top as a radius, and the landing at the top.
+    fn grip(&self, feet: DVec3) -> Option<Held> {
+        self.pieces().find_map(|(_, b, frame, local)| {
+            let p = self.in_frame(&frame, local, feet);
+            let g = b.grip_in(p)?;
+            let world = |q: Vec3| {
+                let w = frame.world_f64(q);
+                if local { w + self.origin.origin } else { w }
+            };
+            let face = (frame.x * g.face.x + frame.z * g.face.y).normalize_or_zero();
+            Some(Held {
+                hold: world(Vec3::new(g.hold.x, p.y, g.hold.y)),
+                face,
+                top: world(Vec3::new(g.hold.x, g.top, g.hold.y)).length(),
+                landing: world(Vec3::new(g.landing.x, g.top, g.landing.y)),
+            })
+        })
+    }
+
     /// The lowest solid underside over the body, a radius.
     fn ceiling(&self, centre: DVec3) -> Option<f32> {
         self.pieces()
@@ -291,6 +313,124 @@ impl<'a> Meets<'a> {
             })
             .min_by(f32::total_cmp)
     }
+}
+
+/// One tick on a ladder (`vehicle-yards` design 10, "The staging's
+/// ladder"), or taking hold of one: `true` where the ladder placed the body
+/// this tick (held, climbing, or starting the step off at the top), and the
+/// walk's own step is skipped. Moving along the ladder's way in (toward
+/// the face it stands against) climbs, along its way out climbs down: so a
+/// walker on the ground facing it walks up it, and one on the landing
+/// walking out over it goes down it. Space lets go, or within a body's
+/// height of the top steps off onto the landing.
+#[allow(clippy::too_many_arguments)]
+fn ladder_step(
+    o: &SimOrigin,
+    state: &mut WalkingState,
+    terrain: &PlanetContact,
+    meets: Meets,
+    config: &WalkingConfig,
+    can_climb_out: bool,
+    dt: f32,
+    position: &mut Vec3,
+    ground: &mut GroundState,
+) -> bool {
+    let from = ground.previous;
+    let up = o.up_at(from);
+    let feet = world_point(o, from) - up.as_dvec3() * f64::from(HALF_HEIGHT + CONTACT_SKIN);
+    let Some(held) = meets.grip(feet) else {
+        state.ladder = false;
+        return false;
+    };
+    let heading = tangent_heading(state.heading, up);
+    // Plus when the heading points at the ladder.
+    let toward = heading.dot(-held.face);
+    let way = if toward.abs() < 0.2 {
+        0.0
+    } else {
+        state.axes.y * toward.signum()
+    };
+    let feet_r = feet.length();
+    if !state.ladder {
+        let up_it = way > 0.0 && toward >= LADDER_FACING && feet_r < held.top - 0.05;
+        let down_it = way < 0.0 && -toward >= LADDER_FACING && feet_r >= held.top - 0.1;
+        if !(up_it || down_it) {
+            return false;
+        }
+        state.ladder = true;
+    }
+    let skin = f64::from(HALF_HEIGHT + CONTACT_SKIN);
+    let to_local = |w: DVec3| o.to_local(pbd_core::world_frame::WorldPos::new(o.frame, w));
+    let near_top = feet_r >= held.top - f64::from(2.0 * HALF_HEIGHT);
+    let top_out = |state: &mut WalkingState, position: &mut Vec3, ground: &mut GroundState| {
+        state.ladder = false;
+        state.climb = Some(Climb {
+            from: *position,
+            to: to_local(held.landing.normalize() * (held.landing.length() + skin)),
+            t: 0.0,
+        });
+        ground.previous = *position;
+        ground.grounded = false;
+        ground.on = None;
+        ground.on_deck = None;
+    };
+    if state.jump_held {
+        if near_top && can_climb_out {
+            top_out(state, position, ground);
+            return true;
+        }
+        // Let go.
+        state.ladder = false;
+        return false;
+    }
+    let mut rise = f64::from(way * LADDER_CLIMB_MPS * dt);
+    // A winded climber hangs on and cannot climb (`survival-mode` design 12).
+    if !can_climb_out {
+        rise = rise.min(0.0);
+    }
+    let mut next = (feet_r + rise).min(held.top);
+    if rise < 0.0 {
+        // Down onto whatever is under the ladder: the ground, a floor, the
+        // dock's floor under water; there the climber stands.
+        let at = held.hold.normalize() * (next + skin);
+        let support = f64::from(footprint_in(terrain, meets, at, config.step_height).support);
+        if next <= support + 0.02 {
+            state.ladder = false;
+            next = support;
+            *position = to_local(held.hold.normalize() * (next + skin));
+            ground.previous = *position;
+            ground.grounded = true;
+            ground.on = None;
+            ground.on_deck = None;
+            ground.drift = Vec3::ZERO;
+            return true;
+        }
+    }
+    *position = to_local(held.hold.normalize() * (next + skin));
+    if rise > 0.0 && next >= held.top - 0.02 {
+        top_out(state, position, ground);
+        return true;
+    }
+    ground.previous = *position;
+    // Held: never falling, so no fall is counted from a ladder.
+    ground.grounded = true;
+    ground.on = None;
+    ground.on_deck = None;
+    ground.drift = Vec3::ZERO;
+    true
+}
+
+/// A ladder held ([`Meets::grip`]): planet points in f64, and the way out
+/// from the ladder to the climber (a world direction).
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    /// Where the feet are held, at their own height.
+    hold: DVec3,
+    face: Vec3,
+    /// The feet's highest radius on it.
+    top: f64,
+    /// Where the feet step off at the top.
+    landing: DVec3,
 }
 
 /// A local point as a planet point in f64, for a query that is answered in
@@ -517,7 +657,16 @@ pub struct WalkingState {
     body: Entity,
     /// A climb out of the water under way (`swimming` 4).
     climb: Option<Climb>,
+    /// On a ladder (`vehicle-yards` design 10, "The staging's ladder"):
+    /// held to it, climbing as the walk keys press toward or away from it.
+    ladder: bool,
 }
+
+/// How fast a climber goes up or down a ladder, m/s.
+const LADDER_CLIMB_MPS: f32 = 1.6;
+/// How squarely the heading must point at a ladder to take hold of it from
+/// the ground or the water, as a cosine (about 60 degrees).
+const LADDER_FACING: f32 = 0.5;
 
 /// A climb out of the water onto a ledge (`swimming` 4): the body rises to
 /// stand on the ledge, then steps forward onto it, eased, over
@@ -553,6 +702,11 @@ impl Climb {
 }
 
 impl WalkingState {
+    /// Whether the walker is on a ladder (`vehicle-yards` design 10).
+    pub fn on_ladder(&self) -> bool {
+        self.ladder
+    }
+
     /// Take the look from a camera rotation: its forward becomes the tangent
     /// heading and the pitch off it, clamped as any look is.
     fn look_along(&mut self, view: Quat, up: Vec3) {
@@ -690,6 +844,7 @@ impl Plugin for WalkingPlugin {
             .init_resource::<WalkingReadout>()
             .init_resource::<SeatedEye>()
             .init_resource::<Lift>()
+            .init_resource::<LookTurn>()
             .add_systems(PostStartup, setup_walking.in_set(WalkingSetup))
             .add_systems(
                 RunFixedMainLoop,
@@ -729,6 +884,43 @@ impl Plugin for WalkingPlugin {
 /// cleared; the view eases up as on an auto step.
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct Lift(pub f32);
+
+/// A scripted turn of the view while F digs a site block (owner,
+/// 2026-12-04: "the camera should move to the block that is being dug"):
+/// the direction to the block, from the eye, and the turn's time, s. The
+/// raw mouse still applies on top; `None` leaves the look the player's.
+/// The one exception to un-eased look (`building-planner`, "One rule").
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct LookTurn(pub Option<(Vec3, f32)>);
+
+/// The look's heading and pitch after `dt` of a turn toward `toward` that
+/// takes about `turn_s`: the heading turned about `up` and the pitch eased
+/// by the same share, which is 95% of the way at `turn_s`.
+pub fn turn_look(
+    heading: Vec3,
+    pitch: f32,
+    up: Vec3,
+    toward: Vec3,
+    turn_s: f32,
+    dt: f32,
+) -> (Vec3, f32) {
+    let Some(toward) = toward.try_normalize() else {
+        return (heading, pitch);
+    };
+    let want_heading = tangent_heading(toward, up);
+    let want_pitch = toward
+        .dot(up)
+        .clamp(-1.0, 1.0)
+        .asin()
+        .clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    let share = 1.0 - (-3.0 * dt / turn_s.max(1e-3)).exp();
+    let angle = heading
+        .cross(want_heading)
+        .dot(up)
+        .atan2(heading.dot(want_heading));
+    let heading = tangent_heading(Quat::from_axis_angle(up, angle * share) * heading, up);
+    (heading, pitch + (want_pitch - pitch) * share)
+}
 
 fn tangent_heading(forward: Vec3, up: Vec3) -> Vec3 {
     (forward - up * forward.dot(up)).normalize_or(Vec3::Y.cross(up).normalize_or(Vec3::X))
@@ -834,6 +1026,7 @@ fn setup_walking(world: &mut World) {
         spawn_direction: up,
         body,
         climb: None,
+        ladder: false,
     };
     world.entity_mut(body).insert(StepHistory {
         previous: position,
@@ -1046,6 +1239,7 @@ pub fn drop_walker(world: &mut World, eye: Vec3, velocity: Vec3, view: Quat) {
     state.axes = Vec2::ZERO;
     state.jump = false;
     state.climb = None;
+    state.ladder = false;
     state.look_along(view, up);
     crate::sim_origin::recenter_on(world, position);
 }
@@ -1091,6 +1285,7 @@ pub fn restore(world: &mut World, pose: RestoredPose) {
     state.axes = Vec2::ZERO;
     state.jump = false;
     state.climb = None;
+    state.ladder = false;
     crate::sim_origin::recenter_on(world, position);
 }
 
@@ -1390,6 +1585,7 @@ fn place_walker(world: &mut World, up: Vec3, view: Option<Quat>) {
     state.axes = Vec2::ZERO;
     state.jump = false;
     state.climb = None;
+    state.ladder = false;
     if let Some(view) = view {
         state.look_along(view, up);
     }
@@ -1426,11 +1622,15 @@ fn read_walking_input(
     space: crate::SimSpace,
     view: Option<Res<crate::build_view::BuildView>>,
     seated: Option<Res<SeatedEye>>,
+    // The view's turn to a block F digs (`building-planner`, "One rule").
+    (look_turn, time): (Option<Res<LookTurn>>, Option<Res<Time>>),
 ) {
     if !state.active {
         return;
     }
     let Some(keys) = keys else { return };
+    let look_turn = look_turn.as_deref().copied();
+    let dt = time.as_deref().map_or(0.0, |t| t.delta_secs());
     // Architecture mode (`player-building` design B9) holds the pointer as a
     // menu does, and the walker reads nothing under it: its pose is kept
     // exactly for the camera to come back to.
@@ -1470,6 +1670,11 @@ fn read_walking_input(
     }
     if let Ok(position) = walkers.single() {
         state.transport_up(space.origin().up_at(position.0));
+    }
+    if let Some((toward, turn_s)) = look_turn.and_then(|t| t.0) {
+        let (heading, pitch) = turn_look(state.heading, state.pitch, state.up, toward, turn_s, dt);
+        state.heading = heading;
+        state.pitch = pitch;
     }
     let delta = mouse.map_or(Vec2::ZERO, |m| m.delta);
     if delta.is_finite() {
@@ -2008,6 +2213,238 @@ pub(crate) fn swim_surface(
     }
 }
 
+/// The walker's world, as the bot's route model asks it (`bot-pathfinding`
+/// 9.8): the same terrain and the same pieces the walker collides with (the
+/// towns', the player's builds with the sites' scaffolding and hangars, the
+/// roads, the townspeople, the ships' decks), asked by the walker's own
+/// footprint and sweep. One answer for both: the route model never keeps a
+/// second list of solids that can fall out of step with this one.
+#[derive(SystemParam)]
+pub struct WalkWorld<'w> {
+    terrain: Option<Res<'w, PlanetContact>>,
+    config: Option<Res<'w, WalkingConfig>>,
+    towns: Option<Res<'w, Structures>>,
+    builds: Option<Res<'w, PlayerStructures>>,
+    roads: Option<Res<'w, crate::roads::RoadPieces>>,
+    people: Option<Res<'w, crate::townsfolk::TownsfolkSolids>>,
+    ships: Option<Res<'w, crate::ships::ShipDecks>>,
+}
+
+impl WalkWorld<'_> {
+    /// The query, once the terrain is in.
+    pub fn query(&self) -> Option<WalkQuery<'_>> {
+        Some(WalkQuery {
+            terrain: self.terrain.as_deref()?,
+            config: self.config.as_deref().copied().unwrap_or_default(),
+            meets: Meets {
+                towns: self.towns.as_deref(),
+                builds: self.builds.as_deref(),
+                roads: self.roads.as_deref(),
+                people: self.people.as_deref(),
+                ships: self.ships.as_deref(),
+                origin: crate::sim_origin::SimFrame::default().0,
+                near: None,
+            },
+        })
+    }
+}
+
+/// [`WalkWorld`] read for one frame. Blocks are (cell, layer), a layer a
+/// metre from `column::BASE_M`.
+pub struct WalkQuery<'a> {
+    terrain: &'a PlanetContact,
+    config: WalkingConfig,
+    meets: Meets<'a>,
+}
+
+impl<'a> WalkQuery<'a> {
+    #[cfg(test)]
+    pub(crate) fn of(terrain: &'a PlanetContact, meets: Meets<'a>) -> Self {
+        Self {
+            terrain,
+            config: WalkingConfig::default(),
+            meets,
+        }
+    }
+
+    /// The planet point of a block's centre column at `lift` m over its
+    /// line.
+    fn point(cell: u32, layer: u16, lift: f64) -> Option<DVec3> {
+        let dir = pbd_core::cell_key::key_direction(cell)?.as_dvec3();
+        let alt = f64::from(pbd_core::column::layer_altitude(usize::from(layer)));
+        Some(dir * (f64::from(crate::planet::planet_radius()) + alt + lift))
+    }
+
+    /// The block's material in the walker's own contact column (the tier
+    /// the walker stands on, which may differ from the save's newest edits
+    /// until it catches up): `None` off the tier.
+    pub fn block_material(&self, cell: u32, layer: u16) -> Option<pbd_core::terrain::Material> {
+        self.terrain
+            .column_material(Self::point(cell, layer, 0.5)?.as_vec3())
+    }
+
+    /// Whether the block's middle lies under the floor the walker stands
+    /// on there (the column's drawn run top, which a cap can raise over the
+    /// block's own material, or off the tier the height field's): what the
+    /// walker treats as solid, wherever it is (bot-pathfinding 9.9).
+    pub fn block_solid(&self, cell: u32, layer: u16) -> Option<bool> {
+        // Asked where the walker's feet would be, a skin over the line, as
+        // the walker asks: a floor found more than half the block over the
+        // line is what the walker would be put up onto, so the block is
+        // solid to it.
+        let feet = Self::point(cell, layer, f64::from(CONTACT_SKIN))?;
+        let line = feet.length() - f64::from(CONTACT_SKIN);
+        let stand = self.terrain.stand(feet.as_vec3());
+        Some(f64::from(stand.floor_radius) > line + 0.5)
+    }
+
+    /// The first surface under a planet point, as the walker meets it
+    /// (`drop-and-trash` design 7): the column tier's floor and the highest
+    /// top of a piece (a town's, a build's, a road, a ship's deck) at most
+    /// `reach` m over the point, as a radius in f64, and whether the point is
+    /// in water. `None` off the column tier, where the ground is the coarse
+    /// level's and metres off.
+    pub fn floor_under(&self, point: DVec3, reach: f32) -> Option<(f64, bool)> {
+        let at = point.as_vec3();
+        self.terrain.finest_cell(at.normalize_or(Vec3::Y))?;
+        let stand = self.terrain.stand(at + at.normalize_or(Vec3::Y) * reach);
+        let ground = stand.floor_precise;
+        let wet = stand.water_depth > 0.0 && point.length() < ground + f64::from(stand.water_depth);
+        let (piece, _) = self.meets.stand(point, reach);
+        Some((piece.map_or(ground, |(f, _)| f.max(ground)), wet))
+    }
+
+    /// Whether a piece fills the block, as the walker meets it: its centre
+    /// inside a piece's solid, or a piece's floor standing in the block's
+    /// upper part (a slab whose top a body would stand on from the block
+    /// over it).
+    pub fn piece_solid(&self, cell: u32, layer: u16) -> bool {
+        let Some(mid) = Self::point(cell, layer, 0.5) else {
+            return false;
+        };
+        if self.meets.holds(mid) {
+            return true;
+        }
+        let Some(top) = Self::point(cell, layer, 0.999) else {
+            return false;
+        };
+        let line = top.length() - 0.999;
+        let (floor, _) = self.meets.stand(top, 0.0);
+        floor.is_some_and(|(f, _)| f > line + 0.5 && f <= line + 1.0 + 0.05)
+    }
+
+    /// Whether the walker carries a body standing in `from` into `to`: a
+    /// ghost body run tick by tick through the walker's own step
+    /// ([`step_body`]: the sweep, its slides and turned tries), walking at
+    /// the walk speed toward `to`'s middle; falling where it is not on
+    /// anything, floating in water, and starting a step up at the higher
+    /// layer (the jump). `Err` with what stopped it.
+    pub fn passes(&self, from: (u32, u16), to: (u32, u16)) -> Result<(), String> {
+        let skin = f64::from(HALF_HEIGHT + CONTACT_SKIN);
+        let start_layer = from.1.max(to.1);
+        let lift = if to.1 > from.1 { skin + 0.1 } else { skin };
+        let (Some(a), Some(b)) = (
+            Self::point(from.0, start_layer, lift),
+            Self::point(to.0, to.1, skin),
+        ) else {
+            return Err("a cell with no direction".into());
+        };
+        // On a ladder (`vehicle-yards` design 10, "The staging's ladder"):
+        // a layer up or down it where the walker's own grip holds a body at
+        // both, and off its top onto the landing.
+        let feet_at = |b: (u32, u16)| Self::point(b.0, b.1, 0.05);
+        if let Some(held) = feet_at(from).and_then(|f| self.meets.grip(f)) {
+            if from.0 == to.0 {
+                return match feet_at(to).and_then(|f| self.meets.grip(f)) {
+                    Some(_) => Ok(()),
+                    None => Err("off the ladder".into()),
+                };
+            }
+            let landing_to = Self::point(to.0, to.1, 0.0)
+                .map(|p| p.normalize().distance(held.landing.normalize()) * p.length());
+            if to.1 >= from.1 && landing_to.is_some_and(|d| d < 2.0) {
+                return Ok(());
+            }
+        } else if from.0 == to.0 {
+            return Err("no ladder".into());
+        } else if to.1 <= from.1 + 1 && feet_at(to).and_then(|f| self.meets.grip(f)).is_some() {
+            // Taking hold of a ladder from beside its foot.
+            return Ok(());
+        }
+        let o = SimOrigin {
+            frame: crate::sim_origin::HOME,
+            origin: a,
+        };
+        let meets = Meets {
+            origin: o,
+            ..self.meets
+        };
+        let dt = 1.0 / 60.0;
+        let speed = self.config.walk_speed;
+        let target = (b - a).as_vec3();
+        let mut pos = Vec3::ZERO;
+        let mut grounded = to.1 <= from.1;
+        let mut vertical = 0.0_f32;
+        let mut still = 0;
+        let ticks = ((target.length() / (speed * dt)) as usize) * 4 + 120;
+        for _ in 0..ticks {
+            let up = o.up_at(pos);
+            let to_go = target - pos;
+            let along = to_go - up * to_go.dot(up);
+            if along.length() < 0.5 && to_go.dot(up).abs() < 1.0 {
+                return Ok(());
+            }
+            let wet = self
+                .terrain
+                .stand(
+                    (o.origin + pos.as_dvec3() - up.as_dvec3() * f64::from(HALF_HEIGHT)).as_vec3(),
+                )
+                .water_depth
+                > 0.0;
+            if grounded || wet {
+                vertical = 0.0;
+            } else {
+                vertical -= 9.8 * dt;
+            }
+            let step = along.normalize_or_zero() * (speed * dt).min(along.length());
+            let mut velocity = step / dt + up * vertical;
+            let dest = pos + step + up * vertical * dt;
+            let (next, on, _) = step_body(
+                &o,
+                pos,
+                dest,
+                grounded,
+                &mut velocity,
+                &self.config,
+                self.terrain,
+                meets,
+            );
+            if (next - pos).length() < 0.002 {
+                still += 1;
+                if still > 30 {
+                    break;
+                }
+            } else {
+                still = 0;
+            }
+            pos = next;
+            grounded = on;
+        }
+        let at = o.origin + pos.as_dvec3();
+        let ahead = at + (b - at).normalize() * 0.3;
+        let fp = footprint_in(self.terrain, meets, ahead, self.config.step_height);
+        let feet = at.length() - f64::from(HALF_HEIGHT);
+        let short = (target - pos).length();
+        Err(format!(
+            "stopped {short:.1} m short: support {:+.2} m, ceiling {:?}, inside a piece {}, on {:?}",
+            f64::from(fp.support) - feet,
+            fp.ceiling.map(|c| f64::from(c) - feet),
+            meets.holds(ahead),
+            fp.on
+        ))
+    }
+}
+
 /// What the body at `position` stands between: the highest floor and the
 /// lowest ceiling over its five-point footprint.
 struct Footprint {
@@ -2110,6 +2547,113 @@ fn support_past_sliver(terrain: &PlanetContact, meets: Meets, point: DVec3, reac
 /// Whether a body standing on `support` has room under `ceiling`.
 fn headroom(support: f32, ceiling: Option<f32>) -> bool {
     ceiling.is_none_or(|c| c - (support + CONTACT_SKIN) >= 2.0 * HALF_HEIGHT + CONTACT_SKIN)
+}
+
+/// The floor and ceiling at the body's centre alone, with the pieces in
+/// them: what [`free_standing`] asks, so a footprint point grazing a wall or
+/// under an overhang's edge never reads as the body being trapped.
+fn centre_stand(
+    terrain: &PlanetContact,
+    meets: Meets,
+    at: DVec3,
+    reach: f32,
+) -> (f64, Option<f32>) {
+    let feet = at.normalize() * (at.length() - f64::from(HALF_HEIGHT));
+    let stand = terrain.stand(feet.as_vec3());
+    let (floor, roof) = meets.stand(feet, reach);
+    let floor = match floor {
+        Some((f, _)) if f >= stand.floor_precise => f,
+        _ => stand.floor_precise,
+    };
+    let ceiling = match (stand.ceiling_radius, roof) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    (floor, ceiling)
+}
+
+/// How far up [`free_standing`] looks for room, m.
+const FREE_SEARCH_M: f64 = 64.0;
+
+/// How far sideways [`free_standing`] looks for room, m, and its step.
+const PUSH_SIDE_M: f64 = 4.0;
+const PUSH_SIDE_STEP_M: f64 = 0.5;
+
+/// The pushes [`free_standing`] tries, as (sideways, up) in metres along
+/// the tangent directions and the up axis, shortest first: straight up,
+/// and eight headings round the body at each sideways step and each rise.
+fn push_offsets() -> Vec<(f64, f64, f64)> {
+    let mut out = Vec::new();
+    let mut up = 0.0;
+    while up <= FREE_SEARCH_M {
+        let mut side = 0.0;
+        while side <= PUSH_SIDE_M {
+            let headings = if side == 0.0 { 1 } else { 8 };
+            for k in 0..headings {
+                let a = f64::from(k) / f64::from(headings) * std::f64::consts::TAU;
+                let (east, north) = (a.cos() * side, a.sin() * side);
+                if side > 0.0 || up > 0.0 {
+                    out.push((east, north, up));
+                }
+            }
+            side += PUSH_SIDE_STEP_M;
+        }
+        up += 0.25;
+    }
+    out.sort_by(|a, b| {
+        let da = a.0 * a.0 + a.1 * a.1 + a.2 * a.2;
+        let db = b.0 * b.0 + b.1 * b.1 + b.2 * b.2;
+        da.total_cmp(&db)
+    });
+    out
+}
+
+/// Where a trapped body is pushed to, as its new centre, or `None` where it
+/// is not trapped. Trapped is no room for a body where it stands (a pocket
+/// one cell high under an overhang, which refuses every step as a passage
+/// too low and leaves nothing to slide along, or a site piece built round
+/// it), or the feet sunk more than a step into the ground (a pose saved or
+/// put inside solid). Either way no input moves it, and a player is never
+/// frozen (`swimming`, found 2026-12-04). It goes to the nearest open
+/// standing spot, sideways or up, whichever push is shortest (owner,
+/// 2026-12-04: "it should just build and push player").
+fn free_standing(terrain: &PlanetContact, meets: Meets, at: DVec3, reach: f32) -> Option<DVec3> {
+    let radius = at.length();
+    let feet = radius - f64::from(HALF_HEIGHT);
+    let (floor, ceiling) = centre_stand(terrain, meets, at, reach);
+    let sunk = floor - feet > f64::from(reach.max(0.1));
+    let room = headroom(floor as f32, ceiling);
+    // The whole footprint too: the sweep refuses any step into a place with
+    // no room over the footprint, so a body only gets into one by being put
+    // there (a load, a piece built round it; the yard's slab at `yard-cp`),
+    // and from there every step is refused.
+    let fp = footprint_in(terrain, meets, at, reach);
+    let fp_room = headroom(fp.support, fp.ceiling);
+    if !sunk && room && fp_room {
+        return None;
+    }
+    let up = at / radius;
+    let east = up.any_orthonormal_vector();
+    let north = up.cross(east);
+    for (e, n, rise) in push_offsets() {
+        let probe = feet + rise;
+        let dir = (up * radius + east * e + north * n).normalize();
+        let point = dir * (probe + f64::from(HALF_HEIGHT));
+        let (floor, ceiling) = centre_stand(terrain, meets, point, reach);
+        let fp = footprint_in(terrain, meets, point, reach);
+        let floor = floor.max(fp.support_precise);
+        // A spot to stand on: ground within a step under the probed feet,
+        // not a drop, and room for the body over it.
+        if floor <= probe + 0.01
+            && floor >= probe - f64::from(reach.max(0.1))
+            && floor > 0.0
+            && headroom(floor as f32, ceiling)
+            && headroom(fp.support, fp.ceiling)
+        {
+            return Some(dir * (floor + f64::from(HALF_HEIGHT + CONTACT_SKIN)));
+        }
+    }
+    None
 }
 
 /// One sweep of the body from `start` toward `destination`.
@@ -2264,6 +2808,118 @@ fn sweep(
     }
 }
 
+/// One step of the walker's body from `start` toward `destination`: the
+/// sweep, its slides along a face (twice at most, for a corner), and the
+/// move turned away from the wish where the slides made under half of it
+/// (`wall-snap`). The walker's own step, run by `resolve_ground` for the
+/// body and by [`WalkQuery::passes`] for a ghost (`bot-pathfinding` 9.9).
+/// Returns where the body is, whether it is grounded, and the face the move
+/// was first refused at.
+#[allow(clippy::too_many_arguments)]
+fn step_body(
+    o: &SimOrigin,
+    start: Vec3,
+    destination: Vec3,
+    was_grounded: bool,
+    velocity: &mut Vec3,
+    config: &WalkingConfig,
+    terrain: &PlanetContact,
+    meets: Meets,
+) -> (Vec3, bool, Option<Vec3>) {
+    let mut start = start;
+    let mut destination = destination;
+    let mut accepted = start;
+    let mut grounded = false;
+    // The face the move was first refused at, for the climb out of the
+    // water (`swimming` 4).
+    let mut face = None;
+    // The velocity along the ground before the first refusal took it.
+    let mut first_tangential = None;
+    let (wish_from, wish_to) = (start, destination);
+    for slide in 0..3 {
+        let swept = sweep(
+            o,
+            start,
+            destination,
+            was_grounded,
+            velocity,
+            config,
+            terrain,
+            meets,
+        );
+        accepted = swept.accepted;
+        grounded = swept.grounded;
+        let Some((normal, tangential)) = swept.blocked else {
+            break;
+        };
+        face = face.or(Some(normal));
+        first_tangential = first_tangential.or(Some(tangential));
+        let up = o.up_at(accepted);
+        let rest = destination - accepted;
+        let rest = rest - up * rest.dot(up);
+        let into = rest.dot(normal);
+        let along = rest - normal * into;
+        if slide == 2 || into >= 0.0 || along.length() < 1e-3 {
+            break;
+        }
+        // The velocity keeps its part along the face, too.
+        let tangential = tangential - normal * tangential.dot(normal).min(0.0);
+        *velocity = up * velocity.dot(up) + tangential - up * tangential.dot(up);
+        start = accepted;
+        destination = o.with_radius(accepted + along, o.radius_at(accepted));
+    }
+    // The slide along the face's normal stops dead at a corner of the
+    // hex zig-zag: the normal is the support's fall over the probes round
+    // the body, which at a corner is neither face's, so the move along it
+    // is refused again (`wall-snap`). Where the slides made under half
+    // the move, the move is tried turned away from the wish, 10 degrees
+    // at a time up to 80 either way and shortened to its part along the
+    // wish, and the first that is not refused is taken. A wall met head
+    // on refuses all of them, as it refused the slide.
+    if let Some(first) = first_tangential {
+        let up = o.up_at(wish_from);
+        let wish = wish_to - wish_from;
+        let wish = wish - up * wish.dot(up);
+        let length = wish.length();
+        let made = (accepted - wish_from).dot(wish / length.max(1e-6));
+        if length > 1e-3 && made < 0.5 * length {
+            let here = o.up_at(accepted);
+            let speed = (first - up * first.dot(up)).length();
+            let remaining = length - made.max(0.0);
+            'turn: for step in 1..=8 {
+                let angle = (10.0 * step as f32).to_radians();
+                for sign in [1.0, -1.0] {
+                    let way =
+                        tangent_heading(Quat::from_axis_angle(here, sign * angle) * wish, here);
+                    let to = o.with_radius(
+                        accepted + way * remaining * angle.cos(),
+                        o.radius_at(accepted),
+                    );
+                    let mut turned = *velocity;
+                    let swept = sweep(
+                        o,
+                        accepted,
+                        to,
+                        was_grounded,
+                        &mut turned,
+                        config,
+                        terrain,
+                        meets,
+                    );
+                    if !swept.refused && (swept.grounded || !was_grounded) {
+                        let up = o.up_at(swept.accepted);
+                        *velocity = up * turned.dot(up) + way * speed * angle.cos();
+                        accepted = swept.accepted;
+                        grounded = swept.grounded;
+                        break 'turn;
+                    }
+                }
+            }
+        }
+    }
+    (accepted, grounded, face)
+}
+
 /// How far round the body a step's pieces are picked from, m: more than a
 /// step, its slides, the turned tries and the probes round the body reach.
 const NEAR_PIECES_M: f64 = 12.0;
@@ -2352,98 +3008,55 @@ fn resolve_ground(
             state.climb = (climb.t < 1.0).then_some(climb);
             continue;
         }
-        let was_grounded = ground.grounded;
-        let mut start = ground.previous;
-        let mut destination = position.0;
-        let mut accepted = start;
-        let mut grounded = false;
-        // The face the move was first refused at, for the climb out of the
-        // water (`swimming` 4).
-        let mut face = None;
-        // The velocity along the ground before the first refusal took it.
-        let mut first_tangential = None;
-        let (wish_from, wish_to) = (start, destination);
-        for slide in 0..3 {
-            let swept = sweep(
-                o,
-                start,
-                destination,
-                was_grounded,
-                &mut velocity.0,
-                &config,
-                &terrain,
-                meets,
+        // A ladder (`vehicle-yards` design 10, "The staging's ladder"):
+        // pressing toward it climbs, away from it climbs down; Space lets go,
+        // or near the top steps off onto the landing. From the water too.
+        if ladder_step(
+            o,
+            &mut state,
+            &terrain,
+            meets,
+            &config,
+            can_climb_out,
+            time.delta_secs(),
+            &mut position.0,
+            &mut ground,
+        ) {
+            velocity.0 = Vec3::ZERO;
+            continue;
+        }
+        // A body with no room where it stands, or sunk in the ground, is
+        // lifted out before it moves: nothing else would ever move it.
+        if let Some(to) = free_standing(
+            &terrain,
+            meets,
+            world_point(o, ground.previous),
+            config.step_height,
+        ) {
+            let from = world_point(o, ground.previous);
+            let pushed = o.to_local(pbd_core::world_frame::WorldPos::new(o.frame, to));
+            let shift = pushed - ground.previous;
+            info!(
+                "PLAYER_PUSHED {:.2} m (from {from:?} to {to:?})",
+                from.distance(to)
             );
-            accepted = swept.accepted;
-            grounded = swept.grounded;
-            let Some((normal, tangential)) = swept.blocked else {
-                break;
-            };
-            face = face.or(Some(normal));
-            first_tangential = first_tangential.or(Some(tangential));
-            let up = o.up_at(accepted);
-            let rest = destination - accepted;
-            let rest = rest - up * rest.dot(up);
-            let into = rest.dot(normal);
-            let along = rest - normal * into;
-            if slide == 2 || into >= 0.0 || along.length() < 1e-3 {
-                break;
-            }
-            // The velocity keeps its part along the face, too.
-            let tangential = tangential - normal * tangential.dot(normal).min(0.0);
-            velocity.0 = up * velocity.0.dot(up) + tangential - up * tangential.dot(up);
-            start = accepted;
-            destination = o.with_radius(accepted + along, o.radius_at(accepted));
+            ground.previous = pushed;
+            position.0 += shift;
+            let up = o.up_at(pushed);
+            let down = velocity.0.dot(up).min(0.0);
+            velocity.0 -= up * down;
         }
-        // The slide along the face's normal stops dead at a corner of the
-        // hex zig-zag: the normal is the support's fall over the probes round
-        // the body, which at a corner is neither face's, so the move along it
-        // is refused again (`wall-snap`). Where the slides made under half
-        // the move, the move is tried turned away from the wish, 10 degrees
-        // at a time up to 80 either way and shortened to its part along the
-        // wish, and the first that is not refused is taken. A wall met head
-        // on refuses all of them, as it refused the slide.
-        if let Some(first) = first_tangential {
-            let up = o.up_at(wish_from);
-            let wish = wish_to - wish_from;
-            let wish = wish - up * wish.dot(up);
-            let length = wish.length();
-            let made = (accepted - wish_from).dot(wish / length.max(1e-6));
-            if length > 1e-3 && made < 0.5 * length {
-                let here = o.up_at(accepted);
-                let speed = (first - up * first.dot(up)).length();
-                let remaining = length - made.max(0.0);
-                'turn: for step in 1..=8 {
-                    let angle = (10.0 * step as f32).to_radians();
-                    for sign in [1.0, -1.0] {
-                        let way =
-                            tangent_heading(Quat::from_axis_angle(here, sign * angle) * wish, here);
-                        let to = o.with_radius(
-                            accepted + way * remaining * angle.cos(),
-                            o.radius_at(accepted),
-                        );
-                        let mut turned = velocity.0;
-                        let swept = sweep(
-                            o,
-                            accepted,
-                            to,
-                            was_grounded,
-                            &mut turned,
-                            &config,
-                            &terrain,
-                            meets,
-                        );
-                        if !swept.refused && (swept.grounded || !was_grounded) {
-                            let up = o.up_at(swept.accepted);
-                            velocity.0 = up * turned.dot(up) + way * speed * angle.cos();
-                            accepted = swept.accepted;
-                            grounded = swept.grounded;
-                            break 'turn;
-                        }
-                    }
-                }
-            }
-        }
+        let was_grounded = ground.grounded;
+        let (mut accepted, grounded, face) = step_body(
+            o,
+            ground.previous,
+            position.0,
+            was_grounded,
+            &mut velocity.0,
+            &config,
+            &terrain,
+            meets,
+        );
         // The head against a ceiling. A jump under a cave roof stops at the
         // roof: the body drops to hang under it and the rise is taken off,
         // tangential motion kept. Underwater only the rise goes, so a swimmer
@@ -3819,6 +4432,239 @@ mod tests {
             (landed - floor_radius).abs() < 0.03,
             "and come back down onto the floor"
         );
+    }
+
+    /// `swimming` (found 2026-12-04): a body put 2.2 m into the ground, as a
+    /// loaded pose can be, is lifted onto the ground over it on its first
+    /// tick, and then walks. Before, every step was refused and it stood
+    /// frozen at speed 0 whatever was held.
+    #[test]
+    fn a_walker_with_no_headroom_is_lifted_to_open_ground() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize();
+        let surface = terrain.sample(up).floor_radius;
+        let mut app = app_with_terrain_at(terrain, flat);
+        let body = place_at(&mut app, up * (surface - 2.2 + HALF_HEIGHT), false);
+        app.update();
+        let feet = app.world().get::<Position>(body).unwrap().0.length() - HALF_HEIGHT;
+        assert!(
+            (feet - surface).abs() < 0.05,
+            "feet {:.2} m from the ground after the first tick",
+            feet - surface
+        );
+        {
+            let mut state = app.world_mut().resource_mut::<WalkingState>();
+            state.captured = true;
+            state.scripted = true;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let start = app.world().get::<Position>(body).unwrap().0;
+        for _ in 0..60 {
+            app.update();
+        }
+        let moved = app.world().get::<Position>(body).unwrap().0.distance(start);
+        assert!(moved > 0.5, "the freed walker moved only {moved:.2} m");
+    }
+
+    /// The pushes out of a piece are tried shortest first, sideways and up
+    /// alike (owner, 2026-12-04: "it should just build and push player").
+    #[test]
+    fn pushes_are_tried_shortest_first() {
+        let pushes = push_offsets();
+        let len = |p: &(f64, f64, f64)| (p.0 * p.0 + p.1 * p.1 + p.2 * p.2).sqrt();
+        assert!(
+            (len(&pushes[0]) - 0.25).abs() < 1e-9,
+            "first push {:?}",
+            pushes[0]
+        );
+        assert!(pushes.windows(2).all(|w| len(&w[0]) <= len(&w[1]) + 1e-9));
+        assert!(pushes.iter().any(|p| p.2 == 0.0), "no sideways push");
+    }
+
+    /// The dig's look turn: 95% of the way at its time, the heading turned
+    /// about up onto the block and the pitch down to it, and a whole second
+    /// lands on it.
+    #[test]
+    fn the_dig_look_turns_onto_the_block() {
+        let up = Vec3::Y;
+        let heading = Vec3::NEG_Z;
+        // A block to the right and below: 90 degrees round, 45 down.
+        let toward = Vec3::new(1.0, -1.0, 0.0);
+        let (h, p) = turn_look(heading, 0.0, up, toward, 0.15, 0.15);
+        let yaw = heading.angle_between(h);
+        assert!(
+            (yaw / std::f32::consts::FRAC_PI_2 - 0.95).abs() < 0.01,
+            "yaw {yaw}"
+        );
+        assert!(
+            h.cross(heading).dot(up) < 0.0 || h.x > 0.0,
+            "turned the wrong way"
+        );
+        assert!(
+            (p / -std::f32::consts::FRAC_PI_4 - 0.95).abs() < 0.01,
+            "pitch {p}"
+        );
+        let (h, p) = turn_look(heading, 0.0, up, toward, 0.15, 1.0);
+        assert!(h.distance(Vec3::X) < 1e-3, "heading {h}");
+        assert!((p + std::f32::consts::FRAC_PI_4).abs() < 1e-3, "pitch {p}");
+    }
+
+    /// A walker standing in the open is never lifted.
+    #[test]
+    fn free_standing_leaves_an_open_walker_alone() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize().as_dvec3();
+        let surface = f64::from(terrain.sample(flat.normalize()).floor_radius);
+        let at = up * (surface + f64::from(HALF_HEIGHT + CONTACT_SKIN));
+        assert_eq!(free_standing(&terrain, Meets::default(), at, 0.6), None);
+    }
+
+    /// For a cell and each of its neighbours: whether the route model's
+    /// query says a body standing there gets into the neighbour, against
+    /// whether a walking body holding W toward the neighbour's middle gets
+    /// there (bot-pathfinding 9.8, 9.9).
+    fn assert_query_agrees(
+        terrain: impl Fn() -> PlanetContact,
+        spawn: Vec3,
+        a: u32,
+        towns: Vec<BuildingSolids>,
+    ) {
+        let t = terrain();
+        let structures = Structures(towns.clone());
+        let meets = Meets {
+            towns: Some(&structures),
+            ..Meets::default()
+        };
+        let query = WalkQuery::of(&t, meets);
+        let da = pbd_core::cell_key::key_direction(a).unwrap();
+        let layer_of = |d: Vec3| {
+            let st = t.stand(d * (t.sample(d).floor_radius + 0.5));
+            pbd_core::column::layer_at(st.floor_radius - planet_radius() + 0.01).unwrap() as u16
+        };
+        let la = layer_of(da);
+        let ground = |p: Vec3, d: Vec3| {
+            (p.as_dvec3().normalize() - d.as_dvec3().normalize()).length()
+                * f64::from(planet_radius())
+        };
+        for b in pbd_core::roads::neighbours(a) {
+            let db = pbd_core::cell_key::key_direction(b).unwrap();
+            let answer = query.passes((a, la), (b, layer_of(db)));
+            let mut app = app_with_terrain_at(terrain(), spawn);
+            app.insert_resource(Structures(towns.clone()));
+            place_walker(
+                app.world_mut(),
+                da,
+                Some(Transform::IDENTITY.looking_to(db - da, da).rotation),
+            );
+            app.world_mut().resource_mut::<WalkingState>().captured = true;
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyW);
+            let body = app.world().resource::<WalkingState>().body;
+            let mut reached = false;
+            for _ in 0..240 {
+                app.update();
+                let p = crate::sim_origin::origin_of(app.world())
+                    .query_point(app.world().get::<Position>(body).unwrap().0);
+                reached |= ground(p, db) < 0.8;
+            }
+            assert_eq!(
+                answer.is_ok(),
+                reached,
+                "edge {a} to {b}: the query said {answer:?}, the walker got there {reached}"
+            );
+        }
+    }
+
+    /// A wall `length` m long and 3 m high through `centre`, along `along`.
+    fn wall_through(
+        terrain: &PlanetContact,
+        centre: Vec3,
+        along: Vec3,
+        length: f32,
+    ) -> BuildingSolids {
+        use pbd_core::settlement::pieces::Frame;
+        let up = centre.normalize();
+        let z = (along - up * along.dot(up)).normalize();
+        let x = z.cross(up).normalize();
+        let frame = Frame {
+            origin: up * terrain.sample(up).floor_radius,
+            x,
+            y: up,
+            z,
+        };
+        BuildingSolids {
+            frame,
+            reach_m: length,
+            solids: vec![pbd_core::settlement::pieces::Solid {
+                outline: vec![
+                    Vec2::new(-0.1, -length / 2.0),
+                    Vec2::new(0.1, -length / 2.0),
+                    Vec2::new(0.1, length / 2.0),
+                    Vec2::new(-0.1, length / 2.0),
+                ],
+                y0: -1.0,
+                y1: 3.0,
+            }],
+            roof_plan: Vec::new(),
+            surfaces: Vec::new(),
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 3.0,
+            furniture: Vec::new(),
+        }
+    }
+
+    /// bot-pathfinding 9.8: a cell's six edges, one walled by a wall too
+    /// long to slide round in the test's time.
+    #[test]
+    fn the_route_query_and_the_walker_agree_on_every_edge_of_a_cell() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let a = pbd_core::roads::nearest_key(flat).expect("a cell");
+        let da = pbd_core::cell_key::key_direction(a).unwrap();
+        let db = pbd_core::cell_key::key_direction(pbd_core::roads::neighbours(a)[0]).unwrap();
+        let mid = (da + db).normalize();
+        let across = (db - da).cross(mid);
+        let wall = wall_through(&terrain, mid, across, 30.0);
+        assert_query_agrees(|| PlanetContact::test_flat_land(5).0, flat, a, vec![wall]);
+    }
+
+    /// bot-pathfinding 9.9: at a wall corner (two walls meeting over the
+    /// edge's middle, one across the edge and one along it), the query and
+    /// the walker agree: the walker's slide and turned tries are the
+    /// query's too.
+    #[test]
+    fn the_route_query_and_the_walker_agree_at_a_wall_corner() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let a = pbd_core::roads::nearest_key(flat).expect("a cell");
+        let da = pbd_core::cell_key::key_direction(a).unwrap();
+        let db = pbd_core::cell_key::key_direction(pbd_core::roads::neighbours(a)[0]).unwrap();
+        let mid = (da + db).normalize();
+        let x = (db - da).normalize();
+        let across = x.cross(mid);
+        // An L: one wall across the edge 3 m long, its end at the edge's
+        // middle line, and one along the edge from there.
+        let corner = (mid + across * (1.5 / planet_radius())).normalize();
+        let leg = (mid + x * (1.5 / planet_radius())).normalize();
+        let walls = vec![
+            wall_through(&terrain, corner, across, 3.0),
+            wall_through(&terrain, leg, x, 3.0),
+        ];
+        assert_query_agrees(|| PlanetContact::test_flat_land(5).0, flat, a, walls);
+    }
+
+    /// bot-pathfinding 9.9: in water (a pool's cell and its neighbours, the
+    /// bank among them) the query and the swimming walker agree.
+    #[test]
+    fn the_route_query_and_the_walker_agree_in_water() {
+        let pool = pool_rows_under(&[-2, -2], &[0, 0], false);
+        let a = pbd_core::roads::nearest_key(pool.w).expect("a cell");
+        let w = pool.w;
+        let make = || pool_rows_under(&[-2, -2], &[0, 0], false).terrain;
+        assert_query_agrees(make, w, a, Vec::new());
     }
 
     /// Slice 2a (`cities-in-the-world`): a town's wall stops the walker the
@@ -5407,6 +6253,356 @@ mod tests {
         assert_eq!(up.airborne, 0, "ticks in the air going up");
     }
 
+    /// An upright ladder 4 m up a wall in `frame`'s plan: its rails on
+    /// x = 0, climbed from -x, the wall and its top (a floor at 4 m) on +x,
+    /// stepped off at x = 1.
+    fn ladder_wall(
+        frame: pbd_core::settlement::pieces::Frame,
+        bottom: f32,
+        top: f32,
+    ) -> pbd_core::settlement::pieces::BuildingSolids {
+        use pbd_core::settlement::pieces::{BuildingSolids, Solid, Surface};
+        let outline = vec![
+            Vec2::new(0.2, -1.5),
+            Vec2::new(3.0, -1.5),
+            Vec2::new(3.0, 1.5),
+            Vec2::new(0.2, 1.5),
+        ];
+        BuildingSolids {
+            frame,
+            reach_m: 30.0,
+            solids: vec![Solid {
+                outline: outline.clone(),
+                y0: bottom,
+                y1: top - 0.1,
+            }],
+            roof_plan: Vec::new(),
+            surfaces: vec![
+                Surface::Floor {
+                    outline,
+                    top,
+                    bottom,
+                },
+                Surface::Ladder {
+                    at: Vec2::ZERO,
+                    face: Vec2::NEG_X,
+                    half_width: 0.25,
+                    bottom,
+                    top,
+                    landing: Vec2::new(1.0, 0.0),
+                },
+            ],
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 0.0,
+            furniture: Vec::new(),
+        }
+    }
+
+    /// `vehicle-yards` design 10, "The staging's ladder": a walker at a
+    /// ladder's foot pressing toward it climbs it and steps off onto the
+    /// wall's top; walking back out over it from the top, it climbs down
+    /// to the ground. In the air only for the step off at the top.
+    #[test]
+    fn a_walker_climbs_an_upright_ladder_onto_the_top_and_back_down() {
+        use pbd_core::settlement::pieces::Frame;
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize();
+        let heading = up.any_orthonormal_vector();
+        let frame = Frame {
+            origin: up * terrain.sample(up).floor_radius,
+            x: heading,
+            y: up,
+            z: heading.cross(up),
+        };
+        let wall = ladder_wall(frame, 0.0, 4.0);
+        let mut app = app_with_terrain_at(terrain, flat);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 64.0,
+        )));
+        app.insert_resource(Structures(vec![wall.clone()]));
+        stand_in(&mut app, &wall, -1.2, 0.0, 0.0);
+        let climbed = walk_house(
+            &mut app,
+            &wall,
+            |_| Vec2::X,
+            |l| l.y >= 3.95 && l.x > 0.5,
+            900,
+        );
+        assert!(
+            climbed.end.y >= 3.95 && climbed.end.x > 0.5,
+            "reached {} in {} ticks",
+            climbed.end,
+            climbed.ticks
+        );
+        // In the air only for the eased step off at the top (0.4 s, as the
+        // water climb's).
+        assert!(
+            climbed.airborne <= 32,
+            "{} ticks in the air going up",
+            climbed.airborne
+        );
+        // Settle on the top, then walk back out over the ladder.
+        for _ in 0..10 {
+            app.update();
+        }
+        let down = walk_house(
+            &mut app,
+            &wall,
+            |_| Vec2::NEG_X,
+            |l| l.y < 0.1 && l.x < 0.0,
+            900,
+        );
+        assert!(
+            down.end.y < 0.1 && down.end.x < 0.0,
+            "down to {} in {} ticks",
+            down.end,
+            down.ticks
+        );
+        assert!(
+            down.most_rise < 0.12,
+            "a jump of {} m going down",
+            down.most_rise
+        );
+    }
+
+    /// `vehicle-yards` design 20, a scaffold's boards are one-way platforms
+    /// (the owner: "you can jump up and your head would go through a
+    /// platform but your feet would land on it"): a jump from under one
+    /// passes up through it and lands on it, standing on it holds, and
+    /// walking off its side falls to the ground.
+    #[test]
+    fn a_walker_jumps_up_through_a_platform_lands_on_it_and_walks_off_it() {
+        use pbd_core::settlement::pieces::{BuildingSolids, Frame, Surface};
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize();
+        let heading = up.any_orthonormal_vector();
+        let frame = Frame {
+            origin: up * terrain.sample(up).floor_radius,
+            x: heading,
+            y: up,
+            z: heading.cross(up),
+        };
+        let board = BuildingSolids {
+            frame,
+            reach_m: 30.0,
+            solids: Vec::new(),
+            roof_plan: Vec::new(),
+            surfaces: vec![Surface::Platform {
+                outline: vec![
+                    Vec2::new(-1.0, -1.0),
+                    Vec2::new(1.0, -1.0),
+                    Vec2::new(1.0, 1.0),
+                    Vec2::new(-1.0, 1.0),
+                ],
+                top: 2.0,
+            }],
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 0.0,
+            furniture: Vec::new(),
+        };
+        let mut app = app_with_terrain_at(terrain, flat);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 64.0,
+        )));
+        app.insert_resource(Structures(vec![board.clone()]));
+        stand_in(&mut app, &board, 0.0, 0.0, 0.0);
+        let body = app.world().resource::<WalkingState>().body;
+        let feet = |app: &App| {
+            frame.local(app.world().get::<Position>(body).unwrap().0).y - HALF_HEIGHT - CONTACT_SKIN
+        };
+        // Stood under it, nothing stops the head.
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(feet(&app).abs() < 0.05, "under it: feet at {}", feet(&app));
+        app.world_mut().resource_mut::<WalkingState>().captured = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset(KeyCode::Space);
+        let mut highest = 0.0f32;
+        for _ in 0..128 {
+            app.update();
+            highest = highest.max(feet(&app));
+        }
+        assert!(
+            highest > 2.0,
+            "the jump went through: feet rose to {highest}"
+        );
+        let on = feet(&app);
+        assert!((on - 2.0).abs() < 0.05, "landed on it: feet at {on}");
+        // Standing holds.
+        for _ in 0..64 {
+            app.update();
+        }
+        assert!((feet(&app) - 2.0).abs() < 0.05, "held at {}", feet(&app));
+        assert!(app.world().get::<GroundState>(body).unwrap().grounded);
+        // Off its side, down to the ground.
+        let off = walk_house(&mut app, &board, |_| Vec2::X, |l| l.x > 2.0, 400);
+        for _ in 0..64 {
+            app.update();
+        }
+        assert!(off.end.x > 1.5, "walked to {}", off.end);
+        assert!(
+            feet(&app).abs() < 0.1,
+            "fell to the ground: feet at {}",
+            feet(&app)
+        );
+    }
+
+    /// The same ladder up a bank three layers over a pool, which no swimmer
+    /// climbs out onto (`swimming` 4): a swimmer pressing toward the ladder
+    /// takes hold and climbs out of the water onto the bank.
+    #[test]
+    fn a_swimmer_climbs_out_of_the_water_by_a_ladder() {
+        use pbd_core::settlement::pieces::{Frame, Surface};
+        let pool = pool_rows(&[-4, 3], false);
+        let up = pool.w;
+        let frame = Frame {
+            origin: up * pool.surface,
+            x: pool.into,
+            y: up,
+            z: pool.into.cross(up),
+        };
+        // Its rails a metre toward the bank, in the water; the bank's top 3 m
+        // over the surface, the bed 4 m under it.
+        let mut wall = ladder_wall(frame, -4.0, 3.0);
+        wall.solids.clear();
+        wall.surfaces
+            .retain(|s| matches!(s, Surface::Ladder { .. }));
+        if let Some(Surface::Ladder { at, landing, .. }) = wall.surfaces.first_mut() {
+            *at = Vec2::new(1.0, 0.0);
+            *landing = Vec2::new(3.0, 0.0);
+        }
+        let mut app = app_with_terrain_at(pool.terrain, up);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 64.0,
+        )));
+        app.insert_resource(Structures(vec![wall.clone()]));
+        let walker = place_at(&mut app, up * (pool.surface - 1.0 + HALF_HEIGHT), false);
+        {
+            let mut state = app.world_mut().resource_mut::<WalkingState>();
+            state.up = up;
+            state.heading = tangent_heading(pool.into, up);
+            state.pitch = 0.0;
+            state.captured = true;
+            state.scripted = true;
+        }
+        let out = walk_house(
+            &mut app,
+            &wall,
+            |_| Vec2::X,
+            |l| l.y >= 2.95 && l.x > 2.0,
+            900,
+        );
+        assert!(
+            out.end.y >= 2.95 && out.end.x > 2.0,
+            "reached {} in {} ticks",
+            out.end,
+            out.ticks
+        );
+        let _ = walker;
+    }
+
+    /// The bot's route model asks the walker (`WalkQuery::passes`) for a
+    /// climb: a layer up or down a ladder passes where the walker's grip
+    /// holds a body at both blocks, off its top onto the landing passes,
+    /// and the same climb anywhere else is refused.
+    #[test]
+    fn the_route_models_ladder_climbs_are_the_walkers_grip() {
+        use pbd_core::column::{layer_altitude, layer_at};
+        use pbd_core::settlement::pieces::{BuildingSolids, Frame, Surface};
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let w = pbd_core::roads::nearest_key(flat).expect("a cell");
+        let centre = pbd_core::cell_key::key_direction(w).unwrap();
+        let floor = terrain.sample(centre).floor_radius;
+        let g = layer_at(floor - planet_radius()).unwrap();
+        let heading = centre.any_orthonormal_vector();
+        let frame = Frame {
+            origin: centre * (planet_radius() + layer_altitude(g)),
+            x: heading,
+            y: centre,
+            z: heading.cross(centre),
+        };
+        // Held at the cell's centre, 6 m up, stepped off 2.5 m along x.
+        let ladder = BuildingSolids {
+            frame,
+            reach_m: 30.0,
+            solids: Vec::new(),
+            roof_plan: Vec::new(),
+            surfaces: vec![Surface::Ladder {
+                at: Vec2::new(0.35, 0.0),
+                face: Vec2::NEG_X,
+                half_width: 0.25,
+                bottom: 0.0,
+                top: 6.0,
+                landing: Vec2::new(2.5, 0.0),
+            }],
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 0.0,
+            furniture: Vec::new(),
+        };
+        let builds = PlayerStructures(vec![ladder]);
+        let meets = Meets {
+            builds: Some(&builds),
+            ..Meets::default()
+        };
+        let q = WalkQuery::of(&terrain, meets);
+        let g = g as u16;
+        for l in g..g + 6 {
+            assert_eq!(q.passes((w, l), (w, l + 1)), Ok(()), "up from {l}");
+            assert_eq!(q.passes((w, l + 1), (w, l)), Ok(()), "down from {l}");
+        }
+        assert!(q.passes((w, g + 6), (w, g + 8)).is_err(), "past the top");
+        let landing = (centre + heading * (2.5 / planet_radius())).normalize();
+        let off = pbd_core::roads::nearest_key(landing).unwrap();
+        assert_ne!(off, w);
+        assert_eq!(q.passes((w, g + 6), (off, g + 6)), Ok(()), "off the top");
+        // No ladder in the next cell: no climb there.
+        assert!(q.passes((off, g + 1), (off, g + 2)).is_err());
+        // A one-way platform's block is stood on, as the walker stands on
+        // it, and the block under it is open (design 20).
+        let board = BuildingSolids {
+            frame,
+            reach_m: 30.0,
+            solids: Vec::new(),
+            roof_plan: Vec::new(),
+            surfaces: vec![Surface::Platform {
+                outline: vec![
+                    Vec2::new(-1.0, -1.0),
+                    Vec2::new(1.0, -1.0),
+                    Vec2::new(1.0, 1.0),
+                    Vec2::new(-1.0, 1.0),
+                ],
+                top: layer_altitude(usize::from(g) + 2) - layer_altitude(usize::from(g)) - 0.05,
+            }],
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 0.0,
+            furniture: Vec::new(),
+        };
+        let boards = PlayerStructures(vec![board]);
+        let q = WalkQuery::of(
+            &terrain,
+            Meets {
+                builds: Some(&boards),
+                ..Meets::default()
+            },
+        );
+        assert!(q.piece_solid(w, g + 1), "the platform's block");
+        assert!(!q.piece_solid(w, g), "under it is open");
+    }
+
     /// A refused move slides (`tenebris-towns` section 5): brushing a wall at
     /// 8.6 degrees for a second, the walker slides on along it (the mockup
     /// went 7.35 m), never into it.
@@ -5825,6 +7021,117 @@ mod tests {
         let left = left.expect("walked off the deck");
         assert!(left > 0.05, "left with the deck's way: {left} m/s");
         assert!(landed, "landed with the way gone");
+    }
+    /// `vehicle-yards` design 18 (the owner: "built ship layers is missing
+    /// collision, please let me stand"): a ship site's built layer is a deck
+    /// on the walker's own path. A walker set on the keel layer stands and
+    /// walks along it toward the bow; set over a ghost layer it falls
+    /// through it onto the built layer.
+    #[test]
+    fn a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost() {
+        use pbd_core::settlement::pieces::Frame;
+        use pbd_core::vehicle::hex_ship::build::ShipSite;
+        use pbd_core::vehicle::hex_ship::record::ShipPose;
+        use pbd_core::vehicle::hex_ship::{Block, float};
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let at = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
+        // Held a few metres over the ground, as on its keel blocks.
+        let floor = terrain.sample(at).floor_radius + 3.0;
+        let x = at.any_orthonormal_vector();
+        let frame = Frame {
+            origin: at * floor,
+            x,
+            y: at,
+            z: x.cross(at),
+        };
+        let config = pbd_core::vehicle::hex_ship::ShipConfig::shipped().unwrap();
+        let design = config.preset("sloop").unwrap();
+        let pose = ShipPose {
+            position: frame.origin.as_dvec3(),
+            orientation: bevy::math::DQuat::IDENTITY,
+            velocity: bevy::math::DVec3::ZERO,
+            angular_velocity: bevy::math::DVec3::ZERO,
+        };
+        let mut site = ShipSite::new(1, &config, &design, pose);
+        let keel = site.layers()[0];
+        site.strike(keel).unwrap();
+        let (built, ghost) = site.split();
+        assert!(!ghost.is_empty());
+        let solids = crate::ships::cut_deck(&config, &built, frame);
+        let mut app = app_with_terrain_at(terrain, flat);
+        let entity = app.world_mut().spawn_empty().id();
+        app.insert_resource(crate::ships::ShipDecks {
+            list: vec![crate::ships::ShipDeck {
+                ship: entity,
+                solids: solids.clone(),
+                motion: crate::ships::Motion {
+                    then: frame,
+                    now: frame,
+                },
+            }],
+            carrying: None,
+        });
+        // The aftmost keel cell, its top one layer up.
+        let aft = *built
+            .cells
+            .iter()
+            .filter(|(c, b)| c.layer == keel && **b == Block::Keel)
+            .map(|(c, _)| c)
+            .min_by_key(|c| c.q)
+            .expect("a keel cell");
+        let foot = float::cell_foot(aft).as_vec3();
+        let top = foot.y + 1.0;
+        let body = app.world().resource::<WalkingState>().body;
+        stand_in(&mut app, &solids, foot.x, top, foot.z);
+        for _ in 0..30 {
+            app.update();
+        }
+        let local = |app: &App| {
+            let p = app.world().get::<Position>(body).unwrap().0;
+            frame.local(p) - Vec3::Y * (HALF_HEIGHT + CONTACT_SKIN)
+        };
+        assert!(
+            (local(&app).y - top).abs() < 0.1,
+            "stands on the built layer: feet at {}, its top {top}",
+            local(&app).y
+        );
+        // Walk toward the bow (-z in the frame) along the keel.
+        app.world_mut().resource_mut::<WalkingState>().captured = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let start = local(&app);
+        for _ in 0..40 {
+            let p = app.world().get::<Position>(body).unwrap().0;
+            app.world_mut()
+                .resource_mut::<WalkingState>()
+                .face(p.normalize(), -frame.z);
+            app.update();
+            assert!(
+                (local(&app).y - top).abs() < 0.15,
+                "kept on the built layer walking: feet at {}",
+                local(&app).y
+            );
+        }
+        assert!(
+            start.z - local(&app).z > 0.5,
+            "walked along it: {start} to {}",
+            local(&app)
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyW);
+        // Over a ghost layer: set at the top of the layer above, the walker
+        // falls through it to the built one.
+        stand_in(&mut app, &solids, foot.x, top + 1.0, foot.z);
+        for _ in 0..90 {
+            app.update();
+        }
+        assert!(
+            (local(&app).y - top).abs() < 0.1,
+            "fell through the ghost to the built layer: feet at {}",
+            local(&app).y
+        );
     }
 }
 

@@ -24,9 +24,11 @@
 //!
 //! locale: dev
 
+mod build;
 pub mod control;
 pub mod file;
 pub mod path;
+pub mod think;
 
 use super::digging::{self, Aim};
 use super::menu::Screen;
@@ -137,6 +139,10 @@ enum Click {
     /// A button of the bedroll's hours picker (`survival-mode`, A night's
     /// sleep).
     Sleep(super::survival_places::SleepButton),
+    /// A button of the pump house's panel (`vehicle-yards` design 11).
+    Dock(super::dock::DockButton),
+    /// A control of the ship builder (`vehicle-yards` 11.5).
+    Builder(super::ship_builder::BuilderButton),
 }
 
 /// One frame's inputs.
@@ -577,6 +583,28 @@ struct Bot {
     held_anchor: Option<(Vec3, f32, f32)>,
     /// Seconds the eye has been out of the water during an unstick.
     unstick_dry_s: f32,
+    /// The get-out routine's roof watch: the count of pillars refused for
+    /// want of head room last seen, and until when (unstick seconds) it digs
+    /// up through the roof before it builds again.
+    roof_seen: (u32, f32),
+    /// `Level`: the cell being worked, and cells given up on.
+    level_cell: Option<u32>,
+    level_skip: Vec<u32>,
+    /// The queued act at the front has begun (its clock reset).
+    injected_started: bool,
+    /// Where the feet were, and when, for the readout's progress.
+    think_anchor: Option<(Vec3, f32)>,
+    /// Where the bot stood, its heading and pitch, when the plan was aimed.
+    level_pose: Option<(Vec3, Vec3, f32)>,
+    /// The plan the wide search found, kept while the aim is measured.
+    level_target: Option<(u32, u8, u16, Vec<u32>)>,
+    /// `Basin`: its top layer, one end and its long axis; the layer worked.
+    basin_shape: Option<(u16, Vec3, Vec3)>,
+    basin_layer: u16,
+    /// `Basin`'s progress watch: the distance to the cell and since when.
+    basin_walk: Option<(f32, f32)>,
+    /// When `Basin` began felling the tree it is on.
+    basin_tree_at: f32,
     /// When blocks were last dug for the unstick.
     blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
@@ -666,6 +694,8 @@ struct Sight<'a> {
     slots: &'a pbd_core::inventory::Slots,
     tools: &'a pbd_core::inventory::Equipment,
     aim: Option<pbd_core::aim::Target>,
+    /// The walker's own world (bot-pathfinding 9.8).
+    walk: Option<pbd_app::walking::WalkQuery<'a>>,
     screen: Screen,
     fishery: Option<&'a pbd_app::fish::Fishery>,
     yard: Option<&'a pbd_app::husbandry::Farmyard>,
@@ -723,6 +753,9 @@ struct Sight<'a> {
     path_picker: bool,
     /// F would drink the water ahead (`survival-mode` 6.6).
     can_drink: bool,
+    /// A construction site's next piece near, and what F offers now.
+    site_tick: Option<(Vec3, bool)>,
+    f_offer: bool,
 }
 
 /// Of twelve ways round, the one whose generated ground three metres out
@@ -2295,11 +2328,7 @@ impl Bot {
     /// The tool that cuts a block fastest: the shovel for earth, the
     /// pickaxe for stone, rock and ore.
     fn tool_for(material: Material) -> Option<Tool> {
-        if matches!(material, Material::Stone | Material::Rock | Material::Ore) {
-            Some(Tool::Pickaxe)
-        } else {
-            Some(Tool::Shovel)
-        }
+        Some(Tool::for_material(material))
     }
 
     /// Trapped: in a pit, or the feet more than `TRAPPED_BELOW_M` under the
@@ -3297,6 +3326,8 @@ pub struct Hands<'w, 's> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct World<'w, 's> {
     time: Res<'w, Time>,
+    /// The walker's own world, for the route model (bot-pathfinding 9.8).
+    walk: pbd_app::walking::WalkWorld<'w>,
     /// Absent in a test's app, which has a camera and no walker plugin.
     state: Option<ResMut<'w, pbd_app::walking::WalkingState>>,
     walkers: Query<'w, 's, &'static Position, With<pbd_app::walking::Walker>>,
@@ -3350,6 +3381,8 @@ pub struct World<'w, 's> {
     scatter: Option<Res<'w, pbd_app::config::ScatterSettings>>,
     /// What F does now, for the status line (a stall reads off it).
     interact: Option<Res<'w, pbd_app::interact::Interact>>,
+    /// The compass's tick on a site's next piece (the Site act).
+    site_tick: Option<Res<'w, super::construction::SiteTick>>,
     /// The cast's speeds and charge, to see where a float would land.
     fauna: Res<'w, pbd_app::config::FaunaConfig>,
     /// The world's towns (the `Seek("town")` act walks to the nearest).
@@ -3505,6 +3538,7 @@ pub fn drive(
         slots: &w.hotbar.0,
         tools: &w.tools.0,
         aim: w.aim.target,
+        walk: w.walk.query(),
         screen: *w.screen,
         fishery: w.fishery.as_deref(),
         yard: w.yard.as_deref(),
@@ -3597,6 +3631,8 @@ pub fn drive(
         }),
         aboard: w.aboard.as_deref().is_some_and(|a| a.0.is_some()),
         path_picker: w.path_picker.as_deref().is_some_and(|p| p.shown),
+        site_tick: w.site_tick.as_deref().and_then(|t| t.1),
+        f_offer: w.interact.as_deref().is_some_and(|i| i.now.is_some()),
         can_drink: w
             .interact
             .as_deref()
@@ -3688,6 +3724,7 @@ pub fn drive(
                 "do" => match command.body["act"].as_str().map(ron::from_str::<file::Act>) {
                     Some(Ok(act)) => {
                         info!("BOT_CONTROL do {act:?}");
+                        think::note(format!("was asked to start {}", think::plain(&act)));
                         bot.injected.push_back(act);
                         bot.reset_act(&sight);
                         serde_json::json!({"ok": true, "queued": bot.injected.len()})
@@ -3698,6 +3735,7 @@ pub fn drive(
                     None => serde_json::json!({"ok": false, "error": "do takes \"act\""}),
                 },
                 "skip" => {
+                    bot.injected_started = false;
                     if bot.injected.pop_front().is_none() {
                         bot.act += 1;
                     }
@@ -3818,6 +3856,72 @@ pub fn drive(
         );
         set_caption(&mut captions, &caption);
     }
+    // The bot's thinking in the run's console, three times a second.
+    if (bot.shot_s / 0.33).floor() != ((bot.shot_s + dt) / 0.33).floor() {
+        let act_now = bot
+            .injected
+            .front()
+            .map(think::plain)
+            .or_else(|| shot.acts.get(bot.act).map(think::plain))
+            .unwrap_or_default();
+        let queue: Vec<String> = bot
+            .injected
+            .iter()
+            .skip(1)
+            .map(|a| format!("{a:?}"))
+            .collect();
+        let moved = bot
+            .think_anchor
+            .map_or(0.0, |(at, _)| tangent(sight.feet - at, sight.up).length());
+        if bot.think_anchor.is_none_or(|(_, t)| sight.now - t > 5.0) {
+            bot.think_anchor = Some((sight.feet, sight.now));
+        }
+        let doing = match (bot.goal, bot.phase) {
+            (Some(Goal::Point(..)), 0) => {
+                format!("walking to it, {:.0} m away", bot.goal_distance(&sight))
+            }
+            (_, 0) => "getting ready".to_string(),
+            _ => "working on it".to_string(),
+        };
+        let f_words = w
+            .interact
+            .as_deref()
+            .and_then(|i| i.now.as_ref())
+            .map(|o| o.words().into_string());
+        let tool = match sight.tools.held() {
+            Some(t) => format!("{t:?}").to_lowercase(),
+            None => "nothing (bare hands or a block)".to_string(),
+        };
+        let stuck = match bot.unstick.map(|u| u.by) {
+            Some(by) => format!("yes, trying to get out ({})", think::plain(&by)),
+            None if moved < 0.3 && bot.phase == 0 && bot.goal.is_some() => {
+                format!(
+                    "maybe: not moved in 5 s ({:.0} s on this step)",
+                    bot.phase_s
+                )
+            }
+            None => format!("no (moved {moved:.1} m in the last 5 s)"),
+        };
+        think::draw(&[
+            format!("Goal:     {}", shot.caption),
+            format!("Doing:    {act_now}"),
+            format!("          {doing}; {:.0} s on this step", bot.phase_s),
+            format!(
+                "Next:     {}",
+                if queue.is_empty() {
+                    "nothing queued".to_string()
+                } else {
+                    queue.join(", ")
+                }
+            ),
+            format!(
+                "F offers: {}",
+                f_words.unwrap_or_else(|| "nothing".to_string())
+            ),
+            format!("Holding:  {tool}"),
+            format!("Stuck?    {stuck}"),
+        ]);
+    }
     // Where the bot is in its acts, every ten seconds, so a stall can be
     // read off the log.
     if (bot.shot_s / 10.0).floor() != ((bot.shot_s + dt) / 10.0).floor() {
@@ -3875,6 +3979,12 @@ pub fn drive(
     }
     let mut out = Intent::default();
     if let Some(act) = bot.injected.front().cloned() {
+        // A queued act starts with its own clock (it inherited the shot's,
+        // and a Fell queued 193 s into a Wait failed its 180 s limit at once).
+        if !bot.injected_started {
+            bot.reset_act(&sight);
+            bot.injected_started = true;
+        }
         let status = run(
             bot,
             &act,
@@ -3887,19 +3997,39 @@ pub fn drive(
             Status::Running => {}
             Status::Done => {
                 info!("BOT_CONTROL done {act:?}");
+                think::note(format!("finished {}", think::plain(&act)));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
+                bot.injected_started = false;
             }
             Status::Fail(why) => {
                 warn!("BOT_CONTROL failed {act:?}: {why}");
+                think::note(format!("gave up {}: {why}", think::plain(&act)));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
+                bot.injected_started = false;
             }
         }
+        bot.dig_act = matches!(
+            act,
+            file::Act::Dig(..)
+                | file::Act::Mine(..)
+                | file::Act::Site(_)
+                | file::Act::Basin(_)
+                | file::Act::Fell(_)
+        );
         bot.spare_stations(&sight, &mut out);
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         bot.surface(&sight, Some(&act), &mut out);
         bot.unstick_watch(&sight, Some(&act), &mut out);
+        // MEASUREMENT (run87: the Build act's route walk never moved the
+        // bot): what the act's intent is after the watches.
+        if (bot.act_s % 2.0) < sight.dt * 1.5 {
+            info!(
+                "BOT_INTENT held {:?} look {:?} taps {:?} screen {:?}",
+                out.held, out.look, out.taps, sight.screen
+            );
+        }
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
     }
@@ -4017,10 +4147,18 @@ pub fn drive(
     }
     bot.spare_stations(&sight, &mut out);
     out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
-    let act = shot.acts.get(bot.act).cloned();
+    // The act running now: a queued one first (`bot_do`), else the shot's.
+    let act = bot
+        .injected
+        .front()
+        .cloned()
+        .or_else(|| shot.acts.get(bot.act).cloned());
     bot.surface(&sight, act.as_ref(), &mut out);
     bot.unstick_watch(&sight, act.as_ref(), &mut out);
-    bot.dig_act = matches!(act, Some(file::Act::Dig(..) | file::Act::Mine(..)));
+    bot.dig_act = matches!(
+        act,
+        Some(file::Act::Dig(..) | file::Act::Mine(..) | file::Act::Site(_))
+    );
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
@@ -4163,7 +4301,24 @@ impl Bot {
         } else {
             self.under_s = 0.0;
         }
-        if self.under_s > SURFACE_AFTER_S && !stays_under {
+        // A planned build plans its breaths (bot-pathfinding 9.7): the
+        // reactive surfacing never fires inside one, and doing so anyway is
+        // a stall, said with its cause; the body still comes up for air.
+        let planned = matches!(act, Some(file::Act::Build(_)));
+        let after = if planned {
+            pbd_app::survival::rules().breath.under_s - 3.0
+        } else {
+            SURFACE_AFTER_S
+        };
+        if planned && self.under_s > after && self.surfacing_s <= 0.0 {
+            super::bot_build::fail(
+                pbd_core::bot_plan::stuck::Detector::NoProgress,
+                "the plan's own breaths keep the bot in air".into(),
+                format!("under water {:.0} s with no planned breath", self.under_s),
+                "the dry run's breath sums missed this stretch under water".into(),
+            );
+        }
+        if self.under_s > after && !stays_under {
             if self.surfacing_s <= 0.0 {
                 info!("showcase: under water {SURFACE_AFTER_S:.0} s; up for air");
             }
@@ -4257,6 +4412,9 @@ fn hour_reached(target: f32, now: f32) -> bool {
 }
 
 const UNSTICK_ROOF_S: f32 = 4.0;
+/// Seconds the get-out routine digs up after a pillar is refused for want
+/// of head room.
+const ROOF_DIG_S: f32 = 4.0;
 /// Seconds without three metres toward the place gone for before the bot
 /// builds itself out.
 const UNSTICK_HELD_S: f32 = 8.0;
@@ -4430,9 +4588,16 @@ impl Bot {
                     | file::Act::Leap(_)
                     | file::Act::Burst(_)
                     | file::Act::Hold(..)
+                    // A site works its own pit: the basin is dug on purpose.
+                    | file::Act::Site(_)
+                    | file::Act::Build(_)
+                    | file::Act::Basin(_)
             )
         ) || waiting_is_not_stuck(act, eye_wet(s));
-        if s.screen != Screen::Playing || on_purpose {
+        // A site's own standstill starts the routine; let it run to the end.
+        let site_unstick =
+            matches!(act, Some(file::Act::Site(_) | file::Act::Build(_))) && self.unstick.is_some();
+        if s.screen != Screen::Playing || (on_purpose && !site_unstick) {
             self.unstick = None;
             self.surf_anchor = None;
             self.held_anchor = None;
@@ -4471,7 +4636,21 @@ impl Bot {
             }
             *out = Intent::default();
             let blocks = blocks_carried(s.slots) > 0;
-            match unstick_move(u.by, t, blocks) {
+            // A pillar refused for want of head room is under a roof: dig up
+            // through it for a while before building again (2026-12-03, the
+            // shipyard playtest: "No room above" for 45 s under an overhang,
+            // the routine given back three times without a metre gained).
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != self.roof_seen.0 {
+                self.roof_seen = (refused, t + ROOF_DIG_S);
+                info!("UNSTICK roof over the pillar: digging up");
+            }
+            let mv = if t < self.roof_seen.1 {
+                UnstickMove::DigUp
+            } else {
+                unstick_move(u.by, t, blocks)
+            };
+            match mv {
                 UnstickMove::DigUp => {
                     self.steer(s, out, s.heading, 1.45);
                     out.lmb = true;
@@ -4526,7 +4705,14 @@ impl Bot {
         // water is no pit, a swimmer rises, and the roof watch has it.
         let digging = matches!(
             act,
-            Some(file::Act::Dig(..) | file::Act::Mine(..) | file::Act::Drink(..))
+            Some(
+                file::Act::Dig(..)
+                    | file::Act::Mine(..)
+                    | file::Act::Drink(..)
+                    | file::Act::Site(_)
+                    | file::Act::Build(_)
+                    | file::Act::Basin(_)
+            )
         );
         let below = pit_below(
             digging || feet_wet(s),
@@ -4553,7 +4739,16 @@ impl Bot {
         }
     }
 
+    /// How far the goal's point is from the feet (the readout).
+    fn goal_distance(&self, s: &Sight) -> f32 {
+        match self.goal {
+            Some(Goal::Point(at, _)) => at.distance(s.feet),
+            _ => 0.0,
+        }
+    }
+
     fn start_unstick(&mut self, by: StuckBy, s: &Sight, alt: f32) {
+        think::note(format!("got stuck ({}), getting out", think::plain(&by)));
         self.unstick = Some(Unstick {
             by,
             since: s.now,
@@ -4562,6 +4757,7 @@ impl Bot {
         });
         self.unstick_dry_s = 0.0;
         self.climb_s = 0.0;
+        self.roof_seen.1 = 0.0;
     }
 }
 
@@ -4616,6 +4812,8 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
         KeyCode::Space,
         KeyCode::ShiftLeft,
         KeyCode::KeyG,
+        // F held on a site's piece strikes it on the beat (`Site`).
+        KeyCode::KeyF,
     ] {
         if out.held.contains(&key) {
             hands.keys.press(key);
@@ -4629,6 +4827,25 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
     }
     // The work stroke goes to the button of the hand in use; a switch of
     // hands lets the other button up first.
+    // Never a dig into a site's ground but its own dig pieces
+    // (bot-pathfinding 9.4): the stroke at such a block is dropped.
+    if (out.lmb || out.lmb_tap)
+        && let Some(aim) = w.aim.target
+        && !super::bot_build::may_dig((aim.dig.cell, aim.dig.layer as u16))
+    {
+        out.lmb = false;
+        out.lmb_tap = false;
+        // The plan never asks for one: a dropped stroke is a bot bug, said
+        // as a stall's diagnosis (once a second while it lasts).
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let now = w.time.elapsed_secs() as u64;
+        if SAID.swap(now, std::sync::atomic::Ordering::Relaxed) != now {
+            warn!(
+                "BOT_STUCK step=dig detector=off-plan expected=\"a stroke only at a site's dig piece\" observed=\"a stroke at {}/{}, site ground\" cause=\"an act aimed its work stroke off the plan; the stroke was dropped\"",
+                aim.dig.cell, aim.dig.layer
+            );
+        }
+    }
     let work = if out.work_right {
         MouseButton::Right
     } else {
@@ -4706,6 +4923,8 @@ pub fn press_controls(
         (
             Option<&super::survival_panels::BenchRepairPlaque>,
             Option<&super::survival_places::SleepButton>,
+            Option<&super::dock::DockButton>,
+            Option<&super::ship_builder::BuilderButton>,
         ),
     )>,
 ) {
@@ -4727,7 +4946,7 @@ pub fn press_controls(
         coins,
         path_of,
         paths,
-        (repair, sleep),
+        (repair, sleep, dock, builder),
     ) in &mut controls
     {
         let this = match &click {
@@ -4758,6 +4977,8 @@ pub fn press_controls(
             Click::Paths => paths.is_some(),
             Click::Repair => repair.is_some(),
             Click::Sleep(b) => sleep == Some(b),
+            Click::Dock(b) => dock == Some(b),
+            Click::Builder(b) => builder == Some(b),
         };
         if this {
             *interaction = Interaction::Pressed;
@@ -5004,6 +5225,97 @@ fn run(
         Act::Smelt(code, times) => station(bot, Material::Forge, code, *times, s, out),
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
+        Act::Site(max_s) => site(bot, *max_s, s, out),
+        Act::Build(goal) => build::act(bot, goal, s, out),
+        Act::Basin(max_s) => basin(bot, *max_s, s, out),
+        Act::Deposit => deposit(bot, s, out),
+        Act::Fell(cell) => fell(bot, *cell, s, out),
+        // Stand on the yard's origin cell: the aerial view looks down on the
+        // feet, so its aim is the origin.
+        // A new plan for the cell the aerial view aims at, and where the bot
+        // stood and looked to aim there.
+        Act::Level(mode) if mode == "replan" => {
+            if let Ok(mut l) = super::construction::YARD_LEVEL.lock() {
+                *l = None;
+            }
+            bot.level_pose = Some((s.feet, s.heading, s.pitch));
+            Status::Done
+        }
+        // Keep the plan the search found, to aim at it later.
+        Act::Level(mode) if mode == "keep" => {
+            bot.level_target = super::construction::YARD_LEVEL
+                .lock()
+                .ok()
+                .and_then(|l| l.clone());
+            match &bot.level_target {
+                Some(t) => {
+                    info!("showcase: level: keeping cell {} turn {}", t.0, t.1);
+                    Status::Done
+                }
+                None => Status::Fail("no plan to keep".into()),
+            }
+        }
+        // From the cell the aerial view aimed at after a replan, how the aim
+        // stands from the feet; then the place to stand so it aims at the
+        // kept plan's origin, and that plan made the one to level.
+        Act::Level(mode) if mode == "target" => {
+            let (Some(kept), Some((feet, heading, pitch))) =
+                (bot.level_target.clone(), bot.level_pose)
+            else {
+                return Status::Fail("no kept plan or no aimed pose".into());
+            };
+            let Some(aimed) = super::construction::YARD_LEVEL
+                .lock()
+                .ok()
+                .and_then(|l| l.as_ref().map(|l| l.0))
+            else {
+                return Status::Running;
+            };
+            let (Some(a), Some(t)) = (
+                pbd_core::cell_key::key_direction(aimed),
+                pbd_core::cell_key::key_direction(kept.0),
+            ) else {
+                return Status::Fail("no cell directions".into());
+            };
+            let r = feet.length();
+            let offset = feet - a * r;
+            let stand = (t * r + offset).normalize() * r;
+            info!(
+                "showcase: level: aimed {aimed}, {:.1} m from the feet; standing {:.1} m from here to aim at {}",
+                offset.length(),
+                tangent(stand - s.feet, s.up).length(),
+                kept.0
+            );
+            bot.level_pose = Some((stand, heading, pitch));
+            if let Ok(mut l) = super::construction::YARD_LEVEL.lock() {
+                *l = Some(kept);
+            }
+            Status::Done
+        }
+        // Back where the plan was aimed from, looking the same way, so the
+        // aerial view aims at the same cell.
+        Act::Level(mode) if mode == "stand" => {
+            let Some((feet, heading, pitch)) = bot.level_pose else {
+                return Status::Fail("no plan's place to stand on".into());
+            };
+            if bot.act_s > 60.0 {
+                return Status::Fail("never reached the plan's place".into());
+            }
+            if bot.phase == 0 {
+                if tangent(feet - s.feet, s.up).length() < 0.3
+                    || bot.walk_to(s, out, feet, 0.25) == Walked::There
+                {
+                    bot.next_phase();
+                }
+                return Status::Running;
+            }
+            if bot.steer(s, out, heading, pitch) && bot.phase_s > 0.5 {
+                info!("showcase: level: back where the plan was aimed from");
+                return Status::Done;
+            }
+            Status::Running
+        }
+        Act::Level(mode) => level(bot, mode == "raise", s, out),
         Act::Pillar(blocks) => {
             // Standing still on purpose: no rescue (run 7: the rescue moved
             // the bot off its pillar before the leap).
@@ -5273,6 +5585,35 @@ fn run(
             } else {
                 super::survival_places::SleepButton::More
             }));
+            Status::Done
+        }
+        // The pump house's buttons and the ship builder's, pressed as the
+        // pointer presses them (`Dock:Flood`, `Builder:Lay`, `Builder:Drop`, `Builder:Entry2`).
+        Act::Tap(key) if key.starts_with("Dock:") || key.starts_with("Builder:") => {
+            use super::dock::DockButton;
+            use super::ship_builder::BuilderButton;
+            use pbd_core::building::dock::Action;
+            let click = match key.as_str() {
+                "Dock:Flood" => Click::Dock(DockButton::Act(Action::Flood)),
+                "Dock:Drain" => Click::Dock(DockButton::Act(Action::Drain)),
+                "Dock:OpenGate" => Click::Dock(DockButton::Act(Action::OpenGate)),
+                "Dock:ShutGate" => Click::Dock(DockButton::Act(Action::ShutGate)),
+                "Builder:Lay" => Click::Builder(BuilderButton::Lay),
+                "Builder:Drop" => Click::Builder(BuilderButton::Drop),
+                // An entry of the open design list: `Builder:Entry2`.
+                k if k.starts_with("Builder:Entry") => match k["Builder:Entry".len()..].parse() {
+                    Ok(i) => Click::Builder(BuilderButton::Entry(i)),
+                    Err(_) => return Status::Fail(format!("no button named {key}")),
+                },
+                _ => return Status::Fail(format!("no button named {key}")),
+            };
+            out.click = Some(click);
+            Status::Done
+        }
+        // Shift and the wheel together: a ghost turned a step.
+        Act::Tap(key) if key == "TurnUp" || key == "TurnDown" => {
+            out.held.insert(KeyCode::ShiftLeft);
+            out.wheel = if key == "TurnUp" { -1 } else { 1 };
             Status::Done
         }
         Act::Tap(key) if key == "WheelUp" || key == "WheelDown" => {
@@ -7765,6 +8106,826 @@ const REPAIR: &str = "repair";
 
 /// The `UseAt` act: walk to the nearest placed block named `name`
 /// (`still`), aim at it and press F once with what is in hand.
+/// The `Level` act: the yard's cells off the shore's band filled (`raise`)
+/// or dug (`lower`), the nearest first, each through the player's buttons.
+fn level(bot: &mut Bot, raise: bool, s: &Sight, out: &mut Intent) -> Status {
+    let Some((_, _, sea, cells)) = super::construction::YARD_LEVEL
+        .lock()
+        .ok()
+        .and_then(|l| l.clone())
+    else {
+        return Status::Fail("no yard to level (PBD_YARD_FIND)".into());
+    };
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    let solid = |c: u32, l: usize| {
+        digging::material_of(s.fine, s.save, (c, l))
+            .is_some_and(|m| m != Material::Air && !m.is_water())
+    };
+    // The first open layer over the ground, read from the sea's band down.
+    let top = |c: u32| -> usize {
+        let hi = usize::from(sea) + 8;
+        (usize::from(sea).saturating_sub(8)..=hi)
+            .rev()
+            .find(|&l| solid(c, l))
+            .map_or(usize::from(sea).saturating_sub(8), |l| l + 1)
+    };
+    let wants = |c: u32| {
+        let t = top(c);
+        if raise {
+            t < usize::from(sea)
+        } else {
+            t > usize::from(sea) + 2
+        }
+    };
+    let next = cells
+        .iter()
+        .copied()
+        .filter(|c| !bot.level_skip.contains(c) && wants(*c))
+        .filter_map(|c| {
+            let d = pbd_core::cell_key::key_direction(c)?;
+            Some((c, d))
+        })
+        .min_by(|a, b| {
+            let da = (a.1 * planet_radius()).distance(s.feet);
+            let db = (b.1 * planet_radius()).distance(s.feet);
+            da.total_cmp(&db)
+        });
+    let Some((cell, d)) = next else {
+        info!(
+            "showcase: level ({}) done",
+            if raise { "raise" } else { "lower" }
+        );
+        bot.level_skip.clear();
+        return Status::Done;
+    };
+    if bot.level_cell != Some(cell) {
+        bot.level_cell = Some(cell);
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let t = top(cell);
+    let point = if raise {
+        d * (planet_radius() + pbd_core::column::layer_altitude(t) - 0.05)
+    } else {
+        d * (planet_radius() + pbd_core::column::layer_altitude(t - 1) + 0.5)
+    };
+    if bot.phase_s > 25.0 {
+        warn!("showcase: level: cell {cell} left as it is");
+        bot.level_skip.push(cell);
+        bot.level_cell = None;
+        return Status::Running;
+    }
+    if raise {
+        // The block in hand and no tool, as the climb has it.
+        let dirt = (0..SLOTS).find(|&k| s.slots.get(k).is_some_and(|st| junk_block(st.item)));
+        if dirt.is_some() && bot.fetch_tool(s, out, None) {
+            return Status::Running;
+        }
+        if let Some(k) = dirt
+            && s.slots.selected() != k
+        {
+            out.taps.push(DIGITS[k]);
+            return Status::Running;
+        }
+    }
+    let off = tangent(point - s.feet, s.up).length();
+    if off > 2.8 {
+        let _ = bot.walk_to(s, out, point, 2.2);
+        return Status::Running;
+    }
+    bot.aim_at(s, out, point);
+    if raise {
+        if (bot.phase_s % 0.6) < s.dt * 1.5 && !bot.rmb_down {
+            out.rmb_tap = true;
+        }
+    } else {
+        out.lmb = true;
+    }
+    Status::Running
+}
+
+/// A walk-out stair's cells in a basin: the dig cells within 1.5 m of the
+/// basin's long axis, by their rank from its `end` (0 at the end), each a
+/// cell's spacing on. The cell of rank `r` keeps the layers at or under
+/// `top - r` until the rest is dug.
+fn stair_rank(at: Vec3, end: Vec3, axis: Vec3, up: Vec3) -> Option<u16> {
+    let off = tangent(at - end, up);
+    let along = off.dot(axis);
+    let side = (off - axis * along).length();
+    (side < 1.5 && along > -1.0).then(|| (along / 2.833).round().max(0.0) as u16)
+}
+
+/// Whether the tree on `cell` still stands: its cell grows one and the axe
+/// has not had all its logs (the rule the pick obeys).
+fn tree_stands(bot: &mut Bot, s: &Sight, cell: u32) -> bool {
+    let Some(r) = bot.record(s, cell) else {
+        return false;
+    };
+    if !pbd_core::flora::grows_tree(
+        &pbd_app::planet::terrain_config().trees,
+        r.spare[0],
+        r.metadata[1],
+    ) {
+        return false;
+    }
+    let taken: pbd_core::gather::TreeTaken = s
+        .save
+        .records
+        .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+        .and_then(|rec| rec.read())
+        .unwrap_or_default();
+    taken.logs < s.gather.0.axe_logs
+}
+
+/// The `Fell` act: the tree on `cell` cut down with the axe.
+fn fell(bot: &mut Bot, cell: u32, s: &Sight, out: &mut Intent) -> Status {
+    if !tree_stands(bot, s, cell) {
+        info!("showcase: fell: the tree on cell {cell} is down");
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    // The trunk's foot is the cell's generated ground, where the tree grew,
+    // whatever has been dug under it since.
+    let Some(base) = bot.record(s, cell).map(|r| {
+        Vec3::from_slice(&r.direction_height[..3]).normalize()
+            * (planet_radius() + r.direction_height[3])
+    }) else {
+        return Status::Fail(format!("no ground for cell {cell}"));
+    };
+    let up = base.normalize();
+    let off = tangent(base - s.feet, s.up).length();
+    // Stand a pace or two off the trunk; build up to its foot if it stands
+    // higher.
+    if off > 3.4 {
+        let rise = (base - s.feet).dot(s.up);
+        if rise > 1.5 && off < 5.0 && bot.phase_s > 6.0 {
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            return Status::Running;
+        }
+        let away = tangent(s.feet - base, up).normalize_or(-s.heading);
+        let _ = bot.walk_to(s, out, base + away * 1.7, 0.6);
+        return Status::Running;
+    }
+    // The axe only once there: the walk takes its own hands (the two
+    // fought over the tool wheel for minutes).
+    if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+        return Status::Running;
+    }
+    bot.aim_at(s, out, base + up * 1.0);
+    out.lmb = true;
+    Status::Running
+}
+
+/// The goods a site is built of, which `Deposit` hauls into its crate.
+const BUILDING_GOODS: [&str; 12] = [
+    "planks",
+    "log",
+    "stone",
+    "crushed-stone",
+    "cement",
+    "gravel",
+    "rope",
+    "iron-ingot",
+    "steel-plate",
+    "steel-bar",
+    "iron-fittings",
+    "glass",
+];
+
+/// The `Deposit` act: the pack's building goods into the nearest site's
+/// supply crate, a stack at a time through the chest panel, as a player
+/// moves them.
+fn deposit(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
+    if bot.act_s > 120.0 {
+        if s.screen == Screen::Pack {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Fail("deposit took too long".into());
+    }
+    // The nearest crate, once.
+    if bot.room_chest.is_none() {
+        let best = s
+            .save
+            .records
+            .of_kind(pbd_app::construction::SUPPLY_KIND)
+            .filter_map(|r| r.read::<pbd_app::construction::Supply>())
+            .filter_map(|c| {
+                let at = bot.top_of(s, c.cell)?;
+                Some((c, at, at.distance(s.feet)))
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        let Some((c, at, d)) = best else {
+            return Status::Fail("no supply crate".into());
+        };
+        if d > 120.0 {
+            return Status::Fail("no supply crate near".into());
+        }
+        bot.room_chest = Some((c.cell, usize::from(c.layer), at));
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let Some((cell, layer, at)) = bot.room_chest else {
+        return Status::Running;
+    };
+    let goods: Vec<Item> = BUILDING_GOODS
+        .iter()
+        .filter_map(|g| pbd_core::station::item_named(g))
+        .collect();
+    let next = (0..CARRIED).find(|&k| s.slots.get(k).is_some_and(|st| goods.contains(&st.item)));
+    match bot.phase {
+        0 => {
+            if bot.walk_to(s, out, at, 2.2) == Walked::There {
+                bot.next_phase();
+            }
+        }
+        1 => {
+            if s.screen == Screen::Pack {
+                bot.next_phase();
+                return Status::Running;
+            }
+            let aimed = bot.aim_at(s, out, at);
+            if aimed && bot.phase_s > 0.4 && (bot.phase_s % 1.5) < s.dt * 1.5 {
+                out.taps.push(KeyCode::KeyF);
+            }
+            if bot.phase_s > 12.0 {
+                bot.phase = 0;
+                bot.phase_s = 0.0;
+            }
+        }
+        2 if bot.phase_s > 0.4 => match next {
+            Some(k) => {
+                bot.room_item = s.slots.get(k).map(|st| st.item);
+                out.click = Some(Click::Cell(k));
+                out.lmb_tap = true;
+                bot.next_phase();
+            }
+            None => bot.phase = 4,
+        },
+        3 if bot.phase_s > 0.4 => {
+            let chest = pbd_app::chests::read(s.save, cell, layer as u16);
+            let held = bot.room_item;
+            let into = chest.slots.iter().position(|slot| match (slot, held) {
+                (None, _) => true,
+                (Some(st), Some(h)) => st.item == h && st.count < st.item.stack_limit(),
+                _ => false,
+            });
+            match into {
+                Some(j) => {
+                    out.click = Some(Click::Cell(CARRIED + j));
+                    out.lmb_tap = true;
+                    bot.phase = 2;
+                    bot.phase_s = 0.0;
+                }
+                None => {
+                    warn!("showcase: deposit: the crate is full");
+                    if let Some(k) = next {
+                        out.click = Some(Click::Cell(k));
+                        out.lmb_tap = true;
+                    }
+                    bot.phase = 4;
+                    bot.phase_s = 0.0;
+                }
+            }
+        }
+        4 => {
+            if s.screen == Screen::Pack {
+                if (bot.phase_s % 0.6) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Escape);
+                }
+                return Status::Running;
+            }
+            info!("showcase: deposit: done");
+            think::note("put the spare goods in the supply crate");
+            bot.room_chest = None;
+            return Status::Done;
+        }
+        _ => {}
+    }
+    Status::Running
+}
+
+/// The `Basin` act (`vehicle-yards`, "Plan: the bot's basin dig").
+fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
+    super::construction::BOT_BASIN.store(true, std::sync::atomic::Ordering::Relaxed);
+    if bot.act_s > max_s {
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    // A tree being felled: the chop act's own walk and strokes, until the
+    // axe has had its logs.
+    if let Some(Goal::Tree(tree)) = bot.goal {
+        // Down in the basin under a rim tree: out by a pillar first, which
+        // is scaffolding here and crumbles when the yard is done.
+        if s.now - bot.basin_tree_at > 45.0 {
+            warn!("showcase: basin: the tree on cell {tree} out of reach; passed over");
+            bot.gave_up.insert(tree);
+            bot.goal = None;
+            return Status::Running;
+        }
+        if let Some(base) = bot.top_of(s, tree)
+            && (base - s.feet).dot(s.up) > 1.5
+            && tangent(base - s.feet, s.up).length() < 6.0
+        {
+            // A roof over the pillar (the tree's own rooted block): a few
+            // paces out from under it first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                let away = tangent(s.feet - base, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, away, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                if (s.now % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            return Status::Running;
+        }
+        // The axe in hand first: the chop reads a tree's wood by the tool
+        // held, and with the pick it finds none left.
+        if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+            return Status::Running;
+        }
+        let _ = chop(bot, &Until::Times(u32::MAX), s, out);
+        return Status::Running;
+    }
+    // The pack kept near empty (owner, 2026-12-04: "the bot can never pick
+    // anything up"): over half full, the spoil goes into the site's crate,
+    // the nearest chest, before the next cell.
+    let free = (0..CARRIED).filter(|&k| s.slots.get(k).is_none()).count();
+    if free < CARRIED / 2 || bot.store_now {
+        bot.store_now = true;
+        if bot.make_room(s, out) {
+            return Status::Running;
+        }
+        bot.store_now = false;
+    }
+    let digs = super::construction::YARD_DIGS
+        .lock()
+        .map(|d| d.clone())
+        .unwrap_or_default();
+    // The basin's shape, once: its top layer and its long axis from one end.
+    if bot.basin_shape.is_none() && !digs.is_empty() {
+        let top = digs.iter().map(|d| d.1).max().unwrap_or(0);
+        let mut far = (digs[0].2, digs[0].2, 0.0f32);
+        for a in &digs {
+            for b in &digs {
+                let d = tangent(a.2 - b.2, s.up).length();
+                if d > far.2 {
+                    far = (a.2, b.2, d);
+                }
+            }
+        }
+        let axis = tangent(far.1 - far.0, s.up).normalize_or(s.heading);
+        info!("showcase: basin: top layer {top}, {:.0} m long", far.2);
+        bot.basin_shape = Some((top, far.0, axis));
+    }
+    let Some((top, end, axis)) = bot.basin_shape else {
+        if bot.act_s > 3.0 {
+            info!("showcase: basin: nothing to dig");
+            return Status::Done;
+        }
+        return Status::Running;
+    };
+    let kept =
+        |d: &(u32, u16, Vec3)| stair_rank(d.2, end, axis, s.up).is_some_and(|r| d.1 + r <= top);
+    let live: Vec<_> = digs
+        .iter()
+        .copied()
+        .filter(|d| !bot.level_skip.contains(&d.0))
+        .collect();
+    let open: Vec<_> = live.iter().copied().filter(|d| !kept(d)).collect();
+    // The stair last, from the top down, once the rest is gone.
+    let pool = if open.is_empty() { live.clone() } else { open };
+    let Some(high) = pool.iter().map(|d| d.1).max() else {
+        // All dug: out by a step cut beyond the yard's end.
+        let rim = planet_radius() + pbd_core::column::layer_altitude(usize::from(top) + 1);
+        if s.feet.length() < rim - 0.5 && bot.act_s < max_s {
+            // Out by a pillar: scaffolding inside a site, gone when it is
+            // done; a pace from under a roof first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                bot.steer(s, out, axis, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                return Status::Running;
+            }
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            return Status::Running;
+        }
+        // Out, with cells passed over (a rim tree): those again, now from
+        // the rim, the trees with them.
+        if !bot.level_skip.is_empty() {
+            info!("showcase: basin: out; the cells passed over again");
+            bot.level_skip.clear();
+            bot.gave_up.clear();
+            return Status::Running;
+        }
+        info!("showcase: basin: dug, and out");
+        bot.level_skip.clear();
+        return Status::Done;
+    };
+    let target = pool
+        .iter()
+        .copied()
+        .filter(|d| d.1 == high)
+        .min_by(|a, b| a.2.distance(s.feet).total_cmp(&b.2.distance(s.feet)))
+        .expect("a piece of the highest layer");
+    let (cell, layer, _) = target;
+    if bot.level_cell != Some(cell) || bot.basin_layer != layer {
+        bot.level_cell = Some(cell);
+        bot.basin_layer = layer;
+        bot.basin_walk = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let Some(dir) = pbd_core::cell_key::key_direction(cell) else {
+        bot.level_skip.push(cell);
+        return Status::Running;
+    };
+    // A tree standing on the cell: felled first.
+    if let Some(r) = bot.record(s, cell)
+        && pbd_core::flora::grows_tree(
+            &pbd_app::planet::terrain_config().trees,
+            r.spare[0],
+            r.metadata[1],
+        )
+    {
+        let taken: pbd_core::gather::TreeTaken = s
+            .save
+            .records
+            .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+            .and_then(|rec| rec.read())
+            .unwrap_or_default();
+        if taken.logs < s.gather.0.axe_logs && !bot.gave_up.contains(&cell) {
+            // Felled before any dig of its cell (owner, 2026-12-04: "bro you
+            // gotta chop tree down first"): the Fell act, run next.
+            info!("showcase: basin: felling the tree on cell {cell}");
+            bot.gave_up.insert(cell);
+            bot.injected.push_front(file::Act::Fell(cell));
+            bot.injected_started = false;
+            return Status::Running;
+        }
+    }
+    let centre =
+        dir * (planet_radius() + pbd_core::column::layer_altitude(usize::from(layer)) + 0.5);
+    if bot.phase_s > 45.0 {
+        warn!("showcase: basin: cell {cell} layer {layer} left for now");
+        bot.level_skip.push(cell);
+        bot.level_cell = None;
+        return Status::Running;
+    }
+    let off = tangent(centre - s.feet, s.up).length();
+    // Never in the cell being dug: a pace off it.
+    if off < 1.1 {
+        let away = tangent(s.feet - centre, s.up).normalize_or(-s.heading);
+        bot.steer(s, out, -away, -0.7);
+        out.held.insert(KeyCode::KeyS);
+        return Status::Running;
+    }
+    if off > 2.6 {
+        // No nearer in a few seconds (a wall, a ledge, the basin's side):
+        // the get-out without a pillar, a step cut toward it and walked
+        // up, as a player does (owner, 2026-12-04: "dude you are stuck,
+        // escape routine"; the bot had walked at a wall for 167 s).
+        let (anchor, since) = *bot.basin_walk.get_or_insert((off, s.now));
+        if anchor - off > 1.0 {
+            bot.basin_walk = Some((off, s.now));
+        } else if s.now - since > 4.0 && (centre - s.feet).dot(s.up) > 1.5 {
+            // Under it: a pillar up, scaffolding inside a site; out from
+            // under a roof first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                bot.steer(s, out, centre - s.feet, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                if (s.now % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            if s.now - since > 30.0 {
+                bot.level_skip.push(cell);
+                bot.basin_walk = None;
+            }
+            return Status::Running;
+        } else if s.now - since > 4.0 {
+            if (s.now - since) as u32 % 2 == 0
+                && (s.now - since) - ((s.now - since).floor()) < s.dt * 1.5
+            {
+                warn!(
+                    "showcase: basin: no nearer in {:.0} s; cutting a step",
+                    s.now - since
+                );
+            }
+            // No step cut into the ground: that dug the bot's own pillars and
+            // steps out again. A jump on toward it, and a pillar if it stands
+            // higher (scaffolding, left until the yard is done).
+            bot.steer(s, out, centre - s.feet, 0.0);
+            out.held.insert(KeyCode::KeyW);
+            if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Space);
+            }
+            if s.now - since > 20.0 {
+                warn!("showcase: basin: cell {cell} out of reach; another first");
+                bot.level_skip.push(cell);
+                bot.basin_walk = None;
+            }
+            return Status::Running;
+        }
+        let _ = bot.walk_to(s, out, centre, 2.0);
+        return Status::Running;
+    }
+    bot.basin_walk = None;
+    let solid = digging::material_of(s.fine, s.save, (cell, usize::from(layer)))
+        .is_some_and(|m| m != Material::Air && !m.is_water());
+    bot.aim_at(s, out, centre);
+    if solid {
+        if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+            return Status::Running;
+        }
+        out.lmb = true;
+    } else if (bot.phase_s % 0.5) < s.dt * 1.5 {
+        // Open already: marked dug with F.
+        out.taps.push(KeyCode::KeyF);
+    }
+    Status::Running
+}
+
+/// The `Site` act: the construction site near built as a player builds it.
+fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
+    super::construction::BOT_SITE.store(true, std::sync::atomic::Ordering::Relaxed);
+    if bot.act_s > max_s {
+        info!("showcase: site: {max_s:.0} s spent");
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    // The game's own refusal, read by its cause (owner: "your bot should
+    // read this text"): never strike a refused piece again.
+    let refused = super::construction::BOT_REFUSED
+        .lock()
+        .ok()
+        .and_then(|r| *r);
+    let wanting = super::construction::BOT_WANT.lock().ok().and_then(|w| *w);
+    if let Some(r) = refused
+        && wanting != Some(r)
+    {
+        if let Ok(mut w) = super::construction::BOT_WANT.lock() {
+            *w = Some(r);
+        }
+        info!("showcase: site: game says {}; going there", r.key());
+        think::note(format!("game says: {}, going to it", r.text()));
+        bot.goal = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+        return Status::Running;
+    }
+    static TREE_SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+    let tree = super::digging::TREE_FIRST.load(std::sync::atomic::Ordering::Relaxed);
+    if tree != u32::MAX && TREE_SEEN.swap(tree, std::sync::atomic::Ordering::Relaxed) != tree {
+        info!("showcase: site: game says cut down the tree first; felling on cell {tree}");
+        think::note("game says: cut down the tree first, felling it");
+        bot.injected.push_front(file::Act::Fell(tree));
+        bot.injected_started = false;
+        return Status::Running;
+    }
+    let Some((tick, dug)) = s.site_tick else {
+        if bot.act_s > 3.0 {
+            info!("showcase: site: no piece left near");
+            return Status::Done;
+        }
+        return Status::Running;
+    };
+    // A new piece ticked: walk to it.
+    let moved = match bot.goal {
+        Some(Goal::Point(at, _)) => at.distance(tick) > 0.3,
+        _ => true,
+    };
+    if moved {
+        bot.goal = Some(Goal::Point(tick, tick));
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    // Beside it but far above or below (on a pillar over the basin, or
+    // down in it under a piece on the rim): F reaches about four metres,
+    // so dig down through the floor, or build up, first.
+    let rise = (tick - s.feet).dot(s.up);
+    if bot.phase > 0 && tangent(tick - s.feet, s.up).length() < 3.0 {
+        if rise < -2.5 && bot.phase_s < 20.0 {
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
+            }
+            bot.steer(s, out, s.heading, -1.5);
+            out.lmb = true;
+            return Status::Running;
+        }
+        // Under a rim piece out of reach: walk back off it, to cut up.
+        if rise > 3.5 {
+            bot.phase = 0;
+            bot.phase_s = 16.0;
+        }
+    }
+    // No phase runs for ever (2026-12-04: five minutes digging down
+    // under a piece in the sea cut): replan from where it stands.
+    if bot.phase_s > 90.0 {
+        warn!("showcase: site: 90 s on one piece; replanning");
+        think::note("90 s on one piece, picking again");
+        bot.goal = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+        return Status::Running;
+    }
+    match bot.phase {
+        0 => {
+            // A planned edge piece is struck from its stand point (run74).
+            if let Some(stand) = super::bot_build::plan_stand().map(|two| {
+                // The open one of the two sides, at the piece's layer.
+                let open = |&(k, l, _): &(u32, u16, Vec3)| {
+                    digging::material_of(s.fine, s.save, (k, usize::from(l)))
+                        .is_none_or(|m| m == Material::Air || m.is_water())
+                };
+                two.iter().find(|c| open(c)).unwrap_or(&two[0]).2
+            }) {
+                let off = tangent(stand - s.feet, s.up).length();
+                let up = (stand - s.feet).dot(s.up);
+                // Reached in height too: the walk alone counts the ground's
+                // distance, and stood on the bank 7 m over the gate.
+                let there = off < 1.0 && up.abs() < 1.5;
+                super::bot_build::at_stand(there);
+                if there {
+                    bot.next_phase();
+                } else {
+                    let _ = bot.walk_to(s, out, stand, 0.5);
+                }
+                return Status::Running;
+            }
+            let off = tangent(tick - s.feet, s.up).length();
+            // F reaches about four metres: near enough, and near its
+            // height, is there (2026-12-04: held 3.3 m off by the crate,
+            // the get-out routine run five times over).
+            if off < 2.6
+                || (off < 3.6 && rise.abs() < 2.0)
+                || bot.walk_to(s, out, tick, 2.4) == Walked::There
+            {
+                bot.next_phase();
+            } else if bot.phase_s > 10.0
+                && rise <= 1.2
+                && bot.unstick.is_none()
+                && bot.think_anchor.is_some_and(|(at, t)| {
+                    s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3
+                })
+            {
+                // Standing still with the piece level or below: the shared
+                // get-out routine (pillar, step, dig up), then replan. Never a
+                // tunnel cut at any height (875486fd dug into hillsides).
+                let cause = if s.f_offer {
+                    "something in the way it can use (F is offered)"
+                } else if rise < -1.0 {
+                    "the piece is below, in a pit it cannot step into"
+                } else {
+                    "a bank or block in the way the walk does not climb"
+                };
+                warn!(
+                    "BOT_STUCK step=site expected=walk to the piece {off:.1} m off, {rise:.1} m up saw=no movement for 4 s cause={cause}"
+                );
+                think::note(format!(
+                    "stuck on site: expected to reach the piece {off:.1} m off, did not move in 4 s; likely {cause}"
+                ));
+                let alt = s.feet.length() - planet_radius();
+                bot.start_unstick(StuckBy::Held, s, alt);
+                bot.goal = None;
+            } else if bot.phase_s > 10.0 && rise > 1.2 {
+                // Walled in below it (the basin's side): cut a stair up the
+                // wall toward it, as a player does; a pillar would fill the
+                // basin it is digging.
+                if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                    return Status::Running;
+                }
+                bot.steer(s, out, tick - s.feet, 0.25);
+                out.lmb = true;
+                out.held.insert(KeyCode::KeyW);
+                if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+            } else if bot.phase_s > 60.0 {
+                warn!("showcase: site: the next piece out of reach; again");
+                bot.goal = None;
+            }
+        }
+        // A dig piece is dug with the tool in hand, aimed a little under its
+        // mark; any other is struck with F held until it stands.
+        _ if dug => {
+            // A tree standing on the cell is felled first ("Cut down the
+            // tree first"): the second half of every 20 s on a piece, the
+            // axe at its trunk.
+            if (bot.phase_s % 20.0) > 10.0 {
+                if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+                    return Status::Running;
+                }
+                bot.aim_at(s, out, tick + s.up * 1.2);
+                out.lmb = true;
+                return Status::Running;
+            }
+            // The pick in hand: the basin is stone and ore under the sand.
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
+            }
+            // Standing in the piece's own cell: off it first, or the aim
+            // finds nothing to dig or mark.
+            if tangent(tick - s.feet, s.up).length() < 1.3 && (tick - s.feet).dot(s.up) > -0.6 {
+                let away = tangent(s.feet - tick, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, -away, -0.6);
+                out.held.insert(KeyCode::KeyS);
+                if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
+            // Under the mark to dig it; at the mark itself to mark an open
+            // cell done with F.
+            // Long enough under the mark for ore to break (5.5 s), then a second to mark.
+            let open = (bot.phase_s % 10.0) > 9.0;
+            bot.aim_at(s, out, if open { tick } else { tick - s.up * 0.4 });
+            out.lmb = !open;
+            // A cell already open (water let in, an earlier dig) is marked
+            // done with F.
+            if open && (bot.phase_s % 0.5) < s.dt * 1.5 {
+                out.taps.push(KeyCode::KeyF);
+            }
+            // Stuck on one: step back and come at it again.
+            if bot.phase_s > 60.0 {
+                warn!("showcase: site: a dig piece would not dig; again");
+                bot.goal = None;
+            }
+        }
+        _ => {
+            // Standing where the piece goes: F offers nothing from inside it
+            // (2026-12-04, "next piece 0 m" for 30 s): step off it first.
+            if tangent(tick - s.feet, s.up).length() < 1.6 && bot.phase_s < 25.0 && !s.f_offer {
+                let away = tangent(s.feet - tick, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, -away, 0.0);
+                out.held.insert(KeyCode::KeyS);
+                return Status::Running;
+            }
+            bot.aim_at(s, out, tick);
+            if s.f_offer {
+                out.held.insert(KeyCode::KeyF);
+            }
+            if bot.phase_s > 30.0 {
+                warn!(
+                    "showcase: site: piece at {tick:?} would not build (F offer {}); replanning",
+                    s.f_offer
+                );
+                think::note("a piece would not build, picking again");
+                bot.goal = None;
+                bot.phase = 0;
+                bot.phase_s = 0.0;
+            }
+        }
+    }
+    Status::Running
+}
+
 fn use_at(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
     let Some(Item::Block(material)) = pbd_core::station::item_named(&format!("block:{name}"))
     else {
@@ -8627,6 +9788,27 @@ fn key_named(name: &str) -> Option<KeyCode> {
         "Tab" => KeyCode::Tab,
         "Escape" => KeyCode::Escape,
         "Enter" => KeyCode::Enter,
+        // Build mode and the yards' views (`vehicle-yards` design 8).
+        "B" => KeyCode::KeyB,
+        "Z" => KeyCode::KeyZ,
+        "K" => KeyCode::KeyK,
+        "G" => KeyCode::KeyG,
+        "R" => KeyCode::KeyR,
+        "Ctrl" => KeyCode::ControlLeft,
+        "PageUp" => KeyCode::PageUp,
+        "PageDown" => KeyCode::PageDown,
+        "End" => KeyCode::End,
+        "Minus" => KeyCode::Minus,
+        "1" => KeyCode::Digit1,
+        "2" => KeyCode::Digit2,
+        "3" => KeyCode::Digit3,
+        "4" => KeyCode::Digit4,
+        "5" => KeyCode::Digit5,
+        "6" => KeyCode::Digit6,
+        "7" => KeyCode::Digit7,
+        "8" => KeyCode::Digit8,
+        "9" => KeyCode::Digit9,
+        "0" => KeyCode::Digit0,
         _ => return None,
     })
 }
@@ -11201,6 +12383,7 @@ mod tests {
             .init_resource::<crate::desktop::furniture::StoreView>()
             .init_resource::<Aim>()
             .init_resource::<digging::Mining>()
+            .init_resource::<digging::SiteDig>()
             .init_resource::<Screen>()
             .init_resource::<pbd_app::planet::NearField>()
             .init_resource::<pbd_app::fish::ToolSlot>()

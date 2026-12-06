@@ -27,6 +27,25 @@ pub fn cell_foot(cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
     Some((up, up * r))
 }
 
+/// The point on a rail's polyline `pts` that stands `at` metres along
+/// `axis` from `o`: the segment it falls in, by its projection.
+fn cross_at(pts: &[Vec3], o: Vec3, axis: Vec3, at: f32) -> Option<Vec3> {
+    let s = |p: Vec3| (p - o).dot(axis);
+    for w in pts.windows(2) {
+        let (a, b) = (s(w[0]), s(w[1]));
+        let (lo, hi) = (a.min(b), a.max(b));
+        if at >= lo - 1e-4 && at <= hi + 1e-4 {
+            let t = if (b - a).abs() > 1e-6 {
+                (at - a) / (b - a)
+            } else {
+                0.0
+            };
+            return Some(w[0].lerp(w[1], t.clamp(0.0, 1.0)));
+        }
+    }
+    None
+}
+
 /// A plan cell's place along the dock, cell radii.
 fn plan_x(c: (i32, i32)) -> f32 {
     pbd_core::building::plan::middle(c).0
@@ -91,6 +110,28 @@ pub fn store_dock(save: &mut WorldSave, site: u64, body: &Dock) -> bool {
             &Author::Player(0),
             vec![Record::of(DOCK_KIND, site, DOCK_SCHEMA, body)],
         )
+/// The closed edges and coping lamps `save` holds, read from its records
+/// alone, as [`follow_gates`] reads them.
+pub fn closed_of(save: &WorldSave) -> (Edges, CellLayers) {
+    let data = crate::construction::load();
+    let mut sites = Sites::default();
+    sites.follow(save);
+    let mut builds = crate::builds::Builds::default();
+    builds.follow_save(save);
+    let (closed, _) = gates(save, &sites, &data.presets, &builds.pieces);
+    (closed, lamps(&sites, &data.presets, &builds.pieces))
+}
+
+/// Put `save`'s closed edges and lamps in place before a planet is built
+/// from it (design 22): the build's sea flood and the rule's first ticks
+/// then see the dock's walls and shut gate, and a drained basin stays dry
+/// across a reload.
+pub fn prime(save: &WorldSave) {
+    let (closed, lamps) = closed_of(save);
+    set_closed(Arc::new(closed));
+    set_lamps(Arc::new(lamps));
+}
+
         .is_none()
     {
         return false;
@@ -156,6 +197,12 @@ impl<'a> Yard<'a> {
         yard::working(&self.site.body, &progress, stage).is_some()
     }
 
+    /// Whether its pump house works yet: built, with the gate and the dock
+    /// walls (`dock::pump_ready`), not the whole yard.
+    pub fn pump_ready(&self, built: &BTreeMap<u64, Piece>) -> Result<(), Refused> {
+        pbd_core::building::dock::pump_ready(self.pieces(), built)
+    }
+
     /// The built piece of `part`, if one stands.
     pub fn built(&self, built: &BTreeMap<u64, Piece>, part: Part) -> Option<Piece> {
         self.pieces()
@@ -171,13 +218,26 @@ impl<'a> Yard<'a> {
         dock::basin_cells(self.preset, plan, &self.laid)
     }
 
-    /// The basin's water, each cell read by `material`.
+    /// The cells under the basin's floor the pump also lifts (design 23).
+    pub fn sump(&self) -> Vec<(u32, u16)> {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        dock::sump_cells(self.preset, plan, &self.laid)
+    }
+
+    /// The basin's water, each cell read by `material`: dry only with the
+    /// holes under its floor dry too (design 23).
     pub fn water(&self, material: &impl Fn(u32, u16) -> Option<Material>) -> Water {
-        Water::of(
+        let basin = Water::of(
             self.basin()
                 .into_iter()
                 .map(|(c, l)| material(c, l).unwrap_or(Material::Stone)),
-        )
+        );
+        let sump = self
+            .sump()
+            .into_iter()
+            .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water))
+            .count();
+        dock::with_sump(basin, sump)
     }
 
     /// Its coping lamps, `(key, layer)`: on the coping's layer.
@@ -222,20 +282,69 @@ impl<'a> Yard<'a> {
     /// and the near one at the same place along the dock, so the crane runs
     /// square across it (`vehicle-yards` design 11; the rows start a cell
     /// apart, the office taking one).
+    ///
+    /// The gantry is one rigid frame: both feet come from the one place
+    /// along the dock's axis ([`Self::dock_axis`]), each where its rail
+    /// crosses the line square to the axis there, never from its own rail's
+    /// cells. The plan's `x` does not place rows six apart level on the
+    /// ground, so pairing by it left the feet 2.65 m out of step.
     pub fn gantry_feet(&self, place: gantry::Place) -> Option<(Vec3, Vec3)> {
+        let (far, near) = self.rail_points()?;
+        let (o, axis) = self.dock_axis()?;
+        let s = |p: &Vec3| (*p - o).dot(axis);
+        let span = |p: &[Vec3]| {
+            let v: Vec<f32> = p.iter().map(s).collect();
+            (
+                v.iter().copied().fold(f32::MAX, f32::min),
+                v.iter().copied().fold(f32::MIN, f32::max),
+            )
+        };
+        let ((f0, f1), (n0, n1)) = (span(&far), span(&near));
+        let (lo, hi) = (f0.max(n0), f1.min(n1));
+        let travel = gantry::Travel::of(&self.laid.layout, self.preset);
+        let t = if travel.along_m > 0.0 {
+            (place.along_m / travel.along_m).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let at = lo + t * (hi - lo).max(0.0);
+        Some((cross_at(&far, o, axis, at)?, cross_at(&near, o, axis, at)?))
+    }
+
+    /// Each rail row's points along it on the coping, landward first,
+    /// planet-local: `(far, near)`.
+    fn rail_points(&self) -> Option<(Vec<Vec3>, Vec<Vec3>)> {
         let plan = self.site.body.shipyard.as_ref()?;
         let top = self.preset.top(plan.sea);
         let layout = &self.laid.layout;
         let far_r = layout.far_row();
         let rails = layout.rails();
+        let pts = |row: &Vec<(i32, i32)>| -> Vec<Vec3> {
+            row.iter()
+                .filter_map(|&c| Some(self.foot(c, top)?.1))
+                .collect()
+        };
         let far = rails
             .iter()
             .find(|r| r.first().is_some_and(|c| c.1 == far_r))?;
         let near = rails
             .iter()
             .find(|r| r.first().is_some_and(|c| c.1 != far_r))?;
-        let (x, _) = gantry::on_plan(layout, place);
-        Some((self.row_at(far, x, top)?, self.row_at(near, x, top)?))
+        let (far, near) = (pts(far), pts(near));
+        (far.len() >= 2 && near.len() >= 2).then_some((far, near))
+    }
+
+    /// The dock's axis, planet-local: a point on it and its direction from
+    /// the landward end to the seaward, the two rails' run averaged and
+    /// laid flat on the ground at the yard's middle.
+    pub fn dock_axis(&self) -> Option<(Vec3, Vec3)> {
+        let (far, near) = self.rail_points()?;
+        let run = |p: &[Vec3]| (p[p.len() - 1] - p[0]).normalize_or_zero();
+        let o = (far[0] + near[0]) * 0.5;
+        let up = o.normalize();
+        let d = run(&far) + run(&near);
+        let axis = (d - up * d.dot(up)).normalize_or_zero();
+        (axis != Vec3::ZERO).then_some((o, axis))
     }
 
     /// Its coping lamps as drawn: each lamp cell, where the lamp stands
@@ -305,19 +414,52 @@ pub fn act(
     action: Action,
     material: &impl Fn(u32, u16) -> Option<Material>,
 ) -> Result<Works, Refused> {
+    yard.pump_ready(built)?;
+    // A half-built ship is no ship: the dock is not flooded round it
+    // (design 18; recommendation taken, ask only with screenshots).
+    if action == Action::Flood && crate::ships::building_in(save, yard.id) {
+        return Err(Refused::ShipUnbuilt);
+    }
     let mut body = dock_of(save, yard.id);
-    let works = dock::act(
-        yard.working(built),
-        body.works,
-        yard.water(material),
-        action,
-    )?;
+    let works = dock::act(true, body.works, yard.water(material), action)?;
     body.works = works;
     if !store_dock(save, yard.id, &body) {
         return Err(Refused::Unfinished);
     }
     info!("DOCK {} {action:?}: {works:?}", yard.id);
     Ok(works)
+}
+
+/// A stroke of the hand pump at shipyard `site` (design 17): the core's
+/// rule on the dock, and on its yes the dock's record set draining (the
+/// sluices shut) as the player's, through the durable path. Why not
+/// otherwise: the pump not ready, the gate open, the basin dry.
+pub fn hand_stroke(
+    save: &mut WorldSave,
+    yard: &Yard,
+    built: &BTreeMap<u64, Piece>,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> Result<(), Refused> {
+    yard.pump_ready(built)?;
+    let mut body = dock_of(save, yard.id);
+    let works = dock::hand_stroke(true, body.works, yard.water(material))?;
+    if body.works != works {
+        body.works = works;
+        if !store_dock(save, yard.id, &body) {
+            return Err(Refused::Unfinished);
+        }
+        info!("DOCK {} hand pump: {works:?}", yard.id);
+    }
+    Ok(())
+}
+
+/// How many basin layers hold water: the pump's readout.
+pub fn wet_layers(yard: &Yard, material: &impl Fn(u32, u16) -> Option<Material>) -> usize {
+    dock::wet_layers(
+        yard.basin()
+            .into_iter()
+            .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water)),
+    )
 }
 
 /// The pump's next `n` cells taken out of a draining dock: edits to air,
@@ -335,6 +477,7 @@ pub fn pump(
     let wet = yard
         .basin()
         .into_iter()
+        .chain(yard.sump())
         .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
     let edits: Vec<Edit> = dock::pump(wet, n)
         .into_iter()
@@ -390,6 +533,24 @@ pub fn lamps(
     out
 }
 
+/// The edges of a yard's built dock walls (`DockWall` pieces, each on the
+/// edge between a basin cell and a coping cell): the barriers no water
+/// crosses. A wall not yet built, or taken down, is no barrier.
+pub fn wall_barriers(yard: &Yard, built: &BTreeMap<u64, Piece>) -> Vec<(u32, u32)> {
+    yard.pieces()
+        .filter(|p| pbd_core::building::site::is_built(built, p))
+        .filter_map(|p| match p.shape {
+            pbd_core::building::Shape::Yard {
+                cell,
+                across,
+                part: Part::DockWall,
+                ..
+            } => Some(dock::edge(cell, across)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Every shut dock gate's edges, and the cells to queue where a gate lets
 /// the sea through.
 pub fn gates(
@@ -407,6 +568,11 @@ pub fn gates(
         let works = dock_of(save, id).works;
         let gate = yard.built(built, Part::Gate).is_some();
         closed.extend(dock::closed_edges(&yard.laid, gate, works));
+        // Each built dock wall holds water across its edge, at every layer,
+        // whatever the gate does (design 11): a coping cell of sand that
+        // slumps, or a corner the sea reaches, never lets the sea round the
+        // shut gate into a drained basin.
+        closed.extend(wall_barriers(&yard, built));
         if gate && works.passes() {
             open.extend(yard.gate_cells());
         }
@@ -525,6 +691,9 @@ pub fn follow_gates(
 #[derive(Resource, Default, Clone, Debug, PartialEq)]
 pub struct DockDrives {
     pub hands: BTreeSet<u64>,
+    /// Hand strokes landed and not yet pumped, by site (design 17): the
+    /// desktop adds them on the beat, [`run_pumps`] spends them.
+    pub strokes: BTreeMap<u64, u32>,
     pub shares: BTreeMap<u64, f32>,
 }
 
@@ -533,6 +702,7 @@ impl DockDrives {
     pub fn drive(&self, site: u64) -> PumpDrive {
         PumpDrive {
             hand: self.hands.contains(&site),
+            strokes: self.strokes.get(&site).copied().unwrap_or(0),
             share: self.shares.get(&site).copied().unwrap_or(0.0),
         }
     }
@@ -574,10 +744,11 @@ pub fn pump_houses(
     out
 }
 
-/// A dock's water over `dt` seconds (design 16): a flooding dock's sluices
-/// let in `fill_cells_per_s` cells, the floor first; a draining dock's pump
-/// takes cells at `pump_rate` for its drive, the top first, and none with
-/// nothing working it. Each cell journaled under the yard's author. The
+/// A dock's water over `dt` seconds (design 16, 17): a flooding dock's
+/// sluices let in `fill_cells_per_s` cells, the floor first; a draining
+/// dock's pump takes cells at `pump_rate` for its share and a stroke's
+/// cells for each hand stroke landed, the top first, and none with nothing
+/// working it. Each cell journaled under the yard's author. The
 /// edits made, empty if none or the save refused them.
 #[allow(clippy::too_many_arguments)]
 pub fn work_water(
@@ -599,10 +770,15 @@ pub fn work_water(
             (dock::fill(dry, n), Material::Water)
         }
         Works::Drain => {
-            let rate = dock::pump_rate(yard.preset.pump_rates(), drive);
-            let n = dock::pumped(rate, dt, carry);
+            let rates = yard.preset.pump_rates();
+            let rate = dock::pump_rate(rates, drive);
+            let per = dock::stroke_cells(yard.laid.basin().len(), rates.hand_strokes_per_layer);
+            let n = dock::pumped(rate, dt, carry) + dock::stroked(drive.strokes, per, carry);
+            // The holes under the floor too, the floor's cells first
+            // (design 23).
             let wet = basin
                 .into_iter()
+                .chain(yard.sump())
                 .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
             (dock::pump(wet, n), Material::Air)
         }
@@ -635,11 +811,13 @@ pub fn run_pumps(
     sites: Res<Sites>,
     data: Res<crate::construction::PlannerData>,
     builds: Res<crate::builds::Builds>,
-    drives: Res<DockDrives>,
+    mut drives: ResMut<DockDrives>,
     fine: Option<ResMut<crate::planet::PlanetFine>>,
     contact: Option<ResMut<crate::planet::PlanetContact>>,
     mut gates: ResMut<DockGates>,
 ) {
+    // Strokes are spent this frame, pumped or not: a stroke never banks.
+    let stroked = std::mem::take(&mut drives.strokes);
     let (Some(mut save), Some(mut fine), Some(mut contact)) = (save, fine, contact) else {
         return;
     };
@@ -661,10 +839,26 @@ pub fn run_pumps(
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
         };
-        if !yard.working(&builds.pieces) {
+        let ready = yard.pump_ready(&builds.pieces);
+        if std::env::var_os("PBD_DOCK_WATER").is_some() {
+            // Measurement instrument (design 23): the basin's and the
+            // sump's wet cells by layer, as the tier holds them.
+            let mut cells = yard.basin();
+            cells.extend(yard.sump());
+            let reader = Reader::new(&fine, &save, cells.iter().map(|&(c, _)| c));
+            let mut by: BTreeMap<u16, usize> = BTreeMap::new();
+            for &(c, l) in &cells {
+                if reader.material(c, l).is_some_and(Material::is_water) {
+                    *by.entry(l).or_default() += 1;
+                }
+            }
+            info!("DOCK_WATER {id} {works:?} ready {ready:?} wet by layer {by:?}");
+        }
+        if ready.is_err() {
             continue;
         }
-        let basin = yard.basin();
+        let mut basin = yard.basin();
+        basin.extend(yard.sump());
         let reader = Reader::new(&fine, &save, basin.iter().map(|&(c, _)| c));
         let materials: BTreeMap<(u32, u16), Material> = basin
             .iter()
@@ -672,7 +866,9 @@ pub fn run_pumps(
             .collect();
         let read = |c: u32, l: u16| materials.get(&(c, l)).copied();
         let carry = gates.carry.entry(id).or_insert(0.0);
-        let edits = work_water(&mut save, &yard, works, drives.drive(id), dt, carry, &read);
+        let mut drive = drives.drive(id);
+        drive.strokes = stroked.get(&id).copied().unwrap_or(0);
+        let edits = work_water(&mut save, &yard, works, drive, dt, carry, &read);
         all.extend(edits);
     }
     if all.is_empty() {
@@ -699,7 +895,6 @@ pub fn run_pumps(
 pub fn plugin(app: &mut App) {
     app.init_resource::<DockGates>()
         .init_resource::<DockDrives>()
-        .add_systems(Update, crate::yard_props::glow_at_night)
         .add_systems(
             Update,
             (follow_gates, run_pumps)
@@ -713,3 +908,6 @@ pub fn plugin(app: &mut App) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reload_tests;

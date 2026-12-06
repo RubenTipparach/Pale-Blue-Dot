@@ -1720,7 +1720,12 @@ fn compose(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     // holds no water over it, so a dry pit or cave dug under the sea's level
     // is seen through air, not sea ("It shouldn't shade dry holes at all").
     // With the eye under, everything is seen through water, as above.
-    if (!sky && !under) { wet *= scene.a; }
+    // Only a whole one: the terrain writes nought or one, and a see-through
+    // thing drawn over it (a build ghost, `AlphaMode::Blend`) leaves one
+    // over wet ground but raises nought to its own alpha over dry ground,
+    // which would take a ghost over a drained dock for water (owner,
+    // 2026-12-05: "blueprint not rendering on top of water pass").
+    if (!sky && !under) { wet *= step(0.999, scene.a); }
     var color = scene.rgb;
     if (wet > 0.0 && view.fx.x > 0.0) {
         let time = view.camera_time.w;

@@ -42,6 +42,7 @@ fn main() {
         println!("{}", pbd_app::controls::help_text());
         return;
     }
+    pbd_app::debug_mode::init(&args);
     #[cfg(feature = "desktop")]
     desktop::run(&args);
     #[cfg(not(feature = "desktop"))]

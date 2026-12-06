@@ -282,6 +282,35 @@ pub enum Act {
     /// toward the deep water `DeepShore` found, "land" away from the
     /// nearest sea. Three seconds.
     StepOff(String),
+    /// Build the construction site near, piece by piece, for up to this
+    /// many seconds (`vehicle-yards` design 10): walk to the piece the
+    /// compass ticks, look at it and hold F; a piece F will not take is dug
+    /// with the tool in hand (a shipyard's basin), then F again.
+    Site(f32),
+    /// Plan a whole job up front and do it step by step (`bot-pathfinding`
+    /// design 4.0): `Build("shipyard")` plans the site near from the game's
+    /// rules, writes the numbered plan, takes the test allowance's requests
+    /// (`PBD_BOT_ALLOWANCE`), then builds by F and the pick; anything the
+    /// plan did not predict stops it with a `BOT_STUCK` diagnosis.
+    Build(String),
+    /// Level the ground a shipyard is to stand on (`raise` fills the cells
+    /// under the shore's band with the block in hand, `lower` digs the
+    /// cells over it with the tool in hand), cell by cell, as a player
+    /// levels a site: the cells `PBD_YARD_FIND` chose.
+    Level(String),
+    /// Dig a shipyard's basin for up to this many seconds (`vehicle-yards`,
+    /// "Plan: the bot's basin dig"): layer by layer from the top, a stair
+    /// left at one end to walk out by, trees felled first, the stair dug
+    /// last, and out by a step cut beyond the yard's end.
+    Basin(f32),
+    /// Haul a site's goods into its supply crate (`building-planner`, "A
+    /// supply crate per site"): walk to the nearest site's crate, open it
+    /// with F and move every stack of a building good the pack carries.
+    Deposit,
+    /// Fell the tree on this cell (`vehicle-yards`, "Plan: the bot's basin
+    /// dig"): the axe in hand, walked to its trunk, aimed at it and held
+    /// until the axe has had all its logs.
+    Fell(u32),
 }
 
 /// Where the showcases live.

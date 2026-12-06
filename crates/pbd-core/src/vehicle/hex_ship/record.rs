@@ -49,6 +49,10 @@ pub struct ShipFile {
     pub version: u32,
     pub next_id: u64,
     pub ships: Vec<ShipRecord>,
+    /// Ships being built in a dock, layer by layer (design 18): absent
+    /// from every file written before, which reads unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<super::build::ShipSite>,
 }
 
 /// A ship's pose in its frame.
@@ -162,6 +166,7 @@ mod tests {
             version: SHIP_RECORD_VERSION,
             next_id: 8,
             ships: vec![record],
+            sites: Vec::new(),
         })
         .unwrap();
         let file = read(&text).unwrap();
@@ -196,6 +201,7 @@ mod tests {
             version: SHIP_RECORD_VERSION,
             next_id: 1,
             ships: vec![good.clone()],
+            sites: Vec::new(),
         };
         assert!(
             read(&ron::to_string(&file).unwrap()).is_err(),
@@ -205,6 +211,7 @@ mod tests {
             version: 2,
             next_id: 2,
             ships: vec![good],
+            sites: Vec::new(),
         };
         assert!(
             read(&ron::to_string(&file).unwrap()).is_err(),

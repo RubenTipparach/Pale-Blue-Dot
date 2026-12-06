@@ -707,6 +707,21 @@ mod bed_tests {
 
 #[cfg(test)]
 mod tests {
+    /// MEASUREMENT (the PR #176 playtest): the ground the coast spawn read
+    /// at the direction it chose, against the 42.6 m the walker stood on.
+    #[test]
+    #[ignore]
+    fn measure_coast_spawn_ground() {
+        let d = bevy::math::Vec3::new(4041.1, 2332.7, 1293.0).normalize();
+        println!(
+            "MEASURE generator {} r {} surface {} natural {}",
+            super::generator_version(),
+            super::planet_radius(),
+            super::surface_height(d),
+            pbd_core::column::natural_surface_m(super::terrain_config(), d)
+        );
+    }
+
     /// Every carried version answers its own config, a version this build
     /// lacks is refused, and switching to the version already chosen changes
     /// nothing (`bigger-biomes` decision 8). Switching to ANOTHER version is

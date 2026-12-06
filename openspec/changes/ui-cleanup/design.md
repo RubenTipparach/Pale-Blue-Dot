@@ -751,3 +751,44 @@ the inset is replaced; the piece, its states and what it does are not.
 The owner, on the capture with the X 3 px out: "it sticks out a bit much,
 can you nudge it in a bit more". `CLOSE_OUT` is 1 native px (2 screen px at
 UI scale 2).
+
+## 13. Scroll grooves stood on end (owner, 2026-12-05)
+
+The owner, on the WORLDS screen: "scroll bar got screwed". The groove stood
+as a tall dark strip past the panel's right edge, a small cap at its top.
+
+Traced:
+
+- The groove was the stone `slider-track` (a lying piece, 32 x 8, slice 3)
+  drawn straight into an 8 px wide, list-tall node. Design 1.2 B's
+  `hold_slice_minimums` holds every sliced node at least its piece's size,
+  so the node was widened from 8 to 32 px and pushed out past the frame.
+- A lying piece stretched upright draws its long side as a flat dark box:
+  the end caps sit at the left and right, not at the top and bottom, so
+  only the top slice row read as a "cap".
+- The worlds list (`overflow: scroll_y`) kept its rows' min-content width,
+  so nothing shrank to leave the groove room inside the frame.
+
+The rule: a lying kit piece used upright is stood on end, never stretched.
+`ui_kit::on_end` spawns it as the groove's first child, absolutely placed,
+laid out as long as its parent is tall (`on_end_box`) and turned a quarter
+round its middle; `stand_on_end` keeps it the parent's length each frame.
+Its corners stay at native size at the kit's whole-number scale, and the
+parent (the clickable groove) carries no image, so no minimum widens it.
+The worlds list takes `flex_basis: 0, min_width: 0`, so the groove sits
+inside the frame beside it at the list's height.
+
+Every vertical scroll groove takes it: the worlds list (`menu.rs`), the
+guide's panes (`guide.rs`) and the talk lists' bar (`scroll_list::bar`).
+The pump house's upright gauge has the same fault and is left to its own
+rework in progress (`vehicle-yards` 17).
+
+The grip stays the oak `slider-knob` at its native 9 x 13, its top as far
+down as the list is scrolled. A grip that grows with the shown share would
+stretch an unsliced piece off the whole-number scale; it waits for a sliced
+grip piece (recommendation taken, ask only with screenshots).
+
+Two worlds of one name: copied saves keep the name they were saved under
+(`saves/yard-cp`, `yard-cp-night19`, `yard-cp-ckpt-2` all read YARD-CP).
+A row whose name another row shares shows its folder beside its date and
+mode; no save is renamed.

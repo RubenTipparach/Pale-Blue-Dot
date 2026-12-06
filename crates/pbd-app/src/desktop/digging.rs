@@ -32,6 +32,16 @@ use std::sync::Arc;
 #[derive(Resource, Default)]
 pub struct Aim {
     pub target: Option<aim::Target>,
+    /// With Shift held and a block in hand, the empty cell on the far side
+    /// of the aimed block, where the place click puts it
+    /// (`outward-placement`); the ghost shows it.
+    pub far: Option<Sample>,
+}
+
+/// Whether the place click goes to the far side: Shift held
+/// (`outward-placement` design 3, the `SHIFT + RIGHT CLICK` chord).
+pub fn far_side_held(keys: Option<&ButtonInput<KeyCode>>) -> bool {
+    keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]))
 }
 
 /// A block, as the digging rule names it: its cell's stable ID and its layer.
@@ -40,6 +50,14 @@ pub type Block = (u32, usize);
 /// The layer a tree being worked is named by in a [`Block`]: no layer, so
 /// the cracks leave it alone (`tool-crafting` decision 3).
 pub const TREE_LAYER: usize = usize::MAX;
+
+/// Placements under the feet refused for want of head room, counted for the
+/// showcase bot's get-out routine: a refused pillar means a roof to dig
+/// through first (CLAUDE.md, "A bot is never stuck").
+/// The cell the last "Cut down the tree first" was said for, for the
+/// showcase bot to read (it fells the tree).
+pub static TREE_FIRST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+pub static NO_ROOM_ABOVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// What the player is told when a block will not break, if anything. A
 /// worn-out tool goes to the pack (design 11, run 10), so "by hand" is only
@@ -52,6 +70,22 @@ fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
         }
         Refusal::NotADiggingTool | Refusal::NotABlock => None,
     }
+}
+
+/// F held on a site's dig piece, and the tool its block takes with the tier
+/// carried (`building-planner`, "One rule"): set by the site's F each frame,
+/// read here as the left button held with that tool, held or not, so the
+/// dig is this file's own (its strokes, drops and durable save).
+#[derive(Resource, Default)]
+pub struct SiteDig(pub Option<SiteDigAt>);
+
+/// What F digs on a site: the block, which need not be the aimed one, and
+/// the carried tool and tier it is dug with.
+#[derive(Clone, Copy, Debug)]
+pub struct SiteDigAt {
+    pub tool: Tool,
+    pub tier: pbd_core::inventory::Tier,
+    pub block: Block,
 }
 
 /// The block being broken and how far along it is (`pbd_core::dig`), kept
@@ -765,13 +799,15 @@ fn edit_cost_logged() -> bool {
 /// The eye ray, the click, and the two verbs.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn dig_and_place(
-    (cameras, frame, _shake, planner_lift): (
+    (cameras, frame, _shake, planner_lift, keys): (
         Query<(&GlobalTransform, &Camera), With<Camera3d>>,
         Option<Res<pbd_app::planet::PlanetRenderFrame>>,
         // The worked tree's shake (`tree-punch-shake`); drawn only.
         Option<ResMut<pbd_app::tree_shake::TreeShake>>,
         // The road planner's lifted view (`townsfolk` design 42n).
         Option<Res<pbd_app::roads::planner::PlannerLift>>,
+        // Shift for the far side (`outward-placement`).
+        Option<Res<ButtonInput<KeyCode>>>,
     ),
     buttons: Res<ButtonInput<MouseButton>>,
     mut fine: ResMut<PlanetFine>,
@@ -823,16 +859,19 @@ pub fn dig_and_place(
         ),
     ),
     // A shipyard's dig pieces (`vehicle-yards` design 10).
-    (yard_sites, mut yard_builds, ship_claim, rail_claim): (
+    (yard_sites, mut yard_builds, ship_claim, site_dig, rail_claim): (
         Option<Res<pbd_app::construction::Sites>>,
         Option<ResMut<pbd_app::builds::Builds>>,
         // The ray is on a laid ship (`vehicle-yards` design 14): its own.
         Option<Res<super::ship_breaking::ShipClaim>>,
+        // F held on a site's dig piece: its tool, carried (design 10b).
+        Option<Res<SiteDig>>,
         // The ray is on a rail car, or on track with track in hand
         // (`land-transport` design 16 and 19): the railway's.
         Option<Res<pbd_app::rail::RailClaim>>,
     ),
 ) {
+    let site_dig = site_dig.and_then(|d| d.0);
     let broken = broken.is_some_and(|b| b.0);
     let regrow_settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
     if let Some(ground) = ground.as_mut() {
@@ -847,6 +886,7 @@ pub fn dig_and_place(
         || rail_claim.is_some_and(|c| c.0)
     {
         aimed.target = None;
+        aimed.far = None;
         mining.breaking.step(dt, false, None, between);
         return;
     }
@@ -854,20 +894,27 @@ pub fn dig_and_place(
     // button a tool picked on the hotbar, the right button the tool slot's
     // tool.
     let hands = tools.hands(Some(&*slots));
-    let hand = hands.working(
-        buttons.pressed(MouseButton::Left),
-        buttons.pressed(MouseButton::Right),
-    );
+    let hand = if site_dig.is_some() {
+        pbd_core::inventory::Hand::Left
+    } else {
+        hands.working(
+            buttons.pressed(MouseButton::Left),
+            buttons.pressed(MouseButton::Right),
+        )
+    };
     let button = match hand {
         pbd_core::inventory::Hand::Left => MouseButton::Left,
         pbd_core::inventory::Hand::Right => MouseButton::Right,
     };
+    // The working hand's button held, or F held on a site's dig piece.
+    let pressed = buttons.pressed(button) || site_dig.is_some();
     // The walker has the pointer, and a digger is in hand (bare hands or a
     // digging tool; the rod casts).
     let captured = walking
         .as_deref()
         .is_some_and(|readout| readout.active && readout.captured);
-    let a_digger = hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
+    let a_digger =
+        site_dig.is_some() || hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
     // The tool in hand strokes on the dig's beat (`held-swing` decision 5):
     // last frame's answer, a frame behind, which nobody can see. While a
     // block breaks, its time and how far in; in the pause after it, on
@@ -893,17 +940,11 @@ pub fn dig_and_place(
                     ..was
                 }
             }
-            None if captured
-                && a_digger
-                && buttons.pressed(button)
-                && mining.meets != Meets::Breaks =>
-            {
-                DigBeat {
-                    working: true,
-                    meets: mining.meets,
-                    ..DigBeat::default()
-                }
-            }
+            None if captured && a_digger && pressed && mining.meets != Meets::Breaks => DigBeat {
+                working: true,
+                meets: mining.meets,
+                ..DigBeat::default()
+            },
             None => DigBeat::default(),
         };
         if was != beat {
@@ -927,6 +968,7 @@ pub fn dig_and_place(
     // at whatever is behind it.
     if !captured {
         aimed.target = None;
+        aimed.far = None;
         mining.breaking.step(dt, false, None, between);
         return;
     }
@@ -971,6 +1013,13 @@ pub fn dig_and_place(
         found => found,
     };
     aimed.target = target;
+    // The far side of the aimed block, only while it is asked for: Shift
+    // held with a block in hand (`outward-placement` design 4).
+    let far_side = far_side_held(keys.as_deref())
+        && matches!(slots.held().map(|stack| stack.item), Some(Item::Block(_)));
+    aimed.far = target
+        .filter(|_| far_side && !lifted)
+        .and_then(|t| aim::beyond(eye, look, &t, |point| sample_at(&fine, &contact, point)));
     if lifted {
         if let Some(ground) = ground.as_mut() {
             ground.0 = target.map(|t| eye + look * t.distance);
@@ -981,7 +1030,9 @@ pub fn dig_and_place(
     }
     // What breaks: bare hands dig soft ground (`tool-crafting` decision 1),
     // a tool at its tier; the rod nothing.
-    let digger = if hands.bare(hand) || broken {
+    let digger = if let Some(at) = site_dig {
+        Some(Digger::Tool(at.tool, at.tier))
+    } else if hands.bare(hand) || broken {
         Some(Digger::Hands)
     } else {
         hands
@@ -989,7 +1040,8 @@ pub fn dig_and_place(
             .map(|(tool, tier)| Digger::Tool(tool, tier))
     };
     // A tree's trunk nearer than the ground is worked for a log (decision 3).
-    if buttons.pressed(button)
+    if pressed
+        && site_dig.is_none()
         && digger.is_some()
         && let Some(tree) = tree_or_snag_on_ray(
             &fine,
@@ -1070,6 +1122,7 @@ pub fn dig_and_place(
         {
             take_planted_log(
                 &mut edits,
+                (&mut drops, sun.clock.seconds),
                 &mut slots,
                 &gather,
                 tree,
@@ -1084,6 +1137,7 @@ pub fn dig_and_place(
             let species = species_of(&fine, tree);
             take_log(
                 &mut edits,
+                (&mut drops, sun.clock.seconds),
                 &mut slots,
                 &gather,
                 tree,
@@ -1106,7 +1160,10 @@ pub fn dig_and_place(
     }
     let clicked =
         buttons.just_pressed(MouseButton::Left) || buttons.just_pressed(MouseButton::Right);
-    let Some(target) = target else {
+    // F on a site digs its chosen block, which need not be the aimed one
+    // (`building-planner`, "One rule"); the cracks show on it.
+    let site_block = site_dig.map(|d| d.block);
+    if target.is_none() && site_block.is_none() {
         mining.breaking.step(dt, false, None, between);
         if clicked && let Some(why) = unsampled {
             error!(
@@ -1116,17 +1173,22 @@ pub fn dig_and_place(
             );
         }
         return;
-    };
+    }
 
     // The working hand's button is its tool's, and breaking is a HOLD: the
     // block goes when the button has been down on it for its break time
     // (`pbd_core::dig`). A rod casts rather than digs, and the fishing system
     // has that button; bare hands break nothing (`inventory-grid` decision
     // 8); every other tool digs, the right one fastest.
-    let block = (target.dig.cell, target.dig.layer);
+    let block = match (site_block, target) {
+        (Some(block), _) => block,
+        (None, Some(t)) => (t.dig.cell, t.dig.layer),
+        (None, None) => return,
+    };
     let rooted = under_standing_tree(&fine, &edits, gather.0.axe_logs, block);
     if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
+        TREE_FIRST.store(block.0, std::sync::atomic::Ordering::Relaxed);
     }
     // Town land (`town-growth` design 13): no digging outside the
     // player's own plot; said once, on the press.
@@ -1158,7 +1220,7 @@ pub fn dig_and_place(
         note.say(time.elapsed_secs(), why.text());
     }
     let rooted = rooted || yard_held.is_some();
-    let held = buttons.pressed(button) && digger.is_some() && !rooted;
+    let held = pressed && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
         // effect's strength while it runs.
@@ -1325,6 +1387,9 @@ pub fn dig_and_place(
     if held {
         return;
     }
+    let Some(target) = target else {
+        return;
+    };
 
     // The left hand places what the hotbar holds (`dual-wield`, owner
     // 2026-11-29). With a line out, it places nothing. This
@@ -1497,6 +1562,16 @@ pub fn dig_and_place(
             info!("PLACE refused: the selected slot holds no block");
             return;
         };
+        // Shift: the far side of the aimed block (`outward-placement`).
+        let place = if far_side {
+            let Some(far) = aimed.far else {
+                info!("PLACE refused: nothing empty on the far side of the aimed block");
+                return;
+            };
+            far
+        } else {
+            place
+        };
         // One good, four ways to set it (`early-power` design 15.3): a
         // wooden shaft lies along the axis nearest the view, or stands
         // upright when the player looks steeply up or down.
@@ -1608,6 +1683,19 @@ pub fn dig_and_place(
             );
             if underfoot && let Some(lift) = lift.as_mut() {
                 lift.0 = 1.0;
+            }
+            // A block placed at a site is its scaffolding (`building-planner`,
+            // "Blocks as scaffolding").
+            if let (Some(sites), Some(builds)) = (yard_sites.as_deref(), yard_builds.as_deref()) {
+                pbd_app::construction::mark_scaffold(
+                    &mut edits,
+                    sites,
+                    &builds.pieces,
+                    place.cell,
+                    place.layer as u16,
+                    material,
+                    &slots.0,
+                );
             }
             // A windmill faces the way the player looked, snapped to a
             // twelfth (`early-power` design 15.1): aimed by looking into
@@ -1903,6 +1991,7 @@ pub(super) fn plant_propagule(
 #[allow(clippy::too_many_arguments)]
 fn take_planted_log(
     save: &mut WorldSave,
+    (drops, now_s): (&mut Drops, f64),
     slots: &mut super::slots::Hotbar,
     gather: &pbd_app::config::GatherConfig,
     tree: u32,
@@ -1927,12 +2016,17 @@ fn take_planted_log(
     }
     let log = Item::Good(pbd_core::goods::Good::LOG);
     let mut moved = slots.0.clone();
-    if moved.give(log, 1) > 0 {
-        note.say(wall_s, tr("farm.no_room"));
+    // A full pack never stops the stroke (`drop-and-trash` design 6).
+    let at = pbd_app::drops::at_cell_ground(tree);
+    let (save_ref, drops) = (&mut *save, &mut *drops);
+    let mut give = |moved: &mut pbd_core::inventory::Slots, item: Item, n: u16| {
+        pbd_app::drops::give_or_drop(save_ref, drops, moved, (item, n), at, now_s)
+    };
+    if give(&mut moved, log, 1).is_none() {
         return;
     }
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
-    let got_fibre = moved.give(fibre, 1) == 0;
+    let got_fibre = give(&mut moved, fibre, 1).is_some_and(|n| n > 0);
     let felling = gather.0.tree_gives(planted.logs + 1, by_axe).is_err();
     let n = if felling {
         saplings.map_or_else(Default::default, |s| s.0).drops(tree)
@@ -1941,13 +2035,7 @@ fn take_planted_log(
     };
     let sapling = Item::Good(plant.row().good);
     let got = if n > 0 {
-        let mut with = moved.clone();
-        if with.give(sapling, n) == 0 {
-            moved = with;
-            n
-        } else {
-            0
-        }
+        give(&mut moved, sapling, n).unwrap_or(0)
     } else {
         0
     };
@@ -2019,6 +2107,7 @@ pub(super) fn sapling_drop(
 #[allow(clippy::too_many_arguments)]
 fn take_log(
     save: &mut WorldSave,
+    (drops, now_s): (&mut Drops, f64),
     slots: &mut super::slots::Hotbar,
     gather: &pbd_app::config::GatherConfig,
     tree: u32,
@@ -2050,44 +2139,36 @@ fn take_log(
     }
     let log = Item::Good(pbd_core::goods::Good::LOG);
     let mut moved = slots.0.clone();
-    if moved.give(log, 1) > 0 {
-        note.say(wall_s, tr("farm.no_room"));
+    // A full pack never stops the stroke (`drop-and-trash` design 6): what
+    // does not fit drops at the tree's foot.
+    let at = pbd_app::drops::at_cell_ground(tree);
+    let (save_ref, drops) = (&mut *save, &mut *drops);
+    let mut give = |moved: &mut pbd_core::inventory::Slots, item: Item, n: u16| {
+        pbd_app::drops::give_or_drop(save_ref, drops, moved, (item, n), at, now_s)
+    };
+    if give(&mut moved, log, 1).is_none() {
         return;
     }
     // Bark fibre with each log (owner, 2026-11-21: "cutting down trees
-    // should get me fibers too"; `gather-by-hand`): one, when there is room
-    // for it; the log is not held back for want of room for the fibre.
+    // should get me fibers too"; `gather-by-hand`).
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
-    let got_fibre = moved.give(fibre, 1) == 0;
-    // The last log may bring saplings with it (`tree-saplings` design 2):
-    // as many as the cell's roll gives, in the same line, when all fit.
+    let got_fibre = give(&mut moved, fibre, 1).is_some_and(|n| n > 0);
+    // The last log may bring saplings with it (`tree-saplings` design 2).
     let saplings = sapling_drop(saplings, tree, gather.0.tree_gives(taken.logs + 1, by_axe));
     // The tree's own species' sapling (`regrow-everything` design 5).
     let sapling = Item::Good(species.map_or(pbd_core::goods::Good::SAPLING, |s| {
         pbd_core::regrow::Plant::of_species(s).row().good
     }));
     let got_saplings = if saplings > 0 {
-        let mut with = moved.clone();
-        if with.give(sapling, saplings) == 0 {
-            moved = with;
-            saplings
-        } else {
-            0
-        }
+        give(&mut moved, sapling, saplings).unwrap_or(0)
     } else {
         0
     };
     // A fruit-tree sapling too, now and then (`more-crops` design 4).
     let fruit_sapling = match (species, regrow) {
         (Some(s), Some(r)) if gather.0.tree_gives(taken.logs + 1, by_axe).is_err() => {
-            pbd_core::regrow::fruit_sapling(&r, s, tree).filter(|g| {
-                let mut with = moved.clone();
-                let fits = with.give(Item::Good(*g), 1) == 0;
-                if fits {
-                    moved = with;
-                }
-                fits
-            })
+            pbd_core::regrow::fruit_sapling(&r, s, tree)
+                .filter(|g| give(&mut moved, Item::Good(*g), 1).is_some_and(|n| n > 0))
         }
         _ => None,
     };
@@ -2178,12 +2259,25 @@ fn head_room(fine: &PlanetFine, save: &WorldSave, place: Sample) -> bool {
 }
 
 fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample) -> bool {
+    let _ = fine;
+    body_in(contact, eye, &[(place.cell, place.layer)])
+}
+
+/// Whether the player's body, its eye at `eye`, is in any of `blocks`
+/// (cell, layer): the two layers under the eye, in the cells its footprint
+/// touches. A block placed or a site piece built there would be built
+/// through the player.
+pub(crate) fn body_in(contact: &PlanetContact, eye: Vec3, blocks: &[(u32, usize)]) -> bool {
     let altitude = eye.length() - planet_radius();
     let Some(head) = column::layer_at(altitude) else {
         return false;
     };
     let feet = head.saturating_sub(1);
-    if !(feet..=head).contains(&place.layer) {
+    let here: Vec<&(u32, usize)> = blocks
+        .iter()
+        .filter(|(_, l)| (feet..=head).contains(l))
+        .collect();
+    if here.is_empty() {
         return false;
     }
     // The capsule's footprint: its axis and four points on its rim.
@@ -2196,14 +2290,13 @@ fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample
     // `contact.serves(&fine.set)` here refused every place at foot level in
     // that window, and the window followed every edit (owner, 2026-11-16:
     // "now suddenly I cant place anything").
-    let _ = fine;
     let keys: Vec<u32> = [Vec3::ZERO, east, -east, north, -north]
         .into_iter()
         .filter_map(|offset| contact.finest_key((eye + offset * rim).normalize()))
         .collect();
     // No contact tier at all (the first frames): the body may be anywhere,
     // so refuse, as before.
-    keys.is_empty() || keys.contains(&place.cell)
+    keys.is_empty() || here.iter().any(|(c, _)| keys.contains(c))
 }
 
 /// `--lamps`: every light in a row across the view, one cell apart, each on
@@ -2846,6 +2939,7 @@ mod felled_tree_tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Aim>()
             .init_resource::<Mining>()
+            .init_resource::<SiteDig>()
             .init_resource::<NearField>()
             .init_resource::<Drops>()
             .init_resource::<pbd_app::config::DigConfig>()

@@ -61,6 +61,8 @@ pub enum Burst {
     /// ladder.
     Climb(f32),
     SpearThrow,
+    /// One stroke of a dock's hand pump (`vehicle-yards` design 17).
+    PumpStroke,
 }
 
 /// The bar, as saved in the player's record.
@@ -149,6 +151,7 @@ impl Stamina {
             Burst::Jump => cfg.spend.jump_pts,
             Burst::Climb(m) => cfg.spend.climb_pts_per_m * m.max(0.0),
             Burst::SpearThrow => cfg.spend.spear_throw_pts,
+            Burst::PumpStroke => cfg.spend.pump_stroke_pts,
         };
         self.pts = (self.pts - pts).max(0.0);
         self.since_spend_s = 0.0;

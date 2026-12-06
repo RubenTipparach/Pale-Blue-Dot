@@ -181,9 +181,17 @@ pub struct YardPreset {
     /// mechanical source's whole share (design 11, design 16).
     #[serde(default)]
     pub pump_cells_per_s: f32,
-    /// Water cells the pump takes a second worked by hand (design 16).
+    /// Strokes of the hand pump that lift one basin layer of water out
+    /// over the gate (design 17): each stroke moves a layer's cells over
+    /// this many.
     #[serde(default)]
-    pub hand_pump_cells_per_s: f32,
+    pub hand_strokes_per_layer: u32,
+    /// The hand pump's lever, seconds: pushed down with F held, and rising
+    /// back up when F is let go (design 17).
+    #[serde(default)]
+    pub lever_down_s: f32,
+    #[serde(default)]
+    pub lever_rise_s: f32,
     /// Water cells the gate's sluices let in a second while flooding
     /// (design 16).
     #[serde(default)]
@@ -197,6 +205,13 @@ pub struct YardPreset {
     pub gantry_along_m_s: f32,
     #[serde(default)]
     pub gantry_across_m_s: f32,
+    /// The hook's speed up and down, metres a second, and the highest the
+    /// hook's platform rises above the basin's floor, metres, under the girders (design 21:
+    /// the crane carries the builder up to a mast's layers).
+    #[serde(default)]
+    pub gantry_hook_m_s: f32,
+    #[serde(default)]
+    pub gantry_hook_top_m: f32,
     /// The aerial view it is set out from (design 8): how high over the
     /// player, how far along the ground from them at most, and how steeply
     /// it looks down.
@@ -241,10 +256,13 @@ impl YardPreset {
         }
         let positive = [
             ("pump_cells_per_s", self.pump_cells_per_s),
-            ("hand_pump_cells_per_s", self.hand_pump_cells_per_s),
             ("fill_cells_per_s", self.fill_cells_per_s),
+            ("lever_down_s", self.lever_down_s),
+            ("lever_rise_s", self.lever_rise_s),
             ("gantry_along_m_s", self.gantry_along_m_s),
             ("gantry_across_m_s", self.gantry_across_m_s),
+            ("gantry_hook_m_s", self.gantry_hook_m_s),
+            ("gantry_hook_top_m", self.gantry_hook_top_m),
             ("aerial_height_m", self.aerial_height_m),
             ("aerial_reach_m", self.aerial_reach_m),
         ];
@@ -252,6 +270,9 @@ impl YardPreset {
             if !(v.is_finite() && v > 0.0) {
                 return Err(format!("yard {id}: {name} above zero"));
             }
+        }
+        if self.hand_strokes_per_layer == 0 {
+            return Err(format!("yard {id}: hand_strokes_per_layer above zero"));
         }
         if self.lamp_every_cells == 0 {
             return Err(format!("yard {id}: lamp_every_cells above zero"));
@@ -265,7 +286,7 @@ impl YardPreset {
     /// The pump's rates (design 16).
     pub fn pump_rates(&self) -> super::dock::PumpRates {
         super::dock::PumpRates {
-            hand: self.hand_pump_cells_per_s,
+            hand_strokes_per_layer: self.hand_strokes_per_layer,
             powered: self.pump_cells_per_s,
         }
     }
@@ -508,6 +529,36 @@ impl Layout {
         out
     }
 
+    /// The dock walls' edges: each basin cell and a coping cell beside it,
+    /// where a `DockWall` stands (design 11, "The dock's walls hold its
+    /// water"). With [`Self::gate_edges`], every edge round the basin.
+    pub fn wall_edges(&self) -> Vec<(Hex, Hex)> {
+        let coping: BTreeSet<Hex> = self.coping.iter().copied().collect();
+        let mut out = Vec::new();
+        for &c in &self.basin {
+            for d in 0..6u8 {
+                let n = step(c, d);
+                if coping.contains(&n) {
+                    out.push((c, n));
+                }
+            }
+        }
+        out
+    }
+
+    /// The mouth's corners (design 23): the gate's edges that stand back
+    /// from its face, where the end cell of a long side meets the mouth on
+    /// a slant. The gate is one straight slab across the mouth and does not
+    /// reach them, so the gate's piece draws a dock wall's steps on each
+    /// (`cut_yard`); they stay the gate's edges for the water.
+    pub fn corner_edges(&self) -> Vec<(Hex, Hex)> {
+        let face = x_of(self.gate) + 3f32.sqrt() / 2.0;
+        self.gate_edges()
+            .into_iter()
+            .filter(|&(c, n)| (x_of(c) + x_of(n)) / 2.0 < face - 0.1)
+            .collect()
+    }
+
     /// The cells a site's ground is read in: the basin and its coping.
     pub fn footprint(&self) -> Vec<Hex> {
         self.basin.iter().chain(&self.coping).copied().collect()
@@ -573,6 +624,16 @@ impl Laid {
     pub fn gate_edges(&self) -> Vec<(u32, u32)> {
         self.layout
             .gate_edges()
+            .into_iter()
+            .map(|(a, b)| (self.key(a), self.key(b)))
+            .collect()
+    }
+
+    /// The dock walls' edges by key: the pairs the water rule sees no
+    /// neighbour across once the dock stands.
+    pub fn wall_edges(&self) -> Vec<(u32, u32)> {
+        self.layout
+            .wall_edges()
             .into_iter()
             .map(|(a, b)| (self.key(a), self.key(b)))
             .collect()

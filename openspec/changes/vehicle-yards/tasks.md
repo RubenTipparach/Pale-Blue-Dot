@@ -104,9 +104,67 @@ judged against what they would cost.
 - [x] 16.2 The pump needs work: `dock::PumpDrive`, `pump_rate` and `needs_work`; the hand at the pump (the panel open, F or the Pump plaque held, 1.5 cells a second) and a mechanical share through `DockDrives::set_share` (4.0 at the whole share); "Needs power or a hand at the pump" on the panel. Verify: `the_pump_needs_a_hand_or_power`, `the_shipped_rates_are_ordered`, and the app test's hand and share.
 - [x] 16.3 The mill's shafts and gearboxes set the pump house's share (`early-power` design 15.4 and 16.3). Done 2026-12-04: a shaft network that reaches the built pump house (any side, 1 to 3 layers over its foot) takes the pump as a 2.0 kW consumer while the dock drains, and its share is the pump's (`dock::pump_houses`, `pbd_app::power::drive_pumps`, `DockDrives::set_share`); with no shaft or nothing turning it the pump is the hand's. Verify: `power::tests::a_windmills_shaft_drives_the_dock_pump`. How it looks and plays is the desktop session's (16.4).
 - [ ] 16.4 How flooding and pumping by hand look and feel. For the desktop session's playtest.
+## 17. The player pumps the dock out by hand (design 17; the owner, 2026-12-04: "need to fix pump house so players can manually pump out the water themselves", "also fix this horrendous ui to proper nineslice scaling")
+
+- [x] 17.1 Hand strokes in core: `dock::stroke_cells`, `stroked`, `hand_stroke` (refused with the gate open or the basin dry), `wet_layers`; `hand_strokes_per_layer` 24 in `blueprints.ron` replacing `hand_pump_cells_per_s`. Verify: `a_stroke_lifts_a_set_volume`, `a_hand_stroke_is_refused_only_for_real_reasons`, `strokes_drop_the_level_layer_by_layer`, `the_shipped_rates_are_ordered`.
+- [x] 17.2 In the game: F held at the pump house (or the Pump plaque) strokes on the hammer's beat, the first stroke setting the dock draining through the durable path, `DockDrives::strokes` spent by `run_pumps` into the tier and the journal; "Water 5 layers" on the panel; `Burst::PumpStroke` (`pump_stroke_pts` 0.5) in Survival. Verify: the app test `the_pump_house_works_the_dock_and_it_comes_back`; `strokes_land_on_the_hammers_beat`.
+- [x] 17.3 Every 9-slice re-sliced on a rescale (`ui_kit::follow_window`, `UiKit::key_of`); the pump house panel's duplicate title cut, its X inside the corner, its actions in two columns. Verify: `a_rescale_reslices_every_panel_marked_or_not`.
+- [x] 17.3b The press-and-release lever (`dock::PumpLever`, `lever_down_s` 0.35, `lever_rise_s` 0.25, `hand_strokes_per_layer` 1: a pull drains a layer, in `blueprints.ron`), the gauge and the lever handle on the panel from kit pieces, "Press F to pump". Verify: `a_stroke_needs_a_press_a_release_and_a_press`, `the_gauge_reads_the_wet_layers`, `f_pushes_the_lever_down_and_letting_go_lets_it_rise`.
+- [ ] 17.4 A pump-handle motion for the hands, mocked up beside today's first (no existing held motion fits). Owed.
+- [ ] 17.5 The panel's before-and-after stills on the GPU, and how pumping by hand plays. For the desktop session.
 
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
 - [ ] 6.2 Parts to foils through the Kestrel's model. Verify: core tests that wing cells change the stall by `sqrt(S / (S + 2))`, and that a helicopter with no tail rotor is refused.
 - [ ] 6.3 Frame cost of ships and aircraft with many cells. Verify: `tools/perf_suite.py` on the owner's hardware (not in a cloud session).
+
+## 10b. F digs a dig piece with the right tool (design 10b)
+
+- [ ] 10b.1 `Tool::for_material` shared by the site's F and the bot; F held with the block's tool drives `dig_and_place` through `SiteDig`; "Needs a shovel" / "Needs a pickaxe"; `Act::Dig` "Dig {thing}"; the bot holds F. Verify: `rock_takes_the_pickaxe_and_earth_the_shovel`, the locale test, fmt and clippy (written 2026-12-04 while the owner played; not yet built).
+- [ ] 10b.2 "Stand clear" removed: a piece built over the player builds and the walker is pushed to the nearest open spot (`PLAYER_PUSHED`). Verify: `pushes_are_tried_shortest_first`, `a_walker_with_no_headroom_is_lifted_to_open_ground`; the push off a built slab for the desktop session's playtest.
+- [ ] 10b.3 Dig a yard basin with F, shovel and pickaxe, in the game. For the desktop session's playtest.
+- [ ] 10b.4 Any tool carried (owner, 2026-12-04: "any tool in inventory"): F digs with the best unbroken shovel or pickaxe carried, shown in hand while it strikes; the bot only holds F (`building-planner`, "One rule"). Verify: build, tests, clippy; in-game for the desktop playtest.
+
+## 18. A ship hammered together layer by layer (design 18; the owner, 2026-12-05)
+
+- [x] 18.1 `hex_ship::build`: `ShipSite`, one piece per layer, the order rule (`may_strike`), the layer's tool, bill and strokes (`ships.ron` `build`), `redesign`, `complete`; `ShipFile::sites`. Verify: `a_confirmed_design_is_one_piece_per_layer`, `layers_are_struck_from_the_keel_up_and_only_the_lowest`, `a_half_built_ship_is_no_ship_and_the_last_layer_makes_one`, `a_layers_bill_is_its_blocks_and_strokes_grow_with_it`, `a_redesign_keeps_the_unchanged_layers_built`.
+- [x] 18.2 The builder's Lay down sets the design out (`ships::set_out`); F strikes the lowest layer (`desktop::ship_site`), the marker and the tick on it; the last layer makes the ship (`ships::strike_layer`); the dock refuses to flood round a site. Verify: `a_design_is_set_out_and_struck_layer_by_layer_into_a_ship`.
+- [x] 18.2b A site's built layers are a deck on the walker's path, ghosts not, handed to the ship's deck in one step (owner: "built ship layers is missing collision, please let me stand"). Verify: `a_walker_stands_on_a_ship_sites_built_layer_and_falls_through_a_ghost`, `a_sites_built_layers_are_a_deck_handed_to_the_ship`.
+- [ ] 18.3 Hammering a ship together in the dock, played. For the desktop session's playtest.
+
+## 21. The crane carries the builder
+
+- [x] 21.1 The hook's height (`Place::hook_m`, `Lever::lift`, `gantry_hook_m_s`, `gantry_hook_top_m`), held in its travel; the reach rule from the hook (`gantry::hook_reaches`); the dock record's `gantry_hook_cm`, old records reading unchanged. Verify: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends`, `the_gantry_stays_on_its_rails`, the dock record test.
+- [x] 21.2 Crane mode: "Work the crane" on the gantry's panel; the walker held still; the crane camera over the dock (follows the hook, mouse within yaw 60 and pitch 25 to 75 degrees); Tab back to the walker's eye. Verify: `the_crane_takes_the_keyboard_only_while_on`; the camera's feel is the desktop's playtest.
+- [x] 21.3 The crane's keys, read as their on-foot defaults after the remap: W/S along, A/D across, Shift up, Ctrl down, F build, Tab leave; the keyboard taken for the frame. Verify: `the_crane_keys_make_its_lever`, `the_prompts_name_the_bound_key`. (Its own rebindable group: later.)
+- [x] 21.4 F strikes the lowest unbuilt layer within reach of the hook (design 18's stroke otherwise); the key-cap prompts in the HUD's lower left, every word from the locale. Verify: `the_hook_rises_to_a_masts_layer_and_stops_at_its_ends`; the locale test.
+- [ ] 21.5 The rope and hook drawn at `hook_m` (done, `HookDrop`); the cradle under it (a baked model, to make). For the desktop session's playtest.
+- [ ] 21.6 Follow-on, after the ladder lands: a built mast is a `Surface::Ladder` on the deck path.
+- [ ] 21.7 Later: the bot planner's "work crane" move.
+- [ ] 21.8 Building a sloop's mast and sails from the crane, played. For the desktop session's playtest.
+
+## 20. Climbing out of the basin by the staging's ladder (design 20; the owner, 2026-12-05: "I should also be able to climb out the ladder portion of the yard too")
+
+- [x] 20.1 `Surface::Ladder` and `Surface::grip`; the walker's `ladder_step` (toward climbs, away climbs down, Space lets go or steps off at the top, the water too); a ladder climb spends stamina in Survival. Verify: `a_walker_climbs_an_upright_ladder_onto_the_top_and_back_down`, `a_swimmer_climbs_out_of_the_water_by_a_ladder`.
+- [x] 20.2 The staging's upright ladder, floor to coping (`scaffold::staging_ladder`, `staging_ladder_bay`), and each walk's flight off its own bay (`scaffold_laddered`). Verify: the planner's scaffold tests.
+- [x] 20.3 The route model climbs the ladder through the walker's `passes`. Verify: `a_route_climbs_out_of_the_basin_by_the_staging_ladder`, `the_route_models_ladder_climbs_are_the_walkers_grip`.
+- [ ] 20.4 Climbing out of the basin, dry and flooded, and the bot taking the ladder, played. For the desktop session's playtest.
+- [x] 20.5 A scaffold's boards are one-way platforms (`Surface::Platform`): jumped up through, landed and stood on, walked off. Verify: `a_walker_jumps_up_through_a_platform_lands_on_it_and_walks_off_it`, `the_route_models_ladder_climbs_are_the_walkers_grip`, `scaffolding_rings_the_storey`.
+
+## 21b. Nothing in hand under the crane's view (design 21b)
+
+- [x] 21b.1 The held tool, fist, light and weapon hidden while the build view is on (crane mode, build mode), drawn again on leaving it. Verify: `the_tool_is_put_away_under_the_build_view`; the still `docs/screenshots/shipyard-day/07-crane-mode-day.png` retaken, RTX 3070.
+
+## 22. A drained dock stays drained across a reload (design 22)
+
+- [x] 22.1 The dock's closed edges and lamps set from the save before any planet is built from it (`dock::prime` in the loading thread, `rebuild_planet` and `create_planet`). Verify: `a_reloaded_dock_has_its_walls_before_the_planet_is_built`, `the_builds_flood_stops_at_a_closed_edge`.
+- [ ] 22.2 Drain, quit and load `yard-cp` again; the basin stays dry. For the desktop session's playtest.
+
+## 23. The mouth's corners, the teal basin, holes under the floor (design 23)
+
+- [x] 23.1 The gate's piece cuts a dock wall's steps on each of the mouth's two slanted corner edges behind its face (`Layout::corner_edges`). Verify: `the_mouths_corners_are_the_two_gate_edges_behind_its_face`, `the_gate_walls_the_mouths_corners`.
+- [x] 23.2 A player building's faces never taken for sea by the water compose (`DryUnderSea`, `field_lit.wgsl` nought alpha). Verify: the still `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070.
+- [x] 23.3 The pump lifts water in holes up to `SUMP_LAYERS` under the floor; the dock is not dry while they hold any. Verify: `the_pump_lifts_the_water_in_holes_under_the_floor`.
+- [x] 23.4 The holes matrix keeps the sea out of a walled, drained basin. Verify: `a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out`.
+- [ ] 23.5 Dig holes in `yard-cp`'s drained basin, drain, reload: no water and no teal. For the desktop session's playtest.

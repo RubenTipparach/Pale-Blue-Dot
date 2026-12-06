@@ -2949,6 +2949,7 @@ mod tests {
             version: SHIP_RECORD_VERSION,
             next_id: 2,
             ships: vec![ShipRecord::new(1, &config, &design, "planet:0", pose)],
+            sites: Vec::new(),
         }
     }
 

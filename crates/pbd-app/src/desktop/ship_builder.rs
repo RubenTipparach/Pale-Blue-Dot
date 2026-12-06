@@ -2,14 +2,19 @@
 //! task 5.6): F on the office opens it. A design from a preset or empty,
 //! one layer of hex cells at a time (click to lay the chosen block, again
 //! to clear it), the palette of blocks with the pack's count of each, the
-//! core's checks in words, and Lay down, which takes the blocks and writes
-//! the ship's record (`pbd_app::ships::lay_down`). The design in hand lives
+//! core's checks in words, the design picked from a drop-down of the
+//! presets (`debug-mode` design 7), and Lay down, which sets the design out in
+//! the dock as a ship to hammer together layer by layer
+//! (`pbd_app::ships::set_out`). The design in hand lives
 //! while the game runs, by yard.
 
 use super::farm::FarmNote;
 use super::menu::{self, Panel, Screen};
+use super::ship_preview::{PREVIEW_PX, PreviewView, ShipPreview};
 use super::slots::ItemIcons;
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
+use bevy::ui::RelativeCursorPosition;
 use pbd_app::construction::{PlannerData, Sites};
 use pbd_app::dock::{Reader as Cells, Yard};
 use pbd_app::hotbar::Hotbar;
@@ -33,8 +38,28 @@ const COLUMNS: i32 = 13;
 const ROWS: i32 = 5;
 /// The checks shown, failing first.
 const CHECK_LINES: usize = 6;
-/// A grid cell's and a palette well's size, pixels.
-const CELL_PX: f32 = 26.0;
+/// A hex well's size, native pixels (`slot-hex-*`, drawn at its own size),
+/// and the grid's spacing: 24 across, 21 down, odd rows 12 along, so the
+/// wells tessellate as the cells do.
+const HEX_W: f32 = 24.0;
+const HEX_H: f32 = 28.0;
+const HEX_DOWN: f32 = 21.0;
+/// Where a block's 16 px icon sits in a hex well.
+const HEX_ICON: (f32, f32) = (4.0, 6.0);
+/// The grid's size, native pixels.
+const GRID_W: f32 = COLUMNS as f32 * HEX_W + HEX_W * 0.5;
+const GRID_H: f32 = (ROWS - 1) as f32 * HEX_DOWN + HEX_H;
+/// A palette well (`slot-*`, drawn at its own size) and how many to a row.
+const SLOT_PX: f32 = 24.0;
+const PALETTE_ROW: usize = 12;
+/// The site a draft opened without a yard is kept under (`--menu
+/// ship-builder`, for a still): Lay finds no yard there and does nothing.
+const NO_YARD: u64 = u64::MAX;
+/// The design drop-down: its plaques' width, the rows shown before it
+/// scrolls, and a row's pitch (a 22 px plaque and a 2 px gap).
+const DROP_W: f32 = 120.0;
+const DROP_ROWS: usize = 6;
+const DROP_PITCH: f32 = 24.0;
 
 /// The design in hand at one yard: the preset it came from, if any, and
 /// its cells.
@@ -52,6 +77,10 @@ pub struct BuilderPanel {
     pub layer: i32,
     pub block: Option<Block>,
     pub said: Option<Localized>,
+    /// The grid cell under the cursor, by column and row.
+    pub hover: Option<(i32, i32)>,
+    /// The design drop-down.
+    pub drop: ui_kit::DropList,
 }
 
 impl BuilderPanel {
@@ -63,12 +92,12 @@ impl BuilderPanel {
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BuilderButton {
-    /// The previous or next design (-1, 1).
-    Design(i8),
+    /// The design drop-down's button.
+    Drop,
+    /// An entry of the design list, by `designs` index.
+    Entry(usize),
     /// The layer down or up (-1, 1).
     Layer(i8),
-    /// A cell of the shown layer, by its column and row.
-    Cell(i32, i32),
     Pick(Block),
     Lay,
 }
@@ -77,14 +106,62 @@ pub enum BuilderButton {
 pub struct DesignName;
 #[derive(Component)]
 pub struct LayerName;
+/// The design list under the drop-down's button, and how many entries it
+/// was built with.
+#[derive(Component)]
+pub struct DropBox(usize);
 #[derive(Component)]
 pub struct CellIcon(i32, i32);
+/// A hex well of the grid, by column and row.
+#[derive(Component)]
+pub struct HexWell(i32, i32);
+/// The hex grid: clicks and the cursor map through hex coordinates.
+#[derive(Component)]
+pub struct HexGrid;
 #[derive(Component)]
 pub struct PickCount(Block);
 #[derive(Component)]
 pub struct CheckLine(usize);
 #[derive(Component)]
 pub struct BuilderSaid;
+
+/// How many designs the drop-down lists: Empty, then every preset (the
+/// order Back and Next cycled through).
+fn designs(ships: &Ships) -> usize {
+    ships.config.presets.len() + 1
+}
+
+/// A draft's place in the design list.
+fn listed(draft: &Draft) -> usize {
+    draft.preset.map_or(0, |p| p + 1)
+}
+
+/// The preset a design list entry stands for (none for Empty, or past the
+/// presets).
+fn entry_preset(index: usize, presets: usize) -> Option<usize> {
+    index.checked_sub(1).filter(|&p| p < presets)
+}
+
+/// A design list entry's name.
+fn design_name(ships: &Ships, index: usize) -> Localized {
+    match entry_preset(index, ships.config.presets.len()) {
+        Some(p) => tr(&format!("ship.preset.{}", ships.config.presets[p].id)),
+        None => tr("ship.builder.blank"),
+    }
+}
+
+/// Take design `index` in hand, on its lowest layer.
+fn take_design(panel: &mut BuilderPanel, ships: &Ships, index: usize) {
+    let preset = entry_preset(index, ships.config.presets.len());
+    let design = preset
+        .and_then(|p| ships.config.preset(&ships.config.presets[p].id))
+        .unwrap_or_default();
+    let layer = design.layers().map_or(0, |l| l.0);
+    if let Some(d) = panel.draft() {
+        *d = Draft { preset, design };
+    }
+    panel.layer = layer;
+}
 
 /// The cell a grid button stands for on `layer`: row 2 is axial row 0, and
 /// an odd row sits half a cell toward the bow, as the presets' rows do.
@@ -93,8 +170,46 @@ pub fn cell_at(col: i32, row: i32, layer: i32) -> ShipCell {
     ShipCell::new(col - (rr - (rr & 1)) / 2, rr, layer)
 }
 
+/// A hex well's top left in the grid, native pixels.
+fn well_at(col: i32, row: i32) -> Vec2 {
+    Vec2::new(
+        col as f32 * HEX_W + if row & 1 == 1 { HEX_W * 0.5 } else { 0.0 },
+        row as f32 * HEX_DOWN,
+    )
+}
+
+/// The grid cell (column, row) under a point of the grid, native pixels
+/// from its top left: the point taken to fractional axial coordinates (a
+/// well's centre at x = 24 (q + r / 2), y = 21 r) and rounded as a cube,
+/// so the nearest hex centre wins, never a square's corner.
+pub fn hex_at(p: Vec2) -> Option<(i32, i32)> {
+    let x = p.x - HEX_W * 0.5;
+    let y = p.y - HEX_H * 0.5;
+    let r = y / HEX_DOWN;
+    let q = x / HEX_W - r * 0.5;
+    let s = -q - r;
+    let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());
+    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs - s).abs());
+    if dq > dr && dq > ds {
+        rq = -rr - rs;
+    } else if dr > ds {
+        rr = -rq - rs;
+    }
+    let row = rr as i32;
+    // Back from axial: an odd row's wells sit half a well along, so its
+    // column is q + floor(r / 2).
+    let col = rq as i32 + row.div_euclid(2);
+    ((0..ROWS).contains(&row) && (0..COLUMNS).contains(&col)).then_some((col, row))
+}
+
+/// The grid cell under a cursor read off the grid node (centred, -0.5 to
+/// 0.5 across).
+fn grid_hex(normalized: Vec2) -> Option<(i32, i32)> {
+    hex_at((normalized + Vec2::splat(0.5)) * Vec2::new(GRID_W, GRID_H))
+}
+
 /// Build the panel, hidden. `PostStartup`.
-pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
+pub fn spawn(mut commands: Commands, kit: Res<UiKit>, preview: Res<ShipPreview>) {
     let kit = &*kit;
     commands
         .spawn((menu::layer(), GlobalZIndex(10), Panel(Screen::ShipBuilder)))
@@ -106,7 +221,6 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(6),
-                        max_width: px(560),
                         ..default()
                     },
                 ))
@@ -115,116 +229,70 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     let row = Node {
                         column_gap: px(6),
                         align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
                         ..default()
                     };
-                    panel.spawn(row.clone()).with_children(|r| {
-                        button(r, kit, tr("ship.builder.prev"), BuilderButton::Design(-1));
-                        r.spawn((
-                            KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
-                            DesignName,
-                        ));
-                        button(r, kit, tr("ship.builder.next"), BuilderButton::Design(1));
-                    });
-                    panel.spawn(row.clone()).with_children(|r| {
-                        button(r, kit, tr("ship.builder.down"), BuilderButton::Layer(-1));
-                        r.spawn((
-                            KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
-                            LayerName,
-                        ));
-                        button(r, kit, tr("ship.builder.up"), BuilderButton::Layer(1));
-                    });
-                    // The grid, its odd rows half a cell along.
+                    // The top row draws over the rows after it, so the
+                    // design list hanging from it lies over the grid and
+                    // the preview, inside the panel's own layer.
                     panel
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(1),
-                            ..default()
-                        })
-                        .with_children(|grid| {
-                            for row in 0..ROWS {
-                                grid.spawn(Node {
-                                    column_gap: px(1),
-                                    margin: UiRect::left(px(if row % 2 == 1 {
-                                        CELL_PX * 0.5
-                                    } else {
-                                        0.0
-                                    })),
-                                    ..default()
-                                })
-                                .with_children(|r| {
-                                    for col in 0..COLUMNS {
-                                        r.spawn((
-                                            ui_kit::slot_button(kit),
-                                            Node {
-                                                width: px(CELL_PX),
-                                                height: px(CELL_PX),
-                                                padding: UiRect::all(px(3)),
-                                                ..default()
-                                            },
-                                            BuilderButton::Cell(col, row),
-                                        ))
-                                        .with_children(
-                                            |c| {
-                                                c.spawn((
-                                                    ImageNode::default(),
-                                                    Node {
-                                                        width: percent(100.0),
-                                                        height: percent(100.0),
-                                                        ..default()
-                                                    },
-                                                    Visibility::Hidden,
-                                                    CellIcon(col, row),
-                                                ));
-                                            },
-                                        );
-                                    }
-                                });
-                            }
+                        .spawn((
+                            Node {
+                                column_gap: px(16),
+                                ..default()
+                            },
+                            ZIndex(1),
+                        ))
+                        .with_children(|r| {
+                            design_drop(r, kit);
+                            r.spawn(row.clone()).with_children(|r| {
+                                button(r, kit, tr("ship.builder.down"), BuilderButton::Layer(-1));
+                                r.spawn((
+                                    KitText::new(Localized::empty(), ui_kit::TEXT)
+                                        .shadow(ui_kit::INK),
+                                    LayerName,
+                                ));
+                                button(r, kit, tr("ship.builder.up"), BuilderButton::Layer(1));
+                            });
                         });
-                    // The palette: every block, with the pack's count.
                     panel
                         .spawn(Node {
-                            column_gap: px(2),
-                            row_gap: px(2),
-                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: px(12),
+                            align_items: AlignItems::FlexStart,
                             ..default()
                         })
-                        .with_children(|p| {
-                            for block in Block::ALL {
-                                p.spawn((
-                                    ui_kit::slot_button(kit),
+                        .with_children(|body| {
+                            body.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(8),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                hex_grid(left, kit);
+                                palette(left, kit);
+                            });
+                            // The 3D preview of the design, turned by dragging.
+                            body.spawn((
+                                Button,
+                                PreviewView,
+                                RelativeCursorPosition::default(),
+                                // The slot well's own floor: nothing stretched.
+                                BackgroundColor(Color::srgb_u8(0x0f, 0x15, 0x1e)),
+                                Node {
+                                    padding: UiRect::all(px(4)),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|v| {
+                                let side = PREVIEW_PX as f32;
+                                v.spawn((
+                                    ImageNode::new(preview.image.clone()),
                                     Node {
-                                        width: px(CELL_PX + 8.0),
-                                        height: px(CELL_PX + 8.0),
-                                        padding: UiRect::all(px(3)),
+                                        width: px(side),
+                                        height: px(side),
                                         ..default()
                                     },
-                                    BuilderButton::Pick(block),
-                                ))
-                                .with_children(|c| {
-                                    c.spawn((
-                                        ImageNode::default(),
-                                        Node {
-                                            width: percent(100.0),
-                                            height: percent(100.0),
-                                            ..default()
-                                        },
-                                        CellIcon(-1, block as i32),
-                                    ));
-                                    c.spawn((
-                                        KitText::new(Localized::empty(), ui_kit::TEXT)
-                                            .shadow(ui_kit::INK),
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            right: px(1),
-                                            bottom: px(0),
-                                            ..default()
-                                        },
-                                        PickCount(block),
-                                    ));
-                                });
-                            }
+                                ));
+                            });
                         });
                     for i in 0..CHECK_LINES {
                         panel.spawn((
@@ -240,6 +308,155 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ));
                     });
                 });
+        });
+}
+
+/// The design drop-down: a plaque with the design's name and the kit's
+/// arrow turned down, and the list under it, hidden until it opens. The
+/// list's entries are made when it opens (`paint`), from the presets.
+fn design_drop(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent.spawn(Node::default()).with_children(|w| {
+        w.spawn((ui_kit::plaque(kit, Set::Stone, DROP_W), BuilderButton::Drop))
+            .with_children(|b| {
+                b.spawn((
+                    ui_kit::plaque_label(Set::Stone, Localized::empty()),
+                    DesignName,
+                ));
+                // Drawn pointing right; turned to point down.
+                b.spawn((
+                    kit.whole(Set::Stone, "arrow"),
+                    Node {
+                        width: px(12),
+                        height: px(12),
+                        margin: UiRect {
+                            left: px(6),
+                            top: px(-3),
+                            ..default()
+                        },
+                        ..default()
+                    },
+                    UiTransform {
+                        rotation: Rot2::radians(std::f32::consts::FRAC_PI_2),
+                        ..default()
+                    },
+                ));
+            });
+        let pad = kit.inset(Set::Stone) + ui_kit::S1;
+        w.spawn((
+            kit.nine(Set::Stone, "frame"),
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(24),
+                left: px(0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(DROP_PITCH - 22.0),
+                padding: kit.panel_padding(Set::Stone),
+                max_height: px(DROP_ROWS as f32 * DROP_PITCH + 2.0 * pad),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScrollPosition::default(),
+            Visibility::Hidden,
+            DropBox(0),
+        ));
+    });
+}
+
+/// The hex grid: wells placed at the hex spacing, each at its own size, and
+/// the cursor read off the whole grid.
+fn hex_grid(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent
+        .spawn((
+            Button,
+            HexGrid,
+            RelativeCursorPosition::default(),
+            Node {
+                width: px(GRID_W),
+                height: px(GRID_H),
+                ..default()
+            },
+        ))
+        .with_children(|grid| {
+            for row in 0..ROWS {
+                for col in 0..COLUMNS {
+                    let at = well_at(col, row);
+                    grid.spawn((
+                        kit.whole(Set::Stone, "slot-hex-idle"),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(at.x),
+                            top: px(at.y),
+                            width: px(HEX_W),
+                            height: px(HEX_H),
+                            ..default()
+                        },
+                        HexWell(col, row),
+                    ))
+                    .with_children(|c| {
+                        c.spawn((
+                            ImageNode::default(),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(HEX_ICON.0),
+                                top: px(HEX_ICON.1),
+                                width: px(16),
+                                height: px(16),
+                                ..default()
+                            },
+                            Visibility::Hidden,
+                            CellIcon(col, row),
+                        ));
+                    });
+                }
+            }
+        });
+}
+
+/// The palette under the grid: every block with the pack's count, in rows
+/// of twelve wells at their own size.
+fn palette(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent
+        .spawn(Node {
+            width: px(PALETTE_ROW as f32 * (SLOT_PX + 2.0) - 2.0),
+            column_gap: px(2),
+            row_gap: px(2),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        })
+        .with_children(|p| {
+            for block in Block::ALL {
+                p.spawn((
+                    ui_kit::slot_button(kit),
+                    Node {
+                        width: px(SLOT_PX),
+                        height: px(SLOT_PX),
+                        padding: UiRect::all(px(4)),
+                        ..default()
+                    },
+                    BuilderButton::Pick(block),
+                ))
+                .with_children(|c| {
+                    c.spawn((
+                        ImageNode::default(),
+                        Node {
+                            width: px(16),
+                            height: px(16),
+                            ..default()
+                        },
+                        CellIcon(-1, block as i32),
+                    ));
+                    c.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: px(1),
+                            bottom: px(0),
+                            ..default()
+                        },
+                        PickCount(block),
+                    ));
+                });
+            }
         });
 }
 
@@ -316,7 +533,7 @@ pub fn open(
     if !working {
         note.say(
             time.elapsed_secs(),
-            pbd_core::building::dock::Refused::Unfinished.text(),
+            pbd_app::construction::unfinished_note(&sites, site, &builds.pieces),
         );
         return;
     }
@@ -332,10 +549,12 @@ pub fn open(
 }
 
 /// A button pressed: the design changed, or laid down.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn press(
     screen: Res<Screen>,
+    mouse: Res<ButtonInput<MouseButton>>,
     buttons: Query<(&Interaction, &BuilderButton), Changed<Interaction>>,
+    grid: Query<(&Interaction, &RelativeCursorPosition), (With<HexGrid>, Changed<Interaction>)>,
     mut panel: ResMut<BuilderPanel>,
     (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
     fine: Option<Res<PlanetFine>>,
@@ -350,50 +569,75 @@ pub fn press(
     let Some(site) = panel.site else {
         return;
     };
-    let presets = ships.config.presets.len();
+    let len = designs(&ships);
+    // The drop-down first: while its list is open, a click anywhere else
+    // only shuts it.
+    let was_open = panel.drop.open;
+    let mut on_drop = false;
+    for (interaction, button) in &buttons {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        match *button {
+            BuilderButton::Drop => {
+                on_drop = true;
+                let chosen = panel.draft().map_or(0, |d| listed(d));
+                panel.drop.toggle(chosen);
+            }
+            BuilderButton::Entry(i) => {
+                on_drop = true;
+                if let Some(i) = panel.drop.pick(i, len) {
+                    panel.said = None;
+                    take_design(&mut panel, &ships, i);
+                }
+            }
+            _ => {}
+        }
+    }
+    if was_open {
+        if !on_drop && mouse.just_pressed(MouseButton::Left) {
+            panel.drop.close();
+        }
+        return;
+    }
+    // A click on the grid, mapped to the hex it falls in.
+    for (interaction, cursor) in &grid {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let Some((col, row)) = cursor.normalized.and_then(grid_hex) else {
+            continue;
+        };
+        panel.said = None;
+        let cell = cell_at(col, row, panel.layer);
+        let block = panel.block;
+        if let Some(d) = panel.draft() {
+            match (d.design.at(cell), block) {
+                (Some(was), Some(b)) if was != b => {
+                    d.design.cells.insert(cell, b);
+                }
+                (Some(_), _) => {
+                    d.design.cells.remove(&cell);
+                }
+                (None, Some(b)) => {
+                    d.design.cells.insert(cell, b);
+                }
+                (None, None) => {}
+            }
+        }
+    }
     for (interaction, button) in &buttons {
         if *interaction != Interaction::Pressed {
             continue;
         }
         panel.said = None;
         match *button {
-            BuilderButton::Design(step) => {
-                // Empty, then each preset, round again.
-                let at = panel.draft().map_or(0, |d| d.preset.map_or(0, |p| p + 1));
-                let next = (at as i32 + i32::from(step)).rem_euclid(presets as i32 + 1) as usize;
-                let preset = next.checked_sub(1);
-                let design = preset
-                    .and_then(|p| ships.config.preset(&ships.config.presets[p].id))
-                    .unwrap_or_default();
-                let layer = design.layers().map_or(0, |l| l.0);
-                if let Some(d) = panel.draft() {
-                    *d = Draft { preset, design };
-                }
-                panel.layer = layer;
-            }
+            BuilderButton::Drop | BuilderButton::Entry(_) => {}
             BuilderButton::Layer(step) => {
                 panel.layer = (panel.layer + i32::from(step)).clamp(-1, 24);
             }
             BuilderButton::Pick(block) => {
                 panel.block = (panel.block != Some(block)).then_some(block);
-            }
-            BuilderButton::Cell(col, row) => {
-                let cell = cell_at(col, row, panel.layer);
-                let block = panel.block;
-                if let Some(d) = panel.draft() {
-                    match (d.design.at(cell), block) {
-                        (Some(was), Some(b)) if was != b => {
-                            d.design.cells.insert(cell, b);
-                        }
-                        (Some(_), _) => {
-                            d.design.cells.remove(&cell);
-                        }
-                        (None, Some(b)) => {
-                            d.design.cells.insert(cell, b);
-                        }
-                        (None, None) => {}
-                    }
-                }
             }
             BuilderButton::Lay => {
                 let (Some(fine), Some(save)) = (fine.as_deref(), save.as_deref_mut()) else {
@@ -410,7 +654,9 @@ pub fn press(
                 };
                 let design = panel.draft().map(|d| d.design.clone()).unwrap_or_default();
                 let existing: Vec<_> = afloat.iter().map(|s| s.record(&ships.config)).collect();
-                match pbd_app::ships::lay_down(
+                // Set out as a site, its layers hammered together in the
+                // dock (`vehicle-yards` design 18).
+                match pbd_app::ships::set_out(
                     save,
                     &mut ships,
                     &existing,
@@ -420,11 +666,14 @@ pub fn press(
                     &design,
                     &hotbar.0,
                 ) {
-                    Ok(laid) => {
-                        info!("SHIP {} laid down at site {site}", laid.id);
-                        hotbar.0 = laid.carried;
-                        ships.laid.push(laid.record);
-                        panel.said = Some(tr("ship.builder.laid"));
+                    Ok((carried, laid)) => {
+                        info!(
+                            "SHIP site set out at site {site}: {} layers, {} built",
+                            laid.layers().len(),
+                            laid.built
+                        );
+                        hotbar.0 = carried;
+                        panel.said = Some(tr("ship.site.set_out"));
                     }
                     Err(why) => panel.said = Some(why.text()),
                 }
@@ -448,8 +697,18 @@ pub fn paint(
         Query<&mut KitText, With<BuilderSaid>>,
         Query<(&mut KitText, &PickCount)>,
     )>,
-    mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility)>,
+    mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility), Without<HexWell>>,
     mut wells: Query<(&BuilderButton, &mut ui_kit::SlotState)>,
+    mut hexes: Query<(&HexWell, &mut ImageNode), Without<CellIcon>>,
+    grid: Query<&RelativeCursorPosition, With<HexGrid>>,
+    kit: Res<UiKit>,
+    mut commands: Commands,
+    launch: Option<Res<super::Launch>>,
+    mut drop_box: Query<
+        (Entity, &mut DropBox, &mut Visibility, &mut ScrollPosition),
+        Without<CellIcon>,
+    >,
+    mut entries: Query<(&BuilderButton, &mut ui_kit::Plaque)>,
 ) {
     if *screen != Screen::ShipBuilder {
         if *screen == Screen::Playing {
@@ -457,6 +716,36 @@ pub fn paint(
         }
         return;
     }
+    if panel.site.is_none() {
+        // Opened with no yard (`--menu ship-builder`, a still): the first
+        // preset in hand, and Lay finds no yard.
+        panel.site = Some(NO_YARD);
+        let design = ships
+            .config
+            .presets
+            .first()
+            .and_then(|p| ships.config.preset(&p.id));
+        if let (Some(design), Some(d)) = (design, panel.draft()) {
+            *d = Draft {
+                preset: Some(0),
+                design,
+            };
+        }
+        panel.layer = panel
+            .draft()
+            .and_then(|d| d.design.layers())
+            .map_or(0, |l| l.0);
+        // `--menu ship-builder-list`: the design list open, for a still.
+        if launch.is_some_and(|l| l.menu.as_deref() == Some("ship-builder-list")) {
+            panel.drop.toggle(0);
+        }
+    }
+    panel.hover = grid
+        .iter()
+        .filter(|c| c.cursor_over)
+        .find_map(|c| c.normalized)
+        .and_then(grid_hex);
+    let hover = panel.hover;
     let Some(icons) = icons else {
         return;
     };
@@ -471,10 +760,57 @@ pub fn paint(
             text.text = to;
         }
     };
-    let name = match draft.preset {
-        Some(p) => tr(&format!("ship.preset.{}", ships.config.presets[p].id)),
-        None => tr("ship.builder.blank"),
-    };
+    let name = design_name(&ships, listed(&draft));
+    // The design list: shown while open, its entries made on first open
+    // (and again if the presets change), the current one held down and
+    // the highlight in focus, scrolled to keep the highlight in view.
+    let len = designs(&ships);
+    let drop = panel.drop;
+    for (entity, mut built, mut shown, mut scroll) in &mut drop_box {
+        let want = if drop.open {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+        if drop.open && built.0 != len {
+            built.0 = len;
+            commands
+                .entity(entity)
+                .despawn_related::<Children>()
+                .with_children(|list| {
+                    for i in 0..len {
+                        list.spawn((
+                            ui_kit::plaque(&kit, Set::Stone, DROP_W),
+                            BuilderButton::Entry(i),
+                        ))
+                        .with_children(|b| {
+                            b.spawn(ui_kit::plaque_label(Set::Stone, design_name(&ships, i)));
+                        });
+                    }
+                });
+        }
+        if drop.open {
+            let top = drop.highlight as f32 * DROP_PITCH;
+            let room = DROP_ROWS as f32 * DROP_PITCH;
+            let y = scroll.0.y.min(top).max(top + DROP_PITCH - room);
+            if scroll.0.y != y {
+                scroll.0.y = y;
+            }
+        }
+    }
+    let chosen = listed(&draft);
+    for (button, mut plaque) in &mut entries {
+        if let BuilderButton::Entry(i) = *button {
+            let (latched, focus) = (i == chosen, drop.open && i == drop.highlight);
+            if plaque.latched != latched || plaque.focus != focus {
+                plaque.latched = latched;
+                plaque.focus = focus;
+            }
+        }
+    }
     for mut t in &mut texts.p0() {
         set(&mut t, name.clone());
     }
@@ -508,7 +844,8 @@ pub fn paint(
         set(&mut t, said.clone().unwrap_or_else(Localized::empty));
     }
     for (mut t, pick) in &mut texts.p4() {
-        let n = hotbar.0.count(Item::Good(pick.0.good()));
+        // Debug mode (`debug-mode`) shows its free stock.
+        let n = pbd_app::debug_mode::shown(hotbar.0.count(Item::Good(pick.0.good())));
         set(&mut t, tr_with("ship.builder.have", &[("count", &n)]));
     }
     let icon = |b: Block| {
@@ -534,12 +871,69 @@ pub fn paint(
             None => *shown = Visibility::Hidden,
         }
     }
+    for (well, mut image) in &mut hexes {
+        let filled = draft.design.at(cell_at(well.0, well.1, layer)).is_some();
+        let piece = if hover == Some((well.0, well.1)) {
+            "slot-hex-hover"
+        } else if filled {
+            "slot-hex-filled"
+        } else {
+            "slot-hex-idle"
+        };
+        let want = kit.image(&Set::Stone.key(piece));
+        if image.image != want {
+            image.image = want;
+        }
+    }
     for (button, mut state) in &mut wells {
         if let BuilderButton::Pick(b) = button {
             let lit = picked == Some(*b);
             if state.selected != lit {
                 state.selected = lit;
             }
+        }
+    }
+}
+
+/// The design list's keys while it is open: Up and Down move the
+/// highlight (the wheel too), Enter picks, Escape shuts it. `PreUpdate`,
+/// before the menu's own Escape, so Escape shuts the list, not the builder.
+pub fn list_keys(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<MouseWheel>,
+    screen: Res<Screen>,
+    panel: Option<ResMut<BuilderPanel>>,
+    ships: Option<Res<Ships>>,
+) {
+    let turned: f32 = wheel.read().map(|w| w.y).sum();
+    let (Some(mut panel), Some(ships)) = (panel, ships) else {
+        return;
+    };
+    if *screen != Screen::ShipBuilder || !panel.drop.open {
+        return;
+    }
+    let len = designs(&ships);
+    if keys.just_pressed(KeyCode::Escape) {
+        keys.clear_just_pressed(KeyCode::Escape);
+        panel.drop.close();
+        return;
+    }
+    if keys.just_pressed(KeyCode::ArrowDown) {
+        panel.drop.step(1, len);
+    }
+    if keys.just_pressed(KeyCode::ArrowUp) {
+        panel.drop.step(-1, len);
+    }
+    if turned != 0.0 {
+        panel.drop.step(-(turned.signum() as i32), len);
+    }
+    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+        keys.clear_just_pressed(KeyCode::Enter);
+        keys.clear_just_pressed(KeyCode::NumpadEnter);
+        let at = panel.drop.highlight;
+        if let Some(i) = panel.drop.pick(at, len) {
+            panel.said = None;
+            take_design(&mut panel, &ships, i);
         }
     }
 }
@@ -557,6 +951,48 @@ pub fn plugin(app: &mut App) {
             )
                 .chain()
                 .run_if(resource_exists::<PlannerData>)
-                .run_if(resource_exists::<Sites>),
+                .run_if(resource_exists::<Sites>)
+                .run_if(resource_exists::<Ships>),
         );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every well's centre maps back to its own cell, a point just inside a
+    /// pointed tip goes to the hex it is in (not the square round it), and
+    /// a point off the grid to none.
+    #[test]
+    fn the_cursor_maps_through_hex_coordinates() {
+        for row in 0..ROWS {
+            for col in 0..COLUMNS {
+                let centre = well_at(col, row) + Vec2::new(HEX_W, HEX_H) * 0.5;
+                assert_eq!(hex_at(centre), Some((col, row)), "{col},{row}");
+            }
+        }
+        // Row 1's well 0 has its top tip at x 24; the top-left corner of
+        // its square (x 13, y 22) lies in row 0's well 0.
+        assert_eq!(hex_at(Vec2::new(13.0, 22.0)), Some((0, 0)));
+        assert_eq!(hex_at(Vec2::new(24.0, 22.0)), Some((0, 1)));
+        assert_eq!(hex_at(Vec2::new(-30.0, 5.0)), None);
+        assert_eq!(hex_at(Vec2::new(5.0, GRID_H + 30.0)), None);
+    }
+
+    /// The design list is Empty then every preset, in the order Back and
+    /// Next cycled through, and an entry maps back to the draft's place.
+    #[test]
+    fn the_design_list_is_empty_then_the_presets() {
+        assert_eq!(entry_preset(0, 5), None);
+        assert_eq!(entry_preset(1, 5), Some(0));
+        assert_eq!(entry_preset(5, 5), Some(4));
+        assert_eq!(entry_preset(6, 5), None);
+        for i in 0..6 {
+            let draft = Draft {
+                preset: entry_preset(i, 5),
+                design: ShipDesign::default(),
+            };
+            assert_eq!(listed(&draft), i);
+        }
+    }
 }

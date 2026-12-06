@@ -178,6 +178,22 @@ impl Refused {
     pub fn text(self) -> Localized {
         tr(self.key())
     }
+
+    /// Whether `part` is what this refusal asks for first: the gate, the
+    /// rails, the floor, a dig piece, or a part of the stage still open.
+    pub fn wants(self, part: Part) -> bool {
+        match self {
+            Refused::Gate => part == Part::Gate,
+            Refused::RailsFirst => part == Part::CraneRail,
+            Refused::FloorFirst => part == Part::DockFloor,
+            Refused::DigFirst | Refused::Clearing => part.dug(),
+            Refused::Yard => part.stage() == Stage::Structure,
+            Refused::HangarFloor => part.stage() == Stage::Floor,
+            Refused::HangarWalls => part.stage() == Stage::Walls,
+            Refused::HangarRoof => part.stage() == Stage::Roof,
+            Refused::HangarFittings => part.stage() == Stage::Fittings,
+        }
+    }
 }
 
 /// Whether `piece` of a site whose pieces are `pieces` may be built now
@@ -247,6 +263,83 @@ pub fn may_build_in<'a>(
     }
 }
 
+/// The nearest piece of a site that may be built now ("Where is the next
+/// piece", `building-planner` design): not built, and allowed by the stage
+/// order ([`may_build_in`]; a house's or any unstaged site's piece always
+/// is). `distance` says how far a piece is, or `None` to pass it over (a
+/// piece with no place, furniture). The piece and its distance; ties go to
+/// the first in the site's own order. One rule for every site, the compass
+/// and the bot.
+pub fn nearest_open<'a>(
+    pieces: impl IntoIterator<Item = &'a Piece> + Clone,
+    built: &BTreeMap<u64, Piece>,
+    distance: impl Fn(&Piece) -> Option<f32>,
+) -> Option<(&'a Piece, f32)> {
+    let now = stage(pieces.clone(), built);
+    let mut best: Option<(&'a Piece, f32)> = None;
+    for p in pieces.clone() {
+        if super::site::is_built(built, p) {
+            continue;
+        }
+        let Some(d) = distance(p).filter(|d| d.is_finite()) else {
+            continue;
+        };
+        if best.is_some_and(|(_, b)| d >= b) {
+            continue;
+        }
+        if may_build_in(now, pieces.clone(), built, p).is_ok() {
+            best = Some((p, d));
+        }
+    }
+    best
+}
+
+/// A site's pieces that may be built now, nearest first, within
+/// `range_m` and at most `cap` of them ("Hammer markers: where to finish",
+/// `building-planner` design). The same rule as [`nearest_open`]: not
+/// built, allowed by the stage order, with a place (`distance` is `Some`).
+/// Ties keep the site's own order.
+pub fn open_pieces<'a>(
+    pieces: impl IntoIterator<Item = &'a Piece> + Clone,
+    built: &BTreeMap<u64, Piece>,
+    distance: impl Fn(&Piece) -> Option<f32>,
+    range_m: f32,
+    cap: usize,
+) -> Vec<(&'a Piece, f32)> {
+    if cap == 0 {
+        return Vec::new();
+    }
+    let now = stage(pieces.clone(), built);
+    let mut out: Vec<(&'a Piece, f32)> = pieces
+        .clone()
+        .into_iter()
+        .filter(|p| !super::site::is_built(built, p))
+        .filter_map(|p| {
+            distance(p)
+                .filter(|d| d.is_finite() && *d <= range_m)
+                .map(|d| (p, d))
+        })
+        .filter(|(p, _)| may_build_in(now, pieces.clone(), built, p).is_ok())
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out.truncate(cap);
+    out
+}
+
+/// What a finished yard's works say while pieces are left (owner,
+/// 2026-12-04: "I'm not told where to go to fix it"): how many, or the
+/// plain refusal when none is (a piece marked to take down).
+pub fn unfinished_text(kind: YardKind, left: usize) -> Localized {
+    use crate::locale::tr_with;
+    let hangar = matches!(kind, YardKind::Hangar | YardKind::AirshipHangar);
+    match (left, hangar) {
+        (0, false) => tr("dock.refused.unfinished"),
+        (0, true) => tr("hangar.unfinished"),
+        (n, false) => tr_with("dock.refused.pieces_left", &[("count", &n)]),
+        (n, true) => tr_with("hangar.pieces_left", &[("count", &n)]),
+    }
+}
+
 /// The yard a site makes, once it works: every piece of its blueprint built
 /// and nothing marked, every stage done, and not given up. A part-built
 /// yard does nothing.
@@ -259,7 +352,161 @@ pub fn working(site: &SiteBody, progress: &Progress, stage: Stage) -> Option<Yar
 mod tests {
     use super::*;
     use crate::building::plan::Plan;
+
+    #[test]
+    fn a_refusal_names_the_part_it_wants() {
+        assert!(Refused::Gate.wants(Part::Gate));
+        assert!(!Refused::Gate.wants(Part::DockWall));
+        assert!(Refused::RailsFirst.wants(Part::CraneRail));
+        assert!(Refused::FloorFirst.wants(Part::DockFloor));
+        assert!(Refused::Clearing.wants(Part::Dig));
+        assert!(Refused::DigFirst.wants(Part::SeaCut));
+    }
     use crate::building::site::SiteChart;
+
+    fn yard_piece(cell: u32, part: Part) -> Piece {
+        Piece::new(
+            "stone",
+            Shape::Yard {
+                cell,
+                across: 0,
+                layer: 200,
+                part,
+            },
+        )
+    }
+
+    /// A piece's distance in the tests: its cell number, in metres.
+    fn by_cell(p: &Piece) -> Option<f32> {
+        match p.shape {
+            Shape::Yard { cell, .. } => Some(cell as f32),
+            _ => None,
+        }
+    }
+
+    fn built_of(pieces: &[&Piece]) -> BTreeMap<u64, Piece> {
+        pieces.iter().map(|p| (p.id(), (*p).clone())).collect()
+    }
+
+    #[test]
+    fn the_next_piece_is_the_nearest_the_stages_allow() {
+        // A scaffold bay right beside the player, a pump house far off: the
+        // structure is unfinished, so the bay waits and the pump house is
+        // the next piece, however far.
+        let pieces = [
+            yard_piece(1, Part::Scaffold),
+            yard_piece(30, Part::PumpHouse),
+            yard_piece(60, Part::Office),
+        ];
+        let built = BTreeMap::new();
+        let (p, d) = nearest_open(pieces.iter(), &built, by_cell).expect("one is open");
+        assert_eq!(*p, pieces[1]);
+        assert_eq!(d, 30.0);
+    }
+
+    #[test]
+    fn the_next_piece_skips_the_built_and_the_placeless() {
+        let pieces = [
+            yard_piece(2, Part::PumpHouse),
+            yard_piece(5, Part::Office),
+            yard_piece(9, Part::CraneRail),
+        ];
+        let built = built_of(&[&pieces[0]]);
+        // The office has no place (furniture, say): passed over.
+        let distance = |p: &Piece| by_cell(p).filter(|d| *d != 5.0);
+        let (p, _) = nearest_open(pieces.iter(), &built, distance).expect("one is open");
+        assert_eq!(*p, pieces[2]);
+    }
+
+    #[test]
+    fn the_next_piece_moves_to_the_next_stage_once_one_is_done() {
+        let pieces = [
+            yard_piece(1, Part::Scaffold),
+            yard_piece(30, Part::PumpHouse),
+        ];
+        let built = built_of(&[&pieces[1]]);
+        let (p, _) = nearest_open(pieces.iter(), &built, by_cell).expect("the bay is open");
+        assert_eq!(*p, pieces[0]);
+        let done = built_of(&[&pieces[0], &pieces[1]]);
+        assert!(nearest_open(pieces.iter(), &done, by_cell).is_none());
+    }
+
+    #[test]
+    fn a_house_piece_is_always_open() {
+        let pieces = [
+            Piece::new("stone", Shape::Floor { cell: 7, layer: 1 }),
+            Piece::new("stone", Shape::Floor { cell: 3, layer: 1 }),
+        ];
+        let at = |p: &Piece| match p.shape {
+            Shape::Floor { cell, .. } => Some(cell as f32),
+            _ => None,
+        };
+        let (p, d) = nearest_open(pieces.iter(), &BTreeMap::new(), at).expect("open");
+        assert_eq!(*p, pieces[1]);
+        assert_eq!(d, 3.0);
+    }
+
+    #[test]
+    fn markers_go_on_the_open_pieces_nearest_first() {
+        // The bay waits on the structure; the built pump house has none.
+        let pieces = [
+            yard_piece(1, Part::Scaffold),
+            yard_piece(30, Part::Office),
+            yard_piece(12, Part::PumpHouse),
+            yard_piece(20, Part::Gantry),
+        ];
+        let built = built_of(&[&pieces[2]]);
+        let marked = open_pieces(pieces.iter(), &built, by_cell, 100.0, 8);
+        let ids: Vec<u64> = marked.iter().map(|(p, _)| p.id()).collect();
+        assert!(!ids.contains(&pieces[0].id()), "a held stage's piece");
+        assert!(!ids.contains(&pieces[2].id()), "a built piece");
+        assert!(!ids.is_empty());
+        assert!(marked.windows(2).all(|w| w[0].1 <= w[1].1), "nearest first");
+        // Each marked piece is one nearest_open would also offer.
+        let (first, _) = nearest_open(pieces.iter(), &built, by_cell).expect("open");
+        assert_eq!(marked[0].0, first);
+    }
+
+    #[test]
+    fn markers_are_capped_and_kept_in_range() {
+        let pieces: Vec<Piece> = (1..=20)
+            .map(|c| Piece::new("stone", Shape::Floor { cell: c, layer: 1 }))
+            .collect();
+        let at = |p: &Piece| match p.shape {
+            Shape::Floor { cell, .. } => Some(cell as f32),
+            _ => None,
+        };
+        let none = BTreeMap::new();
+        let marked = open_pieces(pieces.iter(), &none, at, 100.0, 5);
+        let d: Vec<f32> = marked.iter().map(|m| m.1).collect();
+        assert_eq!(d, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        let near = open_pieces(pieces.iter(), &none, at, 3.5, 8);
+        assert_eq!(near.len(), 3);
+        assert!(open_pieces(pieces.iter(), &none, at, 100.0, 0).is_empty());
+        // A placeless piece gets no marker.
+        let placeless = open_pieces(pieces.iter(), &none, |_| None, 100.0, 8);
+        assert!(placeless.is_empty());
+    }
+
+    #[test]
+    fn an_unfinished_yard_says_how_many_pieces_are_left() {
+        assert_eq!(
+            unfinished_text(YardKind::Shipyard, 5).to_string(),
+            "5 yard pieces left"
+        );
+        assert_eq!(
+            unfinished_text(YardKind::Shipyard, 1).to_string(),
+            "1 yard piece left"
+        );
+        assert_eq!(
+            unfinished_text(YardKind::Hangar, 3).to_string(),
+            "3 hangar pieces left"
+        );
+        assert_eq!(
+            unfinished_text(YardKind::Shipyard, 0).to_string(),
+            "Finish the yard first"
+        );
+    }
 
     fn site(yard: Option<YardKind>) -> SiteBody {
         SiteBody {

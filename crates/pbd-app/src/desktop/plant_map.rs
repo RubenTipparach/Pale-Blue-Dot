@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future};
 use pbd_app::world_map::{BASE, level_size};
-use pbd_core::farming::{Climate, Crop, tillable};
+use pbd_core::farming::{Climate, Crop, plant_ground};
 use pbd_core::map::Texel;
 use pbd_core::regrow::{Ground, Plant};
 use pbd_core::terrain::Material;
@@ -40,7 +40,7 @@ pub struct PlantGround {
 
 /// What one base texel offers a crop: its biome's climate, where it tills.
 pub fn ground_of(texel: &Texel) -> Option<Climate> {
-    if texel.sea || !tillable(texel.top) {
+    if texel.sea || !plant_ground(texel.top) {
         return None;
     }
     Climate::of(texel.biome)
@@ -251,7 +251,7 @@ mod tests {
                 let got = rgba[i * 4 + 3] != 0;
                 assert_eq!(got, crop.grows_in(*climate), "{} at {i}", crop.row().code);
                 assert_eq!(*climate, ground_of(&t));
-                if t.sea || !tillable(t.top) {
+                if t.sea || !plant_ground(t.top) {
                     assert!(!got, "{} marked on sea or rock", crop.row().code);
                 }
                 any |= got;

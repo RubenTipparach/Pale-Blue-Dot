@@ -9,6 +9,7 @@
 //! means the same place in every build. An edge is the pair of cells either
 //! side of it, sorted, so the same edge seen from either cell is one slot.
 
+pub mod block_scaffold;
 pub mod blueprint;
 pub mod costs;
 pub mod cut;
@@ -277,6 +278,39 @@ impl Shape {
             Shape::Rampart { base, .. }
             | Shape::Tower { base, .. }
             | Shape::Aqueduct { base, .. } => *base,
+        }
+    }
+
+    /// The cell blocks (cell, layer) the piece fills solid once built: what
+    /// a body may not stand in when it is built, and what a plan may not put
+    /// a stand in after it. A floor fills the block under its line; a
+    /// rampart, tower or aqueduct its column; a shipyard's own-cell piece
+    /// that is not dug, the scaffolding or the moving gantry its block (a
+    /// dock or hangar floor's top is just over its layer's line). Edge pieces (walls, doors, posts, beams,
+    /// a yard's dock wall), stairs, roofs, lanterns, wells and furniture
+    /// fill none: they are stood beside, on or under.
+    pub fn filled_blocks(&self) -> Vec<(u32, u16)> {
+        match self {
+            Shape::Floor { cell, layer } if *layer > 0 => vec![(*cell, layer - 1)],
+            Shape::Rampart {
+                cell, base, top, ..
+            }
+            | Shape::Tower { cell, base, top }
+            | Shape::Aqueduct {
+                cell, base, top, ..
+            } => (*base..=*top).map(|l| (*cell, l)).collect(),
+            Shape::Yard {
+                cell,
+                across,
+                layer,
+                part,
+            } if across == cell
+                && !part.dug()
+                && !matches!(part, shipyard::Part::Scaffold | shipyard::Part::Gantry) =>
+            {
+                vec![(*cell, *layer)]
+            }
+            _ => Vec::new(),
         }
     }
 

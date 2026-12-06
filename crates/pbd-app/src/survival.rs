@@ -731,6 +731,7 @@ pub(crate) fn tick(
     fires: Option<Res<FiresNear>>,
     mut did: MessageWriter<crate::missions::Did>,
     mut watch: Local<Watch>,
+    walk_state: Option<Res<crate::walking::WalkingState>>,
 ) {
     let Some(mut save) = save else { return };
     let cfg = rules();
@@ -880,7 +881,10 @@ pub(crate) fn tick(
         if ground.grounded {
             if let Some(was) = watch.stood_at {
                 let rise = (radius - was) as f32;
-                if rise > 0.2 && rise < 3.0 {
+                // A ladder is climbed a little each frame (`vehicle-yards`
+                // design 10): every bit of it is a climb.
+                let laddering = walk_state.as_deref().is_some_and(|w| w.on_ladder());
+                if (rise > 0.2 || (laddering && rise > 0.0)) && rise < 3.0 {
                     watch.climbed_m += rise;
                 }
             }

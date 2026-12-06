@@ -10,7 +10,8 @@
 //! `pbd_app::builds`); the rules are the core's.
 
 use super::build_mode::{
-    BuildMode, GroundCache, PALETTE, Tool as PaletteTool, ground_top, reference,
+    BuildMode, GroundCache, PALETTE, Tool as PaletteTool, aim_at, ground_top, reference,
+    span_distance,
 };
 use super::farm::FarmNote;
 use super::menu::{self, Screen};
@@ -139,7 +140,7 @@ pub struct DigShaft {
 
 /// The next piece to build, for the compass's tick (design 6).
 #[derive(Resource, Default)]
-pub struct SiteTick(pub Option<Vec3>);
+pub struct SiteTick(pub Option<Vec3>, pub Option<(Vec3, bool)>);
 
 /// What F would do to a site's piece now, and how far it has gone.
 #[derive(Clone, Debug, PartialEq)]
@@ -381,6 +382,21 @@ pub fn follow(save: Option<Res<WorldSave>>, mut sites: ResMut<Sites>) {
         sites.follow(&save);
     }
 }
+
+/// MEASUREMENT (the PR #176 playtest): the shipyard origin, turn and sea
+/// layer `PBD_YARD_FIND` chose, and its footprint cells off the shore's band,
+/// for the showcase bot's `Level`.
+pub static YARD_LEVEL: std::sync::Mutex<Option<(u32, u8, u16, Vec<u32>)>> =
+    std::sync::Mutex::new(None);
+
+/// The yards' dig pieces buildable now: cell, layer and mark (planet-local),
+/// read twice a second for the showcase bot's `Basin`.
+/// A showcase bot is working a site: the bot-only searches run.
+pub static BOT_SITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A showcase bot is digging a basin: the yard's dig list is read.
+pub static BOT_BASIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub static YARD_DIGS: std::sync::Mutex<Vec<(u32, u16, Vec3)>> = std::sync::Mutex::new(Vec::new());
 
 /// The plans build mode's Blueprint slot steps through.
 pub fn choices(
@@ -865,14 +881,26 @@ pub fn ghost_light(daylight: f32, night: f32) -> f32 {
     night + (1.0 - night) * daylight.clamp(0.0, 1.0)
 }
 
+/// How much a buildable ghost's opacity is raised at `t_s` seconds: from 1
+/// up to `1 + pulse` and back over `period_s`, so the pieces that may be
+/// built now stand out from those waiting ("Where is the next piece").
+/// A slow swell of the tint, never an edge.
+pub fn ghost_pulse(t_s: f32, pulse: f32, period_s: f32) -> f32 {
+    let phase = (t_s / period_s.max(0.01)).fract();
+    1.0 + pulse * 0.5 * (1.0 - (phase * std::f32::consts::TAU).cos())
+}
+
 /// Dim the ghosts with the sun (design 5): a ghost is a preview the field
-/// does not light, so at night it is dimmed rather than left glowing.
+/// does not light, so at night it is dimmed rather than left glowing. The
+/// ghosts that may be built now swell slowly ([`ghost_pulse`]).
+#[allow(clippy::too_many_arguments)]
 pub fn dim_ghosts(
     sun: Option<Res<pbd_app::sky::Sun>>,
     data: Res<PlannerData>,
+    time: Res<Time>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
-    ghosts: Query<(&SiteGhost, &MeshMaterial3d<StandardMaterial>)>,
+    ghosts: Query<(&SiteGhost, &MeshMaterial3d<StandardMaterial>, &Visibility)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut shown: Local<Option<f32>>,
 ) {
@@ -884,14 +912,31 @@ pub fn dim_ghosts(
     };
     let eye = pbd_app::render_origin::local_of(frame.as_deref(), transform.translation());
     let light = ghost_light(sun.clock.daylight(eye), data.tun.ghost_night);
-    if shown.is_some_and(|s| (s - light).abs() < 0.01) {
-        return;
+    let relit = shown.is_none_or(|s| (s - light).abs() >= 0.01);
+    if relit {
+        *shown = Some(light);
+        debug!("SITE ghosts lit {light:.2}");
     }
-    *shown = Some(light);
-    debug!("SITE ghosts lit {light:.2}");
-    for (ghost, material) in &ghosts {
+    let swell = ghost_pulse(
+        time.elapsed_secs(),
+        data.tun.ghost_pulse,
+        data.tun.ghost_pulse_s,
+    );
+    let light = shown.unwrap_or(light);
+    for (ghost, material, visible) in &ghosts {
+        // The waiting and marked ghosts change only with the light; the
+        // ready one swells every frame while it is shown.
+        let pulsing = *ghost == SiteGhost::Ready && *visible != Visibility::Hidden;
+        if !relit && !pulsing {
+            continue;
+        }
         if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = ghost_colour(*ghost, &data.tun, light);
+            let c = ghost_colour(*ghost, &data.tun, light);
+            m.base_color = if *ghost == SiteGhost::Ready {
+                c.with_alpha((c.alpha() * swell).min(1.0))
+            } else {
+                c
+            };
         }
     }
 }
@@ -946,6 +991,34 @@ fn aimed_target(
     eye: Vec3,
     look: Vec3,
 ) -> Option<Target> {
+    aimed_or_nearest(
+        sites,
+        builds,
+        data,
+        fine,
+        save,
+        cache,
+        carried,
+        eye,
+        Some(look),
+    )
+}
+
+/// [`aimed_target`], or with no look the nearest piece F would work on now
+/// and no stage holds (the showcase bot's next piece: the PR #176 playtest,
+/// where the compass's tick sat on pieces F could not take).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn aimed_or_nearest(
+    sites: &Sites,
+    builds: &Builds,
+    data: &PlannerData,
+    fine: &PlanetFine,
+    save: &WorldSave,
+    cache: &mut GroundCache,
+    carried: &pbd_core::inventory::Slots,
+    eye: Vec3,
+    look: Option<Vec3>,
+) -> Option<Target> {
     let mut best: Option<(f32, Target)> = None;
     let standing: Vec<Piece> = builds.pieces.values().cloned().collect();
     for (id, site) in &sites.by_id {
@@ -956,11 +1029,23 @@ fn aimed_target(
             continue;
         }
         let cells = Cells::new(&site.patch);
+        // Only the ground of pieces F could reach (with a look): reading all
+        // of a shipyard's 553 every frame cost 2 ms.
+        let reach_m = data.tun.reach_m + 2.0;
         let tops = tops_of(
             fine,
             save,
             cache,
-            site.charted.iter().flat_map(|(_, p)| p.shape.cells()),
+            site.charted
+                .iter()
+                .filter(|(_, p)| {
+                    if look.is_some() {
+                        span_distance(p, eye).is_none_or(|d| d <= reach_m)
+                    } else {
+                        reference(p).is_none_or(|at| at.distance(eye) <= 15.0)
+                    }
+                })
+                .flat_map(|(_, p)| p.shape.cells()),
         );
         let ground = |c: u32| tops.get(&c).copied().flatten();
         let rules = Site {
@@ -972,16 +1057,32 @@ fn aimed_target(
                 let Some(at) = reference(piece) else {
                     return;
                 };
-                let to = at - eye;
-                let dist = to.length();
-                if dist > data.tun.reach_m + 1.0 {
-                    return;
-                }
-                let off = 1.0 - to.normalize_or_zero().dot(look);
-                if off > 0.08 {
-                    return;
-                }
-                let score = off * 10.0 + dist * 0.05;
+                let dist = at.distance(eye);
+                let score = if let Some(look) = look {
+                    // Where the view meets the piece's drawn span, and the
+                    // reach measured to that point (the playtest: a dock
+                    // wall looked at square on its face gave no F).
+                    let Some((_, dist, off)) = aim_at(piece, eye, look) else {
+                        return;
+                    };
+                    if dist > data.tun.reach_m + 1.0 {
+                        return;
+                    }
+                    if off > 0.08 {
+                        return;
+                    }
+                    // A piece a stage still holds loses to one F can work
+                    // now (the playtest: the dock floor took F from the
+                    // basin's last dig pieces under it).
+                    off * 10.0 + dist * 0.05 + if held.is_some() { 1.0 } else { 0.0 }
+                } else {
+                    if held.is_some() || dist > data.tun.ghost_reach_m {
+                        return;
+                    }
+                    // The highest first, then the nearest: a basin dug from
+                    // the top down, never a rim left out of reach overhead.
+                    dist * 0.2 - at.length()
+                };
                 if best.as_ref().is_none_or(|(s, _)| score < *s) {
                     best = Some((
                         score,
@@ -1012,7 +1113,17 @@ fn aimed_target(
                 continue;
             }
             // Out of reach: not asked about.
-            if reference(piece).is_some_and(|at| at.distance(eye) > data.tun.reach_m + 1.0) {
+            let reach = if look.is_some() {
+                data.tun.reach_m + 1.0
+            } else {
+                15.0
+            };
+            let far = if look.is_some() {
+                span_distance(piece, eye).is_some_and(|d| d > reach)
+            } else {
+                reference(piece).is_some_and(|at| at.distance(eye) > reach)
+            };
+            if far {
                 continue;
             }
             match piece.shape {
@@ -1036,13 +1147,96 @@ fn aimed_target(
                             )
                             .err()
                         });
-                        consider(piece, Act::Build, held);
+                        // A dig piece is dug, not built (`vehicle-yards`
+                        // design 10b): F names it so.
+                        let act = match piece.shape {
+                            Shape::Yard { part, .. } if part.dug() => Act::Dig,
+                            _ => Act::Build,
+                        };
+                        consider(piece, act, held);
                     }
                 }
             }
         }
     }
     best.map(|(_, t)| t)
+}
+
+/// How many times a site's piece was refused for a good short, for the
+/// showcase bot and the yard kit to read.
+pub static SITE_SHORT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The refusal on the piece F aims at, while a showcase bot works a site.
+pub static BOT_REFUSED: std::sync::Mutex<Option<pbd_core::building::yard::Refused>> =
+    std::sync::Mutex::new(None);
+/// The refusal the bot is answering: the next-piece tick takes only the
+/// parts it asks for, until none is left.
+pub static BOT_WANT: std::sync::Mutex<Option<pbd_core::building::yard::Refused>> =
+    std::sync::Mutex::new(None);
+
+/// F on a dig piece (`building-planner`, "One rule"): the tools carried,
+/// the dig it drives and the view turned to the block it digs.
+type DigParams<'w> = (
+    Option<Res<'w, pbd_app::fish::ToolSlot>>,
+    Option<ResMut<'w, super::digging::SiteDig>>,
+    Option<ResMut<'w, pbd_app::walking::LookTurn>>,
+);
+
+/// Which of a site's open dig pieces F digs: the nearest whose reference
+/// point is within `reach` of the eye, the higher on a tie (a basin dug
+/// from the top down). `None` when none is in reach.
+pub(crate) fn nearest_dig(
+    eye: Vec3,
+    reach: f32,
+    at: impl IntoIterator<Item = Vec3>,
+) -> Option<usize> {
+    at.into_iter()
+        .enumerate()
+        .map(|(i, at)| (i, at.distance(eye), at.length()))
+        .filter(|(_, d, _)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(b.2.total_cmp(&a.2)))
+        .map(|(i, _, _)| i)
+}
+
+/// The nearest unbuilt piece of a site that `want` asks for and the stage
+/// allows now, with whether it is a dig piece.
+fn wanted_piece(
+    sites: &Sites,
+    builds: &Builds,
+    eye: Vec3,
+    want: pbd_core::building::yard::Refused,
+) -> Option<(Vec3, bool)> {
+    let mut best: Option<(f32, Vec3, bool)> = None;
+    for site in sites.by_id.values() {
+        let now =
+            pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces);
+        for (_, p) in &site.charted {
+            let Shape::Yard { part, .. } = p.shape else {
+                continue;
+            };
+            if !want.wants(part) || is_built(&builds.pieces, p) {
+                continue;
+            }
+            if pbd_core::building::yard::may_build_in(
+                now,
+                site.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+                p,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            let Some(at) = reference(p) else {
+                continue;
+            };
+            let d = at.distance(eye);
+            if best.is_none_or(|(b, _, _)| d < b) {
+                best = Some((d, at, part.dug()));
+            }
+        }
+    }
+    best.map(|(_, at, dug)| (at, dug))
 }
 
 /// A piece's name as the prompt and the HUD say it.
@@ -1085,9 +1279,19 @@ pub fn strike(
         MessageWriter<DigShaft>,
         GrowthStrike,
     ),
-    mut cache: Local<GroundCache>,
+    (mut cache, mut next_at): (Local<GroundCache>, Local<f32>),
+    // F on a dig piece digs as the left button does (`vehicle-yards` 10b).
+    (tools, mut site_dig, mut look_turn): DigParams,
 ) {
     use pbd_core::building::hammer::best_striker;
+    // Set again below each frame F digs a dig piece; off otherwise.
+    if let Some(dig) = site_dig.as_deref_mut() {
+        dig.0 = None;
+    }
+    shown.dig_tool = None;
+    if let Some(turn) = look_turn.as_deref_mut() {
+        turn.0 = None;
+    }
     let tun = &data.tun;
     let idle = |striking: &mut Striking, shown: &mut pbd_app::construction::SiteStrike| {
         striking.strokes = 0;
@@ -1115,10 +1319,100 @@ pub fn strike(
         None
     };
     // The compass's tick: the aimed piece, or the nearest buildable one.
+    // The nearest buildable piece apart from the aim, and whether it is a
+    // shipyard's dig (the showcase bot works a site by it).
+    // Every half second: it reads every piece's ground (14 fps every frame).
+    // Only for a showcase bot working a site (BOT_SITE): at a shipyard it
+    // cost a 65 ms frame twice a second (the playtest's 14 fps).
+    let due = time.elapsed_secs() >= *next_at;
+    if due {
+        *next_at = time.elapsed_secs() + 0.5;
+    }
+    // The yards' dig pieces buildable now, for the showcase bot's `Basin`
+    // (`vehicle-yards`, "Plan: the bot's basin dig").
+    if due && BOT_BASIN.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut digs = Vec::new();
+        for site in sites.by_id.values() {
+            if site.body.shipyard.is_none() {
+                continue;
+            }
+            let now = pbd_core::building::yard::stage(
+                site.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+            );
+            for (_, p) in &site.charted {
+                if let Shape::Yard {
+                    cell, layer, part, ..
+                } = p.shape
+                    && part.dug()
+                    && !is_built(&builds.pieces, p)
+                    && pbd_core::building::yard::may_build_in(
+                        now,
+                        site.charted.iter().map(|(_, p)| p),
+                        &builds.pieces,
+                        p,
+                    )
+                    .is_ok()
+                    && let Some(at) = reference(p)
+                {
+                    digs.push((cell, layer, at));
+                }
+            }
+        }
+        if let Ok(mut d) = YARD_DIGS.lock() {
+            *d = digs;
+        }
+    }
+    // The refusal F shows now, for the bot to read (owner: "your bot should
+    // read this text").
+    if BOT_SITE.load(std::sync::atomic::Ordering::Relaxed)
+        && let Ok(mut r) = BOT_REFUSED.lock()
+    {
+        *r = target.as_ref().and_then(|t| t.held);
+    }
+    // The aimed piece, F's act on it and its refusal, for a `Build` plan's
+    // watch (`bot-pathfinding` design 4.0b).
+    super::bot_build::saw_target(
+        target
+            .as_ref()
+            .map(|t| (t.piece.id(), t.act.row().verb, t.held.map(|h| h.key()))),
+    );
+    let want = BOT_WANT.lock().ok().and_then(|w| *w);
+    // A `Build(goal)` bot works its plan's own next piece, never the
+    // nearest one (`bot-pathfinding` design 4.0).
+    tick.1 = if let Some(planned) = super::bot_build::plan_next() {
+        Some(planned)
+    } else if !due || !BOT_SITE.load(std::sync::atomic::Ordering::Relaxed) {
+        tick.1
+    } else if let (true, Some(want)) = (on_foot, want) {
+        // What the refusal asks for first, anywhere on the site, nearest.
+        let found = wanted_piece(&sites, &builds, eye, want);
+        if found.is_none()
+            && let Ok(mut w) = BOT_WANT.lock()
+        {
+            *w = None;
+        }
+        found
+    } else if on_foot {
+        aimed_or_nearest(
+            &sites, &builds, &data, &fine, save, &mut cache, &hotbar.0, eye, None,
+        )
+        .and_then(|t| {
+            let dug = matches!(t.piece.shape, Shape::Yard { part, .. } if part.dug());
+            reference(&t.piece).map(|at| (at, dug))
+        })
+    } else {
+        None
+    };
+    // An aimed piece the stages hold is not the next piece: the tick goes
+    // to the nearest one that may be built (the owner's "NEXT PIECE 0 M"
+    // on a refused piece, 2026-12-04).
     tick.0 = target
         .as_ref()
+        .filter(|t| t.held.is_none())
         .and_then(|t| reference(&t.piece))
-        .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m));
+        .or(tick.1.map(|(at, _)| at))
+        .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m).map(|(at, _)| at));
     if target.as_ref().map(|t| (t.site, t.piece.id(), t.act))
         != striking
             .target
@@ -1132,7 +1426,38 @@ pub fn strike(
         idle(&mut striking, &mut shown);
         return;
     };
-    interact.offer(Offer::new(target.act, piece_name(&target.piece)));
+    // While the site has dig pieces left, F on any of its cells digs
+    // (owner, 2026-12-04: "if there's blocks to dig out, pressing F on any
+    // cell will dig out stuff"): the aimed dig piece, else the nearest one
+    // in reach the stages allow. A build piece whose stage is open is built
+    // instead (`building-planner`, "One rule").
+    let aimed_dig = matches!(target.piece.shape, Shape::Yard { part, .. } if part.dug());
+    let builds_now = !aimed_dig && target.held.is_none();
+    let dig: Option<Piece> = if aimed_dig && target.held.is_none() {
+        Some(target.piece.clone())
+    } else if builds_now || target.act == Act::Fill {
+        None
+    } else {
+        sites.by_id.get(&target.site).and_then(|site| {
+            let open: Vec<(Piece, Vec3)> = site
+                .charted
+                .iter()
+                .map(|(_, p)| p)
+                .filter(|p| matches!(p.shape, Shape::Yard { part, .. } if part.dug()))
+                .filter(|p| !is_built(&builds.pieces, p))
+                .filter(|p| {
+                    pbd_app::construction::yard_refusal(&sites, target.site, &builds.pieces, p)
+                        .is_none()
+                })
+                .filter_map(|p| reference(p).map(|at| (p.clone(), at)))
+                .collect();
+            nearest_dig(eye, tun.reach_m, open.iter().map(|(_, at)| *at)).map(|i| open[i].0.clone())
+        })
+    };
+    match &dig {
+        Some(piece) => interact.offer(Offer::new(Act::Dig, piece_name(piece))),
+        None => interact.offer(Offer::new(target.act, piece_name(&target.piece))),
+    }
     if !keys.pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Site) {
         idle(&mut striking, &mut shown);
         return;
@@ -1141,34 +1466,84 @@ pub fn strike(
     let planned = setting(save) == BuildingSetting::Planned;
     // A staged yard's piece that waits on an earlier stage: said on the
     // press (`vehicle-yards` design 10).
-    if let Some(why) = target.held {
-        idle(&mut striking, &mut shown);
-        if keys.just_pressed(KeyCode::KeyF) {
-            note.say(now, why.text());
-        }
-        return;
-    }
-    // A shipyard's dig piece is dug with the pick, as any cell is; one whose
-    // cell is already open (a cave, an earlier dig) is marked done with F.
-    if let Shape::Yard {
-        cell, layer, part, ..
-    } = target.piece.shape
-        && part.dug()
+    if dig.is_none()
+        && let Some(why) = target.held
     {
         idle(&mut striking, &mut shown);
         if keys.just_pressed(KeyCode::KeyF) {
-            let open = super::digging::material_of(&fine, save, (cell, usize::from(layer)))
-                .is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
-            if open {
-                if builds.place_with_hands(save, target.piece.clone(), &hotbar.0) {
-                    info!(
-                        "SHIPYARD {} open cell {cell} layer {layer} marked dug",
-                        target.site
-                    );
-                }
+            if aimed_dig {
+                note.say(now, tr("shipyard.nothing_to_dig"));
             } else {
-                note.say(now, tr("shipyard.dig_with_pick"));
+                note.say(now, why.text());
             }
+        }
+        return;
+    }
+    // A shipyard's dig piece is dug by holding F with the tool its block
+    // takes, the shovel for earth and the pickaxe for stone, rock and ore
+    // (owner, 2026-12-04: "F should just use those tools if equipped").
+    // The dig itself is the left button's own (`digging::dig_and_place`,
+    // driven by `SiteDig`): its strokes, drops and durable save, and the
+    // piece recorded dug when the cell clears. One whose cell is already
+    // open (a cave, an earlier dig) is marked done with F.
+    if let Some(dig) = dig
+        && let Shape::Yard { cell, layer, .. } = dig.shape
+    {
+        idle(&mut striking, &mut shown);
+        let block = super::digging::material_of(&fine, save, (cell, usize::from(layer)));
+        let open = block.is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
+        if open {
+            if keys.just_pressed(KeyCode::KeyF)
+                && builds.place_with_hands(save, dig.clone(), &hotbar.0)
+            {
+                info!(
+                    "SHIPYARD {} open cell {cell} layer {layer} marked dug",
+                    target.site
+                );
+            }
+            return;
+        }
+        let Some(m) = block else {
+            return;
+        };
+        let want = pbd_core::inventory::Tool::for_material(m);
+        // The best unbroken one carried anywhere, held or not: the tool
+        // slot's tier, or stone for a tool item in the slots (owner,
+        // 2026-12-04: "any tool in inventory").
+        let tier = tools
+            .as_deref()
+            .and_then(|t| t.0.tier(want))
+            .or_else(|| {
+                (hotbar.0.count(pbd_core::inventory::Item::Tool(want)) > 0)
+                    .then_some(pbd_core::inventory::Tier::Stone)
+            })
+            .filter(|tier| {
+                !(save.mode().is_survival()
+                    && pbd_app::survival::WearBook::of(save).broken(want, *tier))
+            });
+        if let Some(tier) = tier {
+            if let Some(dig) = site_dig.as_deref_mut() {
+                dig.0 = Some(super::digging::SiteDigAt {
+                    tool: want,
+                    tier,
+                    block: (cell, usize::from(layer)),
+                });
+            }
+            shown.dig_tool = Some(want);
+            // The view turns to the block it digs, and holds there while F
+            // is held (owner, 2026-12-04: "the camera should move to the
+            // block that is being dug").
+            if let (Some(turn), Some(at)) = (look_turn.as_deref_mut(), reference(&dig)) {
+                turn.0 = Some((at - eye, tun.dig_look_turn_s));
+            }
+        } else if keys.just_pressed(KeyCode::KeyF) {
+            note.say(
+                now,
+                match want {
+                    pbd_core::inventory::Tool::Pickaxe => tr("shipyard.needs_pickaxe"),
+                    _ => tr("shipyard.needs_shovel"),
+                },
+            );
         }
         return;
     }
@@ -1213,6 +1588,7 @@ pub fn strike(
         since_s: striking.clock.since_s().unwrap_or(0.0),
         first_s: tun.first_stroke_s,
         beat_s: tun.stroke_s,
+        dig_tool: None,
     };
     if landed == 0 {
         return;
@@ -1271,9 +1647,44 @@ pub fn strike(
             } else {
                 Vec::new()
             };
-            let after = match take_goods(&hotbar.0, &goods) {
+            // From the site's supply crate where it has one ("A supply
+            // crate per site"), else from the pack (a site from before crates).
+            let supply = pbd_app::construction::supply_of(save, target.site);
+            let mut crate_after = None;
+            let after = match supply {
+                Some(s) => match pbd_app::construction::take_from_hold(
+                    &pbd_app::chests::read(save, s.cell, s.layer),
+                    &goods,
+                ) {
+                    Ok(hold) => {
+                        crate_after = Some((s, hold));
+                        Ok(hotbar.0.clone())
+                    }
+                    // A crate holds 20 stacks and a shipyard's bill is more:
+                    // what the crate lacks comes from the pack (an owner
+                    // question with screenshots; "A supply crate per site").
+                    Err(_) => {
+                        let hold = pbd_app::chests::read(save, s.cell, s.layer);
+                        let (from_crate, from_pack) =
+                            pbd_app::construction::split_goods(&hold, &goods);
+                        match (
+                            pbd_app::construction::take_from_hold(&hold, &from_crate),
+                            take_goods(&hotbar.0, &from_pack),
+                        ) {
+                            (Ok(h), Ok(pack)) => {
+                                crate_after = Some((s, h));
+                                Ok(pack)
+                            }
+                            (_, Err(e)) | (Err(e), _) => Err(e),
+                        }
+                    }
+                },
+                None => take_goods(&hotbar.0, &goods),
+            };
+            let after = match after {
                 Ok(after) => after,
                 Err((good, count)) => {
+                    SITE_SHORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     note.say(
                         now,
                         tr_with(
@@ -1286,6 +1697,9 @@ pub fn strike(
             };
             let placed = builds.place_with_hands(save, piece.clone(), &after);
             if placed {
+                if let Some((s, hold)) = &crate_after {
+                    pbd_app::chests::store(save, s.cell, s.layer, hold, &after);
+                }
                 hotbar.0 = after;
                 info!(
                     "SITE {} built {:?} with the {}",
@@ -1293,6 +1707,7 @@ pub fn strike(
                     piece.shape.class(),
                     striker.code()
                 );
+                super::showcase::think::built(&piece.shape.class());
                 // A well's shaft is dug as it is struck.
                 if let Shape::Well {
                     cell,
@@ -1374,16 +1789,43 @@ fn fill(save: &mut WorldSave, builds: &mut Builds, hotbar: &mut Hotbar, target: 
     }
 }
 
-/// The nearest piece left to build within `reach_m`, for the compass.
-fn next_piece_near(sites: &Sites, builds: &Builds, eye: Vec3, reach_m: f32) -> Option<Vec3> {
+/// The nearest piece that may be built now, for the compass ("Where is the
+/// next piece", `building-planner` design): of every site with a piece
+/// within `reach_m`, its nearest unbuilt piece the stage order allows
+/// (`yard::nearest_open`, one rule for houses, walls, wells and yards),
+/// however far across the site it is. A big yard's last pieces can be
+/// past the reach while the player stands at its finished end.
+fn next_piece_near(
+    sites: &Sites,
+    builds: &Builds,
+    eye: Vec3,
+    reach_m: f32,
+) -> Option<(Vec3, bool)> {
+    let place = |p: &Piece| {
+        (!matches!(p.shape, Shape::Furniture { .. }))
+            .then(|| reference(p))
+            .flatten()
+    };
     sites
         .by_id
         .values()
-        .flat_map(|s| s.charted.iter().map(|(_, p)| p))
-        .filter(|p| !matches!(p.shape, Shape::Furniture { .. }) && !is_built(&builds.pieces, p))
-        .filter_map(reference)
-        .filter(|at| at.distance(eye) <= reach_m)
-        .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
+        .filter(|s| {
+            s.charted
+                .iter()
+                .any(|(_, p)| place(p).is_some_and(|at| at.distance(eye) <= reach_m))
+        })
+        .filter_map(|s| {
+            pbd_core::building::yard::nearest_open(
+                s.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+                |p| place(p).map(|at| at.distance(eye)),
+            )
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .and_then(|(p, _)| {
+            let dug = matches!(p.shape, Shape::Yard { part, .. } if part.dug());
+            reference(p).map(|at| (at, dug))
+        })
 }
 
 /// Put up and strike each site's scaffolding (design 6): round a storey
@@ -1544,22 +1986,57 @@ fn yard_staging(
         return Vec::new();
     };
     let cells = Cells::new(&site.patch);
-    let bays: Vec<Bay> = site
+    let built_bays: Vec<&Piece> = site
         .charted
         .iter()
         .map(|(_, p)| p)
         .filter(|p| built(p))
+        .collect();
+    let bays: Vec<Bay> = built_bays
+        .iter()
         .flat_map(|p| laid.bays(p.shape.cells()[0]))
         .collect();
     if bays.is_empty() {
         return Vec::new();
     }
     let floor = preset.floor(plan.sea);
-    preset
+    // The upright ladder from the floor to the coping, off the bay the one
+    // rule picks (the bot's route model reads the same), and each walk's
+    // stair ladder off another bay, so none stands in another
+    // (`vehicle-yards` design 10, "The staging's ladder").
+    let upright = pbd_core::building::scaffold::staging_ladder_bay(built_bays.iter().copied())
+        .and_then(|(cell, _)| laid.bays(cell).into_iter().next());
+    let others: Vec<usize> = (0..bays.len())
+        .filter(|&n| Some(bays[n]) != upright)
+        .collect();
+    let mut out: Vec<_> = preset
         .walks(plan.sea)
         .into_iter()
-        .filter_map(|walk| scaffold(&cells, origin, &bays, floor, walk, planet_radius()))
-        .collect()
+        .enumerate()
+        .filter_map(|(k, walk)| {
+            pbd_core::building::scaffold::scaffold_laddered(
+                &cells,
+                origin,
+                &bays,
+                floor,
+                walk,
+                planet_radius(),
+                others.get(k).copied(),
+            )
+        })
+        .collect();
+    if let Some(bay) = upright {
+        out.extend(pbd_core::building::scaffold::staging_ladder(
+            &cells,
+            origin,
+            bay,
+            floor,
+            preset.top(plan.sea),
+            planet_radius(),
+            0.0,
+        ));
+    }
+    out
 }
 
 /// Apply a change saved in the planner (design 7): the new plan charted
@@ -1898,7 +2375,16 @@ pub fn paint_hud(
     frame: Option<Res<PlanetRenderFrame>>,
     mut hud: Query<&mut Node, With<SiteHud>>,
     lines: Query<(Entity, Option<&Children>), With<SiteHudLines>>,
-    mut shown: Local<Option<(u64, u64, u64, pbd_core::inventory::Slots)>>,
+    save: Option<Res<WorldSave>>,
+    #[allow(clippy::type_complexity)] mut shown: Local<
+        Option<(
+            u64,
+            u64,
+            u64,
+            pbd_core::inventory::Slots,
+            Option<Vec<Option<pbd_core::inventory::Stack>>>,
+        )>,
+    >,
 ) {
     let Some((eye, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
         return;
@@ -1913,11 +2399,18 @@ pub fn paint_hud(
             (dist <= data.tun.ghost_reach_m).then_some((dist, *id, s))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    // The site's supply crate, whose stock the panel counts.
+    let supply = nearest.and_then(|n| {
+        let save = save.as_deref()?;
+        let s = pbd_app::construction::supply_of(save, n.1)?;
+        Some(pbd_app::chests::read(save, s.cell, s.layer))
+    });
     let key = (
         nearest.map_or(0, |n| n.1),
         builds.revision,
         sites.revision,
         hotbar.0.clone(),
+        supply.as_ref().map(|h| h.slots.clone()),
     );
     if shown.as_ref() == Some(&key) {
         return;
@@ -1982,7 +2475,12 @@ pub fn paint_hud(
         }
         for (good, n) in &need {
             let item = pbd_core::station::item_named(good);
-            let have = item.map_or(0, |i| hotbar.0.count(i));
+            // The crate's stock where the site has one.
+            let have = match (item, supply.as_ref()) {
+                (Some(i), Some(h)) => pbd_app::construction::hold_count(h, i) + hotbar.0.count(i),
+                (Some(i), None) => hotbar.0.count(i),
+                _ => 0,
+            };
             col.spawn(Node {
                 column_gap: px(3),
                 align_items: AlignItems::Center,
@@ -2287,6 +2785,212 @@ pub fn traced_here(
                 return (none(None), None);
             };
             let sea = pbd_app::construction::sea_layer();
+            // MEASUREMENT (the PR #176 playtest, `vehicle-yards`): with
+            // `PBD_YARD_FIND` set, the first aim of a yard in hand searches
+            // the finest cells within 250 m for an origin and a turn this
+            // yard is set out at, and logs each found, so a playtest can
+            // start where the rule takes one.
+            static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if std::env::var_os("PBD_YARD_FIND").is_some()
+                && !FOUND.swap(true, std::sync::atomic::Ordering::Relaxed)
+                && let Some(here) = pbd_core::cell_key::key_direction(cell)
+            {
+                let patch = pbd_app::builds::patch_round(here, 200.0);
+                let mut found = 0;
+                let mut tried = 0;
+                let mut why_not = std::collections::BTreeMap::new();
+                for &origin in &patch.keys {
+                    // Only an origin on the shore's own band: a yard's every
+                    // cell stands within it, so no other origin can pass.
+                    let low = ground_top(fine, save, cache, origin)
+                        .is_some_and(|g| g >= sea && g <= sea + 2);
+                    // One in four, to keep the search to seconds.
+                    if !low || origin % 4 != 0 {
+                        continue;
+                    }
+                    tried += 1;
+                    for t in [0u8, 2, 4] {
+                        let r = pbd_app::construction::yard_set_out(
+                            preset,
+                            origin,
+                            t,
+                            sea,
+                            |c| ground_top(fine, save, cache, c),
+                            pbd_app::construction::water_class_at,
+                        );
+                        if let Err(why) = &r {
+                            *why_not.entry(format!("{why:?}")).or_insert(0u32) += 1;
+                        }
+                        if r.is_ok()
+                            && let Some(d) = pbd_core::cell_key::key_direction(origin)
+                        {
+                            found += 1;
+                            info!(
+                                "YARD_FIND {id} cell {origin} turn {t}: {}",
+                                pbd_app::place::Place::of(d * planet_radius()).line()
+                            );
+                        }
+                    }
+                    if found >= 12 {
+                        break;
+                    }
+                }
+                info!(
+                    "YARD_FIND {id}: {found} found, {tried} shore origins tried of {} cells; refused {why_not:?}",
+                    patch.keys.len()
+                );
+                // None as the land lies: the origin and turn whose mouth
+                // opens on the ocean and whose footprint needs the fewest
+                // layers dug or filled to sit within the shore's band, and
+                // those cells, for the bot's `Level` (a player levels the
+                // ground first, as here).
+                if found == 0 {
+                    let spec = pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+                        .map(|c| c.yard)
+                        .ok();
+                    let mut best: Option<(u32, u32, u8, Vec<(u32, u16)>)> = None;
+                    for &origin in &patch.keys {
+                        let low = ground_top(fine, save, cache, origin)
+                            .is_some_and(|g| g + 1 >= sea && g <= sea + 3);
+                        if !low || origin % 2 != 0 {
+                            continue;
+                        }
+                        let Some(d) = pbd_core::cell_key::key_direction(origin) else {
+                            continue;
+                        };
+                        let local = pbd_app::builds::patch_round(d, pbd_app::builds::PATCH_REACH_M);
+                        for t in 0..6u8 {
+                            let Some(laid) =
+                                pbd_core::building::shipyard::plan_cells(&local, preset, origin, t)
+                                    .and_then(|pc| {
+                                        pbd_core::building::shipyard::lay(preset, &pc).ok()
+                                    })
+                            else {
+                                continue;
+                            };
+                            let ocean = spec.as_ref().is_some_and(|spec| {
+                                pbd_core::vehicle::hex_ship::site::yard_site(
+                                    spec,
+                                    i32::from(sea),
+                                    [i32::from(sea)],
+                                    laid.mouth()
+                                        .iter()
+                                        .map(|&c| (1u16, pbd_app::construction::water_class_at(c))),
+                                )
+                                .is_ok()
+                            });
+                            if !ocean {
+                                continue;
+                            }
+                            let mut cost = 0u32;
+                            let mut fixes = Vec::new();
+                            let mut readable = true;
+                            for &c in laid.footprint().iter() {
+                                let Some(g) = ground_top(fine, save, cache, c) else {
+                                    readable = false;
+                                    break;
+                                };
+                                let off = if g < sea {
+                                    u32::from(sea - g) * 2
+                                } else {
+                                    u32::from(g.saturating_sub(sea + 2))
+                                };
+                                if off > 0 {
+                                    cost += off;
+                                    fixes.push((c, g));
+                                }
+                            }
+                            if readable && best.as_ref().is_none_or(|b| cost < b.0) {
+                                best = Some((cost, origin, t, fixes));
+                            }
+                        }
+                    }
+                    if let Some((cost, origin, t, fixes)) = best
+                        && let Some(d) = pbd_core::cell_key::key_direction(origin)
+                    {
+                        info!(
+                            "YARD_LEVEL {id} cell {origin} turn {t}: cost {cost}, {} cells to level, sea layer {sea}: {}",
+                            fixes.len(),
+                            pbd_app::place::Place::of(d * planet_radius()).line()
+                        );
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level =
+                                Some((origin, t, sea, fixes.into_iter().map(|(c, _)| c).collect()));
+                        }
+                    }
+                }
+            }
+            // MEASUREMENT, the same playtest: a plan asked for (the bot's
+            // `Level("replan")` empties it) is made for the cell aimed at
+            // now: the turn whose mouth opens on the ocean and whose
+            // footprint needs the fewest layers levelled, and those cells.
+            if std::env::var_os("PBD_YARD_FIND").is_some()
+                && YARD_LEVEL.lock().is_ok_and(|l| l.is_none())
+                && let Some(d) = pbd_core::cell_key::key_direction(cell)
+            {
+                let spec = pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+                    .map(|c| c.yard)
+                    .ok();
+                let local = pbd_app::builds::patch_round(d, pbd_app::builds::PATCH_REACH_M);
+                let mut best: Option<(u32, u8, Vec<u32>)> = None;
+                for t in 0..6u8 {
+                    let Some(laid) =
+                        pbd_core::building::shipyard::plan_cells(&local, preset, cell, t)
+                            .and_then(|pc| pbd_core::building::shipyard::lay(preset, &pc).ok())
+                    else {
+                        continue;
+                    };
+                    let ocean = spec.as_ref().is_some_and(|spec| {
+                        pbd_core::vehicle::hex_ship::site::yard_site(
+                            spec,
+                            i32::from(sea),
+                            [i32::from(sea)],
+                            laid.mouth()
+                                .iter()
+                                .map(|&c| (1u16, pbd_app::construction::water_class_at(c))),
+                        )
+                        .is_ok()
+                    });
+                    if !ocean {
+                        continue;
+                    }
+                    let mut cost = 0u32;
+                    let mut fixes = Vec::new();
+                    for &c in laid.footprint().iter() {
+                        let g = ground_top(fine, save, cache, c).unwrap_or(0);
+                        let off = if g < sea {
+                            u32::from(sea - g) * 2
+                        } else {
+                            u32::from(g.saturating_sub(sea + 2))
+                        };
+                        if off > 0 {
+                            cost += off;
+                            fixes.push(c);
+                        }
+                    }
+                    if best.as_ref().is_none_or(|b| cost < b.0) {
+                        best = Some((cost, t, fixes));
+                    }
+                }
+                match best {
+                    Some((cost, t, fixes)) => {
+                        info!(
+                            "YARD_LEVEL {id} aimed cell {cell} turn {t} (in hand {}): cost {cost}, {} cells",
+                            turn % 6,
+                            fixes.len()
+                        );
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level = Some((cell, t, sea, fixes));
+                        }
+                    }
+                    None => {
+                        info!("YARD_LEVEL {id} aimed cell {cell}: no turn opens on the ocean");
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level = Some((cell, 0, sea, Vec::new()));
+                        }
+                    }
+                }
+            }
             let set_out_here = pbd_app::construction::yard_set_out(
                 preset,
                 cell,
@@ -2670,6 +3374,10 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Scaffolds>()
         .init_resource::<WallStakes>()
         .add_message::<DigShaft>()
+        .add_systems(
+            Update,
+            (crumble_scaffold, place_supply_crates).run_if(resource_exists::<PlanetFine>),
+        )
         .init_resource::<Planner>()
         .init_resource::<super::planner::TownPlans>()
         .add_systems(Startup, spawn_ghosts)
@@ -3086,3 +3794,152 @@ pub fn scripted(
 
 #[cfg(test)]
 mod strike_tests;
+
+/// A finished site's scaffold blocks crumble (`building-planner`, "Blocks as
+/// scaffolding"): each still standing is taken out through the one edit
+/// path a dig takes, its block to the pack or dropped at the feet where the
+/// pack is full, and its mark written gone. Read once a second.
+#[allow(clippy::too_many_arguments)]
+fn crumble_scaffold(
+    time: Res<Time>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<pbd_app::planet::PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<pbd_app::drops::Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+    (sites, builds): (Res<Sites>, Res<Builds>),
+    mut sfx: Option<ResMut<pbd_app::audio::Sfx>>,
+    mut next: Local<f32>,
+) {
+    let now = time.elapsed_secs();
+    if now < *next {
+        return;
+    }
+    *next = now + 1.0;
+    let marks = pbd_app::construction::scaffold_to_crumble(&save, &sites, &builds.pieces);
+    for mark in marks {
+        let layer = usize::from(mark.layer);
+        let here = super::digging::material_of(&fine, &save, (mark.cell, layer));
+        let standing = here.is_some_and(|m| pbd_core::terrain::material_code(m) == mark.material);
+        if standing {
+            let taken = super::digging::apply_edit(
+                &mut super::digging::Edited {
+                    fine: &mut fine,
+                    contact: &mut contact,
+                    save: &mut save,
+                    slots: &mut slots,
+                    drops: &mut drops,
+                    now_s: sun.clock.seconds,
+                },
+                super::digging::Hands::Take,
+                mark.cell,
+                layer,
+                pbd_core::terrain::Material::Air,
+            );
+            if taken.is_none() {
+                // The tier has not reached it: tried again later.
+                continue;
+            }
+            if let (Some(sfx), Some(d)) = (
+                sfx.as_deref_mut(),
+                pbd_core::cell_key::key_direction(mark.cell),
+            ) {
+                let at = d
+                    * (pbd_app::planet::planet_radius()
+                        + pbd_core::column::layer_altitude(layer)
+                        + 0.5);
+                sfx.play("dig_dirt", pbd_app::audio::Where::At(at));
+            }
+            info!(
+                "SCAFFOLD crumbled site {} cell {} layer {}",
+                mark.site, mark.cell, mark.layer
+            );
+        }
+        pbd_app::construction::scaffold_gone(&mut save, mark, &slots.0);
+    }
+}
+
+/// Every unfinished site gets its supply crate (`building-planner`, "A
+/// supply crate per site"): a chest set down at the site's edge, the
+/// nearest cell of its patch outside the footprint to its origin, on that
+/// cell's ground. A site set out before crates gets one the first time it is
+/// seen. Read once a second.
+#[allow(clippy::too_many_arguments)]
+fn place_supply_crates(
+    time: Res<Time>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<pbd_app::planet::PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<pbd_app::drops::Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+    (sites, builds): (Res<Sites>, Res<Builds>),
+    mut cache: Local<GroundCache>,
+    mut next: Local<f32>,
+) {
+    let now = time.elapsed_secs();
+    if now < *next {
+        return;
+    }
+    *next = now + 1.0;
+    for (id, site) in &sites.by_id {
+        if site.body.cleared
+            || pbd_app::construction::supply_of(&save, *id).is_some()
+            || pbd_core::building::site::progress(
+                &site.charted,
+                site.body.marked.len(),
+                &builds.pieces,
+            )
+            .finished
+        {
+            continue;
+        }
+        let Some(origin) = pbd_core::cell_key::key_direction(site.body.chart.origin) else {
+            continue;
+        };
+        let footprint: std::collections::BTreeSet<u32> = site
+            .charted
+            .iter()
+            .flat_map(|(_, p)| p.shape.cells())
+            .collect();
+        let mut best: Option<(f32, u32)> = None;
+        for &k in &site.patch.keys {
+            if footprint.contains(&k) {
+                continue;
+            }
+            let Some(d) = pbd_core::cell_key::key_direction(k) else {
+                continue;
+            };
+            let a = d.angle_between(origin);
+            if best.is_none_or(|b| a < b.0) {
+                best = Some((a, k));
+            }
+        }
+        let Some((_, cell)) = best else {
+            continue;
+        };
+        let Some(top) = ground_top(&fine, &save, &mut cache, cell) else {
+            continue;
+        };
+        let placed = super::digging::apply_edit(
+            &mut super::digging::Edited {
+                fine: &mut fine,
+                contact: &mut contact,
+                save: &mut save,
+                slots: &mut slots,
+                drops: &mut drops,
+                now_s: sun.clock.seconds,
+            },
+            super::digging::Hands::Empty,
+            cell,
+            usize::from(top),
+            Material::Chest,
+        );
+        if placed.is_some() {
+            let supply = pbd_app::construction::Supply { cell, layer: top };
+            pbd_app::construction::store_supply(&mut save, *id, supply, &slots.0);
+            info!("SITE {id} supply crate at cell {cell} layer {top}");
+        }
+    }
+}
