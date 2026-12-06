@@ -23,6 +23,32 @@ struct Row {
     joined: bool,
 }
 
+/// Edges closed at every layer of the row.
+fn all<const N: usize>(edges: [(u32, u32); N]) -> Closed {
+    edges.into_iter().map(|e| (e, (0, L as u16))).collect()
+}
+
+/// `vehicle-yards` design 11, "Only the dock's own layers are walled": an
+/// edge closed across a span holds water at exactly its layers, and is
+/// open ground under and over it.
+#[test]
+fn a_barrier_spans_exactly_its_layers() {
+    let mut closed = Closed::new();
+    close(&mut closed, edge(5, 4), (10, 14));
+    assert!(crosses(&closed, 4, 5, 9), "under the floor: open");
+    for layer in 10..14 {
+        assert!(!crosses(&closed, 4, 5, layer), "layer {layer} walled");
+        assert!(!crosses(&closed, 5, 4, layer), "either way round");
+    }
+    assert!(crosses(&closed, 4, 5, 14), "over the coping: open");
+    assert!(crosses(&closed, 5, 6, 12), "another edge: open");
+    // A second barrier on the same edge widens it to cover both.
+    close(&mut closed, edge(4, 5), (8, 11));
+    assert!(!crosses(&closed, 4, 5, 8));
+    assert!(crosses(&closed, 4, 5, 7));
+    assert!(!crosses(&closed, 4, 5, 13));
+}
+
 fn id(col: u32, layer: u16) -> u32 {
     col * L + u32::from(layer)
 }
@@ -107,15 +133,15 @@ impl Grid for Row {
 /// Every cell of the row queued, and the rule run until it is still.
 fn settle(row: &mut Row, works: Works) {
     row.joined = works.passes();
-    let closed: BTreeSet<(u32, u32)> = if works.passes() {
-        BTreeSet::new()
+    let closed: Closed = if works.passes() {
+        Closed::new()
     } else {
-        [edge(MOUTH, *BASIN.start())].into_iter().collect()
+        all([edge(MOUTH, *BASIN.start())])
     };
     let mut gated = Gated {
         grid: row,
         closed: &closed,
-        key: col,
+        key: |at| (col(at), (at % L) as usize),
     };
     let mut queue = Queue::new();
     let ids: Vec<u32> = gated.grid.cells.keys().copied().collect();
@@ -568,15 +594,21 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     for (a, b) in &edges {
         assert!(seaward.contains(a) && mouth.contains(b));
     }
-    assert_eq!(closed_edges(&laid, true, Works::Shut).len(), edges.len());
-    assert_eq!(closed_edges(&laid, true, Works::Drain).len(), edges.len());
     assert_eq!(
-        closed_edges(&laid, true, Works::Flood).len(),
+        closed_edges(&laid, true, Works::Shut, (0, 1)).len(),
+        edges.len()
+    );
+    assert_eq!(
+        closed_edges(&laid, true, Works::Drain, (0, 1)).len(),
+        edges.len()
+    );
+    assert_eq!(
+        closed_edges(&laid, true, Works::Flood, (0, 1)).len(),
         edges.len(),
         "flooding through the sluices, the gate holds (design 16)"
     );
-    assert!(closed_edges(&laid, true, Works::Open).is_empty());
-    assert!(closed_edges(&laid, false, Works::Shut).is_empty());
+    assert!(closed_edges(&laid, true, Works::Open, (0, 1)).is_empty());
+    assert!(closed_edges(&laid, false, Works::Shut, (0, 1)).is_empty());
     let plan = ShipyardPlan {
         preset: "shipyard".into(),
         sea: 200,
@@ -646,7 +678,7 @@ fn the_pump_works_once_it_the_gate_and_the_walls_stand() {
 /// The row with the sea standing in the land's column too (a coping cell of
 /// sand the sea reached and slumped, as at `yard-cp` 2026-12-05), settled
 /// with `closed` as the barriers. The basin's water after.
-fn settled_with_wet_coping(works: Works, closed: BTreeSet<(u32, u32)>) -> Water {
+fn settled_with_wet_coping(works: Works, closed: Closed) -> Water {
     let mut row = Row::new();
     for l in 1..SEA {
         row.cells.insert(id(9, l), Cell::Source);
@@ -655,7 +687,7 @@ fn settled_with_wet_coping(works: Works, closed: BTreeSet<(u32, u32)>) -> Water 
     let mut gated = Gated {
         grid: &mut row,
         closed: &closed,
-        key: col,
+        key: |at| (col(at), (at % L) as usize),
     };
     let mut queue = Queue::new();
     let ids: Vec<u32> = gated.grid.cells.keys().copied().collect();
@@ -676,11 +708,11 @@ fn settled_with_wet_coping(works: Works, closed: BTreeSet<(u32, u32)>) -> Water 
 fn a_built_dock_is_watertight_and_leaks_where_a_wall_is_missing() {
     let gate = edge(MOUTH, *BASIN.start());
     let wall = edge(*BASIN.end(), 9);
-    let shut = settled_with_wet_coping(Works::Shut, [gate, wall].into_iter().collect());
+    let shut = settled_with_wet_coping(Works::Shut, all([gate, wall]));
     assert!(shut.dry(), "walls and shut gate: {shut:?}");
-    let open = settled_with_wet_coping(Works::Open, [wall].into_iter().collect());
+    let open = settled_with_wet_coping(Works::Open, all([wall]));
     assert!(open.full(), "the gate open: {open:?}");
-    let leaky = settled_with_wet_coping(Works::Shut, [gate].into_iter().collect());
+    let leaky = settled_with_wet_coping(Works::Shut, all([gate]));
     assert!(!leaky.dry(), "no wall: the sea leaks in, {leaky:?}");
 }
 

@@ -51,8 +51,9 @@ fn plan_x(c: (i32, i32)) -> f32 {
     pbd_core::building::plan::middle(c).0
 }
 
-/// Edges no water crosses, by cell key.
-pub type Edges = BTreeSet<(u32, u32)>;
+/// Edges no water crosses, by cell key, each across its layers (design 11,
+/// "Only the dock's own layers are walled").
+pub type Edges = dock::Closed;
 /// Cells by key and layer.
 pub type CellLayers = Vec<(u32, u16)>;
 
@@ -62,7 +63,7 @@ pub type CellLayers = Vec<(u32, u16)>;
 static CLOSED: RwLock<Option<Arc<Edges>>> = RwLock::new(None);
 
 /// The closed edges as they stand: what a tier is built with.
-pub fn closed_edges() -> Arc<BTreeSet<(u32, u32)>> {
+pub fn closed_edges() -> Arc<Edges> {
     CLOSED
         .read()
         .ok()
@@ -70,7 +71,7 @@ pub fn closed_edges() -> Arc<BTreeSet<(u32, u32)>> {
         .unwrap_or_default()
 }
 
-fn set_closed(closed: Arc<BTreeSet<(u32, u32)>>) {
+fn set_closed(closed: Arc<Edges>) {
     if let Ok(mut c) = CLOSED.write() {
         *c = Some(closed);
     }
@@ -210,6 +211,12 @@ impl<'a> Yard<'a> {
                 yard::part_of(p) == Some(part) && pbd_core::building::site::is_built(built, p)
             })
             .cloned()
+    }
+
+    /// The layers its walls and gate stand across (design 11).
+    pub fn span(&self) -> dock::Span {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        dock::dock_span(self.preset, plan)
     }
 
     /// The basin's water cells, `(cell, layer)`.
@@ -534,9 +541,11 @@ pub fn lamps(
 }
 
 /// The edges of a yard's built dock walls (`DockWall` pieces, each on the
-/// edge between a basin cell and a coping cell): the barriers no water
-/// crosses. A wall not yet built, or taken down, is no barrier.
-pub fn wall_barriers(yard: &Yard, built: &BTreeMap<u64, Piece>) -> Vec<(u32, u32)> {
+/// edge between a basin cell and a coping cell), each across the wall's own
+/// layers: the barriers no water crosses. A wall not yet built, or taken
+/// down, is no barrier.
+pub fn wall_barriers(yard: &Yard, built: &BTreeMap<u64, Piece>) -> Vec<((u32, u32), dock::Span)> {
+    let span = yard.span();
     yard.pieces()
         .filter(|p| pbd_core::building::site::is_built(built, p))
         .filter_map(|p| match p.shape {
@@ -545,7 +554,7 @@ pub fn wall_barriers(yard: &Yard, built: &BTreeMap<u64, Piece>) -> Vec<(u32, u32
                 across,
                 part: Part::DockWall,
                 ..
-            } => Some(dock::edge(cell, across)),
+            } => Some((dock::edge(cell, across), span)),
             _ => None,
         })
         .collect()
@@ -559,7 +568,7 @@ pub fn gates(
     presets: &pbd_core::building::presets::Presets,
     built: &BTreeMap<u64, Piece>,
 ) -> (Edges, CellLayers) {
-    let mut closed = BTreeSet::new();
+    let mut closed = Edges::new();
     let mut open = Vec::new();
     for &id in sites.by_id.keys() {
         let Some(yard) = Yard::of(sites, presets, id) else {
@@ -567,12 +576,17 @@ pub fn gates(
         };
         let works = dock_of(save, id).works;
         let gate = yard.built(built, Part::Gate).is_some();
-        closed.extend(dock::closed_edges(&yard.laid, gate, works));
-        // Each built dock wall holds water across its edge, at every layer,
-        // whatever the gate does (design 11): a coping cell of sand that
-        // slumps, or a corner the sea reaches, never lets the sea round the
-        // shut gate into a drained basin.
-        closed.extend(wall_barriers(&yard, built));
+        // The gate, and each built dock wall, hold water across their edge
+        // over the dock's own layers, whatever the gate does (design 11): a
+        // coping cell of sand that slumps, or a corner the sea reaches,
+        // never lets the sea round the shut gate into a drained basin. Under
+        // the floor and over the coping the edge is open ground.
+        let barriers = dock::closed_edges(&yard.laid, gate, works, yard.span())
+            .into_iter()
+            .chain(wall_barriers(&yard, built));
+        for (e, span) in barriers {
+            dock::close(&mut closed, e, span);
+        }
         if gate && works.passes() {
             open.extend(yard.gate_cells());
         }
@@ -611,11 +625,25 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// A cell's material. One the tier has joined to the sea through what
+    /// is not solid (a tunnel under a wall, below the dock's span) reads as
+    /// water, even pumped dry this tick: the sea refills it, so a dock
+    /// joined to the sea never reads dry (design 23).
     pub fn material(&self, cell: u32, layer: u16) -> Option<Material> {
         if let Some(&record) = self.records.get(&cell)
             && let Some(column) = self.fine.set.columns.column(record)
         {
-            return Some(column.material(usize::from(layer)));
+            let m = column.material(usize::from(layer));
+            let tier = &self.fine.set.columns;
+            if !m.is_water()
+                && tier
+                    .slots
+                    .get(record)
+                    .is_some_and(|&slot| tier.sea_joined_at(slot, usize::from(layer)))
+            {
+                return Some(Material::Water);
+            }
+            return Some(m);
         }
         self.save
             .edits
@@ -630,7 +658,7 @@ impl<'a> Reader<'a> {
 #[derive(Resource, Default)]
 pub struct DockGates {
     stamp: Option<(u64, usize, u64, usize)>,
-    closed: Arc<BTreeSet<(u32, u32)>>,
+    closed: Arc<Edges>,
     /// Each flooding or draining dock's part of a cell carried to the next
     /// frame.
     carry: BTreeMap<u64, f32>,

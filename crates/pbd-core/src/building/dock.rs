@@ -22,7 +22,7 @@ use crate::liquid::{Cell, Grid};
 use crate::locale::{Localized, tr};
 use crate::terrain::Material;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The dock's record kind: one a shipyard site, its id the site's.
 pub const DOCK_KIND: &str = "shipyard-dock";
@@ -474,34 +474,66 @@ pub fn edge(a: u32, b: u32) -> (u32, u32) {
     (a.min(b), a.max(b))
 }
 
-/// Whether water crosses between cells `a` and `b`: not across a closed
-/// edge.
-pub fn crosses(closed: &BTreeSet<(u32, u32)>, a: u32, b: u32) -> bool {
-    closed.is_empty() || !closed.contains(&edge(a, b))
+/// The layers a barrier holds water across, `lo..hi` (half-open): a dock
+/// wall's or the gate's own drawn span, from the basin's floor layer up to
+/// the coping's (design 11, "Only the dock's own layers are walled").
+pub type Span = (u16, u16);
+
+/// The closed edges, by cell pair ([`edge`]), each with the layers it holds:
+/// one structure the water rule, the build's flood and the mesher all read.
+pub type Closed = BTreeMap<(u32, u32), Span>;
+
+/// A dock's walls' and gate's span: the basin's floor layer up to the
+/// coping's (exclusive), as the wall is drawn.
+pub fn dock_span(preset: &YardPreset, plan: &ShipyardPlan) -> Span {
+    (preset.floor(plan.sea), preset.top(plan.sea))
 }
 
-/// The gate's edges a dock closes now: all of them while the gate stands
-/// and its works do not let water through; none otherwise.
-pub fn closed_edges(laid: &Laid, gate_built: bool, works: Works) -> Vec<(u32, u32)> {
+/// Close `e` across `span`, joined with what already closes it there.
+pub fn close(closed: &mut Closed, e: (u32, u32), span: Span) {
+    closed
+        .entry(e)
+        .and_modify(|s| *s = (s.0.min(span.0), s.1.max(span.1)))
+        .or_insert(span);
+}
+
+/// Whether water crosses between cells `a` and `b` at `layer`: not across a
+/// closed edge inside its span. Above or below the span the edge is open
+/// ground, as any other.
+pub fn crosses(closed: &Closed, a: u32, b: u32, layer: usize) -> bool {
+    closed.is_empty()
+        || closed
+            .get(&edge(a, b))
+            .is_none_or(|&(lo, hi)| layer < usize::from(lo) || layer >= usize::from(hi))
+}
+
+/// The gate's edges a dock closes now, across `span`: all of them while the
+/// gate stands and its works do not let water through; none otherwise.
+pub fn closed_edges(
+    laid: &Laid,
+    gate_built: bool,
+    works: Works,
+    span: Span,
+) -> Vec<((u32, u32), Span)> {
     if !gate_built || works.passes() {
         return Vec::new();
     }
     laid.gate_edges()
         .into_iter()
-        .map(|(a, b)| edge(a, b))
+        .map(|(a, b)| (edge(a, b), span))
         .collect()
 }
 
 /// A water grid with edges taken out: the rule sees no neighbour across a
-/// closed edge, at any layer. `key` names the cell (the column) a grid id
-/// is in.
-pub struct Gated<'a, G, K: Fn(u32) -> u32> {
+/// closed edge inside its span. `key` names the cell (the column) and the
+/// layer a grid id is in.
+pub struct Gated<'a, G, K: Fn(u32) -> (u32, usize)> {
     pub grid: &'a mut G,
-    pub closed: &'a BTreeSet<(u32, u32)>,
+    pub closed: &'a Closed,
     pub key: K,
 }
 
-impl<G: Grid, K: Fn(u32) -> u32> Grid for Gated<'_, G, K> {
+impl<G: Grid, K: Fn(u32) -> (u32, usize)> Grid for Gated<'_, G, K> {
     fn cell(&self, at: u32) -> Cell {
         self.grid.cell(at)
     }
@@ -509,10 +541,10 @@ impl<G: Grid, K: Fn(u32) -> u32> Grid for Gated<'_, G, K> {
         self.grid.set(at, cell);
     }
     fn around(&self, at: u32) -> [Option<u32>; 8] {
-        let here = (self.key)(at);
+        let (here, layer) = (self.key)(at);
         self.grid
             .around(at)
-            .map(|n| n.filter(|&n| crosses(self.closed, here, (self.key)(n))))
+            .map(|n| n.filter(|&n| crosses(self.closed, here, (self.key)(n).0, layer)))
     }
     fn sea(&self, at: u32) -> bool {
         self.grid.sea(at)

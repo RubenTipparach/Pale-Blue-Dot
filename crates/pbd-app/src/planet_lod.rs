@@ -826,7 +826,7 @@ impl FineSet {
     /// through) are queued for the rule, which brings the sea in.
     pub fn gate_changed(
         &mut self,
-        closed: std::sync::Arc<std::collections::BTreeSet<(u32, u32)>>,
+        closed: std::sync::Arc<pbd_core::building::dock::Closed>,
         queue: &[(u32, u16)],
     ) {
         self.columns.water.closed = closed;

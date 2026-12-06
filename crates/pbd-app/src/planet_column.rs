@@ -303,9 +303,10 @@ pub struct TierWater {
     /// (so a build's river settle runs on the rule alone), and again after
     /// every edit.
     pub joined: Vec<bool>,
-    /// The edges, by cell key, no water crosses at any layer: a shipyard's
-    /// shut caisson gate (`vehicle-yards` design 11). Empty almost always.
-    pub closed: std::sync::Arc<std::collections::BTreeSet<(u32, u32)>>,
+    /// The edges, by cell key, no water crosses, each across its layers: a
+    /// shipyard's dock walls and shut caisson gate over the dock's own span
+    /// (`vehicle-yards` design 11). Empty almost always.
+    pub closed: std::sync::Arc<pbd_core::building::dock::Closed>,
     /// The finished shipyards' coping lamps, `(key, layer)` in order: lit
     /// from dusk to dawn in the cell light field as a street lantern is
     /// (`vehicle-yards` design 11). Kept here, beside the gates, as the
@@ -363,10 +364,10 @@ impl ColumnTier {
             .map_or(6, |record| ((record.more[2] & DEGREE_MASK) as usize).min(6))
     }
 
-    /// A slot's neighbours that water reaches: [`ColumnTier::sides_of`]
-    /// but across a closed edge (a shut dock gate, `vehicle-yards` design
-    /// 11), at every layer.
-    pub fn water_sides_of(&self, slot: usize) -> [Option<usize>; 6] {
+    /// A slot's neighbours that water reaches at `layer`:
+    /// [`ColumnTier::sides_of`] but across a closed edge inside its span (a
+    /// dock wall, a shut dock gate, `vehicle-yards` design 11).
+    pub fn water_sides_of(&self, slot: usize, layer: usize) -> [Option<usize>; 6] {
         let sides = self.sides_of(slot);
         if self.water.closed.is_empty() {
             return sides;
@@ -374,7 +375,9 @@ impl ColumnTier {
         let key = |s: usize| self.water.keys.get(s).copied().unwrap_or(u32::MAX);
         let here = key(slot);
         sides.map(|n| {
-            n.filter(|&n| pbd_core::building::dock::crosses(&self.water.closed, here, key(n)))
+            n.filter(|&n| {
+                pbd_core::building::dock::crosses(&self.water.closed, here, key(n), layer)
+            })
         })
     }
 
@@ -408,7 +411,7 @@ impl ColumnTier {
         if layer + 1 < LAYERS {
             out[liquid::UP] = Some(water_id(slot, layer + 1));
         }
-        for (k, side) in self.water_sides_of(slot).into_iter().enumerate() {
+        for (k, side) in self.water_sides_of(slot, layer).into_iter().enumerate() {
             out[liquid::SIDE + k] = side.map(|s| water_id(s, layer));
         }
         if layer > 0 {
@@ -2097,6 +2100,20 @@ impl ColumnTier {
     /// is breached is joined, so the sea fills it; a sealed pit is not, so a
     /// bucket poured into it stays the bucket's. A function of the solids
     /// alone, so the water the rule moves never changes it.
+    /// Whether the sea is joined to `slot`'s `layer` ([`Self::sea_joined`]
+    /// as the tier last marked it): false over the sea's level, or before
+    /// the tier is marked.
+    pub fn sea_joined_at(&self, slot: usize, layer: usize) -> bool {
+        let sea = sea_layer();
+        layer < sea
+            && self
+                .water
+                .joined
+                .get(slot * sea + layer)
+                .copied()
+                .unwrap_or(false)
+    }
+
     pub fn sea_joined(&self) -> Vec<bool> {
         let sea = sea_layer();
         let n = self.columns.len();
@@ -2123,7 +2140,7 @@ impl ColumnTier {
             };
             visit(slot, layer + 1, &mut open);
             visit(slot, layer.saturating_sub(1), &mut open);
-            for side in self.water_sides_of(slot).into_iter().flatten() {
+            for side in self.water_sides_of(slot, layer).into_iter().flatten() {
                 visit(side, layer, &mut open);
             }
         }
@@ -4248,9 +4265,12 @@ mod water_tier_tests {
             carve(&mut tier, 5..=5, BED + 1..=sea_layer() - 1);
             if closed {
                 tier.water.closed = std::sync::Arc::new(
-                    [pbd_core::building::dock::edge(104, 105)]
-                        .into_iter()
-                        .collect(),
+                    [(
+                        pbd_core::building::dock::edge(104, 105),
+                        (BED as u16 + 1, LAND as u16 + 1),
+                    )]
+                    .into_iter()
+                    .collect(),
                 );
             }
             let seeds = tier.sea_seeds(&Edits::new());
@@ -4264,78 +4284,116 @@ mod water_tier_tests {
     /// `vehicle-yards` design 23, the owner's holes under the waterline: a
     /// drained dock (columns 5 to 7, its floor at `BED + 4`, walled from the
     /// sea at edge 104-105 and from the coping at 107-108) with holes dug
-    /// in it and round it. After the build's flood and the rule's ticks,
-    /// water stands in the basin only where a real path runs from the sea
-    /// that crosses no closed edge. A closed edge holds at every layer, so a
-    /// tunnel straight under a wall's edge holds; one round the wall's end,
-    /// through the coping to the sea, is a real path and leaks.
+    /// in it and round it. The walls hold only the dock's own layers, the
+    /// floor's up to the coping's (design 11, "Only the dock's own layers
+    /// are walled"): under the floor an edge is open ground. So a tunnel
+    /// under the sea wall takes the sea in; the basin is joined to the sea
+    /// (and the dock reads wet) only where the tunnel is opened to it; holes
+    /// that reach no sea stay dry. The rule's water does not climb a shaft,
+    /// so an opened basin is joined, not filled, by the tunnel.
     #[test]
     fn a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out() {
         let sea = sea_layer();
         let floor = BED + 4;
-        // (name, carve, should the basin hold water after)
+        // (name, carve, is the basin joined to the sea, does the ground
+        // under the floor hold the sea's water)
         type Carve = fn(&mut ColumnTier, usize);
-        let cases: [(&str, Carve, bool); 8] = [
+        let cases: [(&str, Carve, bool, bool); 10] = [
             (
                 "floor hole 1 deep",
                 |t, f| carve(t, 6..=6, f - 1..=f - 1),
                 false,
-            ),
-            (
-                "floor hole 2 deep",
-                |t, f| carve(t, 6..=6, f - 2..=f - 1),
                 false,
             ),
             (
                 "floor hole 3 deep",
                 |t, f| carve(t, 6..=6, f - 3..=f - 1),
                 false,
-            ),
-            (
-                "hole at a wall's foot",
-                |t, f| carve(t, 5..=5, f - 2..=f - 1),
                 false,
             ),
             (
-                "hole at the far corner",
+                "hole at the coping wall's foot",
                 |t, f| carve(t, 7..=7, f - 2..=f - 1),
                 false,
+                false,
             ),
             (
-                "tunnel under the sea wall",
-                |t, f| carve(t, 5..=5, BED + 1..=f - 1),
+                // Inside the wall's span: the basin's own bottom layer
+                // beside the sea wall, dug a little wider into the floor's
+                // layer, is behind the wall.
+                "pocket at the sea wall's foot, in its span",
+                |t, f| carve(t, 5..=6, f..=f),
                 false,
+                false,
+            ),
+            (
+                // Under the sea wall, below the floor, sealed from the
+                // basin by a layer of floor: the sea fills the tunnel and
+                // stops there.
+                "tunnel under the sea wall, sealed",
+                |t, f| carve(t, 5..=6, BED + 1..=f - 2),
+                false,
+                true,
+            ),
+            (
+                // The same tunnel with a hole dug down through the dock's
+                // floor into it: the basin is opened to the sea.
+                "tunnel under the sea wall, floor holed into it",
+                |t, f| {
+                    carve(t, 5..=6, BED + 1..=f - 2);
+                    carve(t, 6..=6, f - 1..=f - 1);
+                },
+                true,
+                true,
+            ),
+            (
+                // At the sea wall's foot, straight down from the basin
+                // under the floor: the hole is the basin's, and under the
+                // wall's span it meets the sea.
+                "hole at the sea wall's foot, under the floor",
+                |t, f| carve(t, 5..=5, f - 2..=f - 1),
+                true,
+                true,
             ),
             (
                 "coping hole under sea level",
                 |t, _| carve(t, 8..=9, BED + 2..=sea_layer() - 1),
                 false,
+                false,
             ),
             (
-                // Under the coping wall's edge and on round to the sea
-                // through the coping and the land beyond: no path, the far
-                // side is land. The tunnel to the sea under the sea wall is
-                // the case above; a path round a wall's END is the plan's
-                // corners (`the_gate_walls_the_mouths_corners`).
+                // Under the coping wall's edge and on through the coping:
+                // the far side is land, so no sea comes.
                 "tunnel under the coping wall",
                 |t, f| carve(t, 7..=9, f - 2..=f - 1),
                 false,
+                false,
+            ),
+            (
+                "floor hole 2 deep",
+                |t, f| carve(t, 6..=6, f - 2..=f - 1),
+                false,
+                false,
             ),
         ];
-        for (name, dig, wet) in cases {
+        let span = (floor as u16, LAND as u16 + 1);
+        for (name, dig, wet, under) in cases {
             let mut tier = line();
             carve(&mut tier, 5..=7, floor..=LAND);
             dig(&mut tier, floor);
             tier.water.closed = std::sync::Arc::new(
                 [
-                    pbd_core::building::dock::edge(104, 105),
-                    pbd_core::building::dock::edge(107, 108),
+                    (pbd_core::building::dock::edge(104, 105), span),
+                    (pbd_core::building::dock::edge(107, 108), span),
                 ]
                 .into_iter()
                 .collect(),
             );
             let seeds = tier.sea_seeds(&Edits::new());
             tier.flood_from(seeds);
+            // As a built tier is marked: the rule's water is the sea's where
+            // the tier joins it to the sea.
+            tier.water.joined = tier.sea_joined();
             tier.queue_cells(
                 &(5..=9u32)
                     .flat_map(|k| (BED as u16..sea as u16).map(move |l| (100 + k, l)))
@@ -4344,15 +4402,34 @@ mod water_tier_tests {
             for _ in 0..64 {
                 tier.tick_water(liquid::LOOP_MAX);
             }
-            let held = (5..=7)
-                .any(|slot| (BED..sea).any(|layer| tier.columns[slot].material(layer).is_water()));
-            assert_eq!(held, wet, "{name}");
+            let wet_in = |layers: std::ops::Range<usize>| {
+                (5..=7).any(|slot| {
+                    layers
+                        .clone()
+                        .any(|layer| tier.columns[slot].material(layer).is_water())
+                })
+            };
+            // The rule's water never stands in the basin: it does not climb
+            // a shaft (Luanti's rule: water comes from above and the sides),
+            // and across the walls' span nothing crosses.
+            assert!(!wet_in(floor..sea), "{name}: the basin's own water");
+            assert_eq!(wet_in(BED..floor), under, "{name}: under the floor");
+            // Joined to the sea: the tier's sea-joined cells, which the
+            // dock's dry check reads as water (`dock::Reader::material`),
+            // so a dock opened to a tunnel to the sea never reads dry.
+            let joined = |layers: std::ops::Range<usize>| {
+                (5..=7).any(|slot| layers.clone().any(|layer| tier.sea_joined_at(slot, layer)))
+            };
+            assert_eq!(joined(floor..sea), wet, "{name}: the basin joined");
+            assert_eq!(joined(BED..floor), under, "{name}: under the floor joined");
             // The terrain's tint follows the column (design 23): a dry
             // column's record carries no water top, so nothing in it is
             // drawn as under water.
-            for slot in 5..=7 {
-                let word = state_word(&tier.columns[slot], false, false);
-                assert_eq!((word >> WATER_SHIFT) & WATER_MASK, 0, "{name}: slot {slot}");
+            if !under {
+                for slot in 5..=7 {
+                    let word = state_word(&tier.columns[slot], false, false);
+                    assert_eq!((word >> WATER_SHIFT) & WATER_MASK, 0, "{name}: slot {slot}");
+                }
             }
         }
         // And the same holes with the walls open: the sea comes in, so the

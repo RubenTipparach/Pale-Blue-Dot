@@ -891,6 +891,7 @@ impl Piece {
 }
 
 /// A cell's shape, the same in every tick.
+#[derive(Clone, Copy)]
 struct CellFrame {
     degree: usize,
     centre: Vec3,
@@ -914,13 +915,23 @@ impl CellFrame {
             degree,
             centre,
             corners,
-            // Across a closed edge (a dock wall, a shut gate) there is no
-            // neighbour for the water: the wall holds it, so no side is
-            // drawn standing in the dry basin beside it (`vehicle-yards`
-            // design 11, "The dock's walls hold its water").
-            sides: tier.water_sides_of(slot),
+            // Every side; [`CellFrame::at`] takes out those closed at a
+            // layer.
+            sides: tier.sides_of(slot),
             sheet_listed: crate::planet::column::sheet_listed(cell),
         }
+    }
+
+    /// The frame at `layer`: across a closed edge inside its span (a dock
+    /// wall, a shut gate) there is no neighbour for the water. The wall
+    /// holds it, so no side is drawn standing in the dry basin beside it
+    /// (`vehicle-yards` design 11, "The dock's walls hold its water"), and
+    /// under the floor or over the coping the side is drawn as any other.
+    fn at(mut self, tier: &ColumnTier, slot: usize, layer: usize) -> Self {
+        if !tier.water.closed.is_empty() {
+            self.sides = tier.water_sides_of(slot, layer);
+        }
+        self
     }
 
     /// Side `s`'s outward normal, in the tangent plane at the centre.
@@ -990,7 +1001,7 @@ pub fn drawn_top_m(tier: &ColumnTier, slot: usize, layer: usize) -> Option<f32> 
         return None;
     }
     let degree = tier.degree_of(slot);
-    let sides = tier.water_sides_of(slot);
+    let sides = tier.water_sides_of(slot, layer);
     let side_of = |s: usize| -> Option<Side> {
         let n = sides[s]?;
         Some(Side {
@@ -1552,6 +1563,7 @@ pub fn liquid_mesh_from(
                 (f, prev.filter(|_| near))
             });
             let prev = *prev;
+            let f = &f.at(tier, slot, layer);
             let lit_in = |t: &ColumnTier| {
                 let own = t.light_at(slot, layer);
                 let up = t.light_at(slot, layer + 1);
@@ -2269,16 +2281,22 @@ mod tests {
         let mut tier = ring(&[(0, AT, Material::Water)]);
         let sides = |t: &ColumnTier| {
             let cells = ring_cells();
-            let f = CellFrame::of(t, 0, &cells[0]);
+            let f = CellFrame::of(t, 0, &cells[0]).at(t, 0, AT);
             f.sides[..f.degree].iter().flatten().count()
         };
         let open = mesh(&tier, None).vertices.len();
         assert_eq!(sides(&tier), 6);
-        tier.water.closed = std::sync::Arc::new(
-            [pbd_core::building::dock::edge(100, 101)]
-                .into_iter()
-                .collect(),
-        );
+        // A wall whose span is over this layer leaves its side open.
+        let wall = |span| {
+            std::sync::Arc::new(
+                [(pbd_core::building::dock::edge(100, 101), span)]
+                    .into_iter()
+                    .collect(),
+            )
+        };
+        tier.water.closed = wall((AT as u16 + 1, AT as u16 + 4));
+        assert_eq!(sides(&tier), 6, "under the wall's span: open");
+        tier.water.closed = wall((AT as u16, AT as u16 + 4));
         assert_eq!(sides(&tier), 5);
         let walled = mesh(&tier, None).vertices.len();
         assert!(walled < open, "{walled} against {open}");

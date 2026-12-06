@@ -2734,27 +2734,65 @@ ground there is never touched: only water cells are pumped. In `yard-cp`
 the dock's record says `Drain`, so the 13 cells are lifted once the pump
 works (a hand at it, or a share).
 
-**The rule for holes and the sea.** A closed edge (a built dock wall, the
-shut gate) closes its two columns to water at every layer, from the bed to
-the sky. So no hole dug in or under the basin lets the sea in, wherever it
-runs, as long as every edge round the basin is closed: a tunnel under a
-wall crosses that wall's edge at some layer and is held. Water reaches the
-basin only along a path that crosses an OPEN edge: the gate let open, or a
-wall not yet built or taken down. Holes in the coping under the sea's level
-fill only if they reach the sea some other way, and never cross into the
-basin.
+**Only the dock's own layers are walled (owner, 2026-12-05).** The owner:
+"Dock should only block dock area". A built dock wall, and the shut gate,
+hold water across their edge only over the layers the dock occupies: the
+wall's drawn span, from the basin's floor layer (`YardPreset::floor`) up to
+the coping's (`YardPreset::top`, exclusive), as `cut_yard` draws the wall.
+Under the floor and over the coping the edge is open ground or water like
+any other. Before this, a closed edge held at every layer from the bed to
+the sky, so a tunnel dug under a wall could never leak.
+
+It is one structure, `dock::Closed`: a map from an edge (`dock::edge`) to
+its layer span (`dock::Span`, half-open), built by `dock::gates` from
+`dock::closed_edges` (the gate) and `dock::wall_barriers` (the built walls),
+each across `Yard::span` (`dock::dock_span`), a second barrier on the same
+edge widening the span (`dock::close`). `dock::crosses(closed, a, b,
+layer)` is the one test, a map lookup as the set was. The rule
+(`ColumnTier::water_around`), the build's flood (`flood_from`, through the
+same grid, seeded after `dock::prime`), the sea's reach (`sea_joined`) and
+the mesher (`water_sides_of(slot, layer)`, `CellFrame::at`) all read it, so
+all agree layer by layer.
+
+**The rule for holes and the sea.** So:
+- a tunnel under a wall, from the sea or flooded ground, below the basin's
+  floor, takes the sea in;
+- the basin is joined to the sea by it only if the tunnel is opened to it:
+  a hole dug through the floor into the tunnel, or a hole straight down from
+  the basin at a wall's foot that runs under the wall's span. The rule's
+  water does not climb a shaft (Luanti's rule: water comes from above and
+  the sides), so the opened basin is joined to the sea, not filled from
+  under; the dry check below treats it as the sea's all the same;
+- holes in the floor that reach no sea stay dry, and so does anything
+  inside the wall's span (the basin's own layers behind the wall);
+- holes in the coping under the sea's level fill only if they reach the sea
+  some other way.
+
+The pump still drains the holes under the floor (`dock::sump_cells`, 8
+layers), but one joined to the sea under a wall refills, and that is right
+under this rule. The dry check is honest about it: `dock::Reader::material`
+reads a cell the tier has joined to the sea (`ColumnTier::sea_joined_at`,
+through what is not solid) as water even when the pump has just emptied
+it, so a dock joined to the sea never reads dry and the pump keeps working
+it; the way to dry it is to fill the tunnel.
 
 The matrix (`planet_column` water tier,
 `a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out`), each
-after the build's flood and 64 ticks of the rule: floor holes 1, 2 and 3
-deep, a hole at a wall's foot, a hole at the far corner, a tunnel under the
-sea wall to the sea's column, a coping hole under sea level, and a tunnel
-under the coping wall into the coping: the basin stays dry in every one and
-its columns' records carry no water top (no tint). The same hole with the
-walls open floods and is tinted. The pump's side:
-`the_pump_lifts_the_water_in_holes_under_the_floor` (holes 1 to 3 deep in
-the middle, at a wall's foot and at a corner). The gate's corner on the
-plan is `the_gate_walls_the_mouths_corners`.
+after the build's flood and 64 ticks of the rule, the walls spanning the
+floor's layer to over the coping: floor holes 1, 2 and 3 deep, a hole at
+the coping wall's foot, the basin's bottom layer beside the sea wall, a
+coping hole under sea level and a tunnel under the coping wall stay dry,
+basin and ground alike, with no tint; a tunnel under the sea wall sealed by
+a layer of floor fills and the basin is not joined to the sea; the same
+tunnel with a hole through the floor, and a hole at the sea wall's foot
+under the floor, join the basin to the sea (what the dry check reads), and
+the rule's water stands in the ground under the floor only. The same hole with the walls open floods and is
+tinted. The span itself: `a_barrier_spans_exactly_its_layers` (pbd-core:
+open under the span and at its top, closed across it, either way round)
+and `water_behind_a_closed_edge_draws_no_side_across_it` (the mesher draws
+the side under a wall's span). The pump's side:
+`the_pump_lifts_the_water_in_holes_under_the_floor`. The gate's corner on
+the plan is `the_gate_walls_the_mouths_corners`.
 
 Still: `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070,
 from a scratch copy of `yard-cp` (`--walk --menu crane --time 12 --frames
