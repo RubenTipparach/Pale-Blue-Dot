@@ -947,25 +947,6 @@ pub fn drop_key(
     }
 }
 
-/// Lay the pack's stack counts out again as the pack opens. A count that
-/// changed while the pack was shut (a log and its fibre from a felled tree)
-/// was rebuilt under a hidden panel and did not draw when it opened, while
-/// the same count on the always-shown hotbar did; rebuilt as the pack
-/// shows, the glyphs are spawned visible, as the hotbar's are.
-pub fn relay_counts(
-    mut commands: Commands,
-    screen: Res<Screen>,
-    mut counts: Query<(Entity, &mut KitText), (With<slots::SlotCount>, With<ui_kit::KitTextBuilt>)>,
-) {
-    if !screen.is_changed() || *screen != Screen::Pack {
-        return;
-    }
-    for (entity, mut text) in &mut counts {
-        commands.entity(entity).remove::<ui_kit::KitTextBuilt>();
-        text.set_changed();
-    }
-}
-
 /// Draw what is in hand at the pointer, and mark the square it came from.
 /// After `slots::update`, whose border it overrides.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]

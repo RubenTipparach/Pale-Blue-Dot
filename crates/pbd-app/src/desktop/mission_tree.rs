@@ -550,6 +550,17 @@ impl Default for TreeView {
     }
 }
 
+/// The band at the top of the screen kept for the tab strip (PACK, MISSIONS,
+/// MAP ...): its 10 px from the top, its 22 px plaques and a 4 px gap. The
+/// tree is clipped below it, so no card is drawn under the tabs (the
+/// screenshot pass of 2026-12-06: "A chest" under the PACK plaque).
+pub const STRIP_BAND: f32 = 36.0;
+/// The band when the trees' own tabs show under the strip too: their row at
+/// 42 px, 22 px tall, its 3 px mark 6 px below, and the gap.
+pub const TREE_TABS_BAND: f32 = 72.0;
+
+/// The tree's clip, under the tab band; its world is set up by the same
+/// band so a card's place stays in screen pixels.
 #[derive(Component)]
 pub struct TreeViewport;
 #[derive(Component)]
@@ -699,9 +710,9 @@ fn spawn_tree(
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(0),
-                        top: px(0),
+                        top: px(STRIP_BAND),
                         width: percent(100),
-                        height: percent(100),
+                        bottom: px(0),
                         overflow: Overflow::clip(),
                         ..default()
                     },
@@ -714,7 +725,7 @@ fn spawn_tree(
                             Node {
                                 position_type: PositionType::Absolute,
                                 left: px(0),
-                                top: px(0),
+                                top: px(-STRIP_BAND),
                                 ..default()
                             },
                             UiTransform::default(),
@@ -1132,6 +1143,7 @@ pub fn switch_tree(
 
 /// The two trees' plaques: shown on the tab once the town tree is open, the
 /// shown tree's latched; a press shows its tree.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn tree_tabs(
     screen: Res<Screen>,
     (town, town_chain): (Option<Res<TownMissions>>, Option<Res<TownChain>>),
@@ -1143,6 +1155,15 @@ pub fn tree_tabs(
         (Without<TreeTabs>, Without<TreeTabMark>),
     >,
     mut marks: Query<(&TreeTabMark, &mut Node), (Without<TreeTabs>, Without<TreeTab>)>,
+    mut clip: Query<
+        (&mut Node, Has<TreeViewport>),
+        (
+            Or<(With<TreeViewport>, With<TreeWorld>)>,
+            Without<TreeTabs>,
+            Without<TreeTab>,
+            Without<TreeTabMark>,
+        ),
+    >,
 ) {
     let town_open = town_chain.is_some() && town.as_deref().is_some_and(TownMissions::is_open);
     let infra_open = infra_chain.is_some() && infra.as_deref().is_some_and(InfraMissions::is_open);
@@ -1151,6 +1172,18 @@ pub fn tree_tabs(
         let want = if on { Display::Flex } else { Display::None };
         if node.display != want {
             node.display = want;
+        }
+    }
+    // The tree clipped under whichever tab rows show.
+    let band = if town_open {
+        TREE_TABS_BAND
+    } else {
+        STRIP_BAND
+    };
+    for (mut node, viewport) in &mut clip {
+        let want = if viewport { px(band) } else { px(-band) };
+        if node.top != want {
+            node.top = want;
         }
     }
     let mut pick = None;
@@ -1830,7 +1863,7 @@ pub fn hover_tip(
 /// fits at, or the farthest.
 fn fitted(chain: &Chain, size: Vec2, mut view: TreeView) -> TreeView {
     let (cols, rows) = extent(&layout(chain));
-    let room = size - Vec2::new(0.0, 30.0);
+    let room = size - Vec2::new(0.0, STRIP_BAND);
     view.level = (0..LEVELS.len())
         .rev()
         .find(|&l| {
@@ -1841,7 +1874,7 @@ fn fitted(chain: &Chain, size: Vec2, mut view: TreeView) -> TreeView {
     let tree = LEVELS[view.level].size(cols, rows);
     view.pan = Vec2::new(
         (size.x - tree.x) / 2.0,
-        30.0 + ((room.y - tree.y) / 2.0).max(0.0),
+        STRIP_BAND + ((room.y - tree.y) / 2.0).max(0.0),
     );
     view
 }

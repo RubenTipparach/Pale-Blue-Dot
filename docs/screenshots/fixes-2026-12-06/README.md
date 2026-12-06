@@ -60,6 +60,23 @@ on a new `--world`. A run with `--generator` has no `--world` (memory only).
 | `13-intro-cabin-console.jpg` | the same run, 27 s | 13. The cabin's console stations behind Zib and Quo, the hint gone. |
 | `13-intro-warp-141s.jpg`, `13-intro-warp-143s.jpg` | *real time*: `PBD_INTRO_FROM=134 PBD_INTRO_SHOTS=<dir>,139,141,143,145 --intro` | 13. The jump to Metropoline: the tunnel in its colours, the glow blooming ahead of the saucer, the streaks. |
 
+## After the fix: the station words (2026-12-06)
+
+The missing words below were found and fixed (`starter-missions` design,
+"The CRAFT word never goes missing"): the station layer was parked by
+`ui_park` when its words were rebuilt, and Bevy's layout never attached the
+new glyphs. Unparking now marks every child list under the screen changed.
+Ten fresh capture runs of the `fast` build with the fix, each a new world,
+the same commands as above:
+
+| file | runs | what it shows |
+| --- | --- | --- |
+| `craft-label-contact-sheet.jpg` | all 10 | The craft row of every run: `--craft bench` x5 and `--craft bench-can` x3 (LOCKED, STONE PICK, the input counts), and the rail yard panel x2 (LOCKED, the counts, OPENS WITH: LAY A LINE). The word drew in 10 of 10. |
+| `craft-label-bench-1.jpg` | bench run 1 | The whole workbench panel: LOCKED, 3/3 and 6/2, STONE PICK, the grid's counts. |
+| `craft-label-bench-can-1.jpg` | bench-can run 1 | The same on the watering can's recipe: 6/4, 2/1. |
+| `craft-label-rail-yard-1.jpg` | yard run 1 | The rail yard panel (`PBD_PLAN_SHOT=give,site:rail-yard,size:0,build:999,dist:28,tilt:35 PBD_YARD_SHOT=panel:200`): LOCKED on a new world, the counts and the line. The wagon's first count runs into the next (`0/194/12`); that is the counts' width, not this bug. |
+| `craft-label-missions-under-tabs.jpg` | 1 | `--menu missions --missions 45 --tree-select bait`: the tree clipped below the tab band, "A chest" stops under the plaques instead of being drawn beneath them. |
+
 ## What these stills do not show, and what looks wrong
 
 - **The station panels' words go missing (fix 3 is not holding in these

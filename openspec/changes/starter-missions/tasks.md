@@ -105,7 +105,8 @@ Done on `claude/starter-missions` (2026-11-14): tests in `pbd_core::missions` an
 
 - [ ] F.1 Dig for bait before Go fishing, its bait catch dropped (design "Dig for bait before Go fishing"). Verify: a core test of the order and of old records part-way, dug and fished. A still of the reordered branch is for the desktop session.
 - [ ] F.2 The branch plaques inside their frame (design "The branch plaques on the tree"). Verify: the plaque test; stills of a few plaques for the desktop session.
-- [ ] F.3 The CRAFT word laid out again as its panel opens (design "The CRAFT word never goes missing"). Verify: the app test; seen holding in play by the desktop session.
+- [x] F.3 The CRAFT word laid out again as its panel opens (design "The CRAFT word never goes missing"). The first fix (`relay_labels`) did not hold; the cause is `ui_park`: text rebuilt while its screen is parked is never attached in Bevy's layout. Unparking marks every `Children` under the screen changed; `relay_labels` and `pack::relay_counts` removed. Verify: `ui_park` app test (Bevy's layout, fails before the fix); captures of the workbench and rail yard panels, `docs/screenshots/fixes-2026-12-06/craft-label-*`.
+- [x] F.5 No mission card under the tab strip (design "No card under the tab strip"): the tree clipped below `STRIP_BAND` (or `TREE_TABS_BAND`). Verify: a still, `docs/screenshots/fixes-2026-12-06/craft-label-missions-under-tabs.jpg`.
 - [x] F.4 Water with a can after Water the field, which unlocks the can's
       recipe (design "The watering can after the bucket"). Verify: the
       shipped tree loads with it; a core test that the recipe opens with

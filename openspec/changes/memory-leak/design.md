@@ -267,6 +267,14 @@ anything sets its display back, it is unparked before that frame's layout,
 so a screen opens on the frame it is asked to, as today. Nothing drawn
 changes: a shut screen draws nothing either way.
 
+*Correction, 2026-12-06 (`starter-missions`, "The CRAFT word never goes
+missing"):* something did change. Bevy's layout attaches a node's new
+children only on the frame they are added, and only under a root it walks,
+so text rebuilt while its screen was parked (a station's CRAFT word, the
+pack's counts) stayed out of the layout after the screen opened: in the
+ECS, laid out zero wide. Unparking now marks every `Children` under the
+screen changed, so its first frame shown attaches them all again.
+
 Measured on the route (150 s, `--no-audio`, so no audio mix in either):
 
 | Build | p50 | p80 | p99 | max | at 60 fps | at 40 fps | main p50 |

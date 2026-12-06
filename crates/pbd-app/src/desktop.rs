@@ -2587,7 +2587,6 @@ pub fn run(args: &[String]) {
                 pack::paint_hold,
                 furniture::paint,
                 pack::paint,
-                pack::relay_counts,
             )
                 .chain(),
             (
@@ -2677,9 +2676,6 @@ pub fn run(args: &[String]) {
                 craft::collect_hands,
                 craft::paint,
                 craft::paint_need_counts,
-                // In Update, so the glyphs are built again in PostUpdate's
-                // `draw_kit_text` as the panel opens (`craft::relay_labels`).
-                craft::relay_labels,
             )
                 .chain()
                 .after(digging::dig_and_place)

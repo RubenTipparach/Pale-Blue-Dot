@@ -1049,32 +1049,6 @@ pub fn press(
     }
 }
 
-/// Lay the CRAFT plaques' words out again as a panel opens (owner,
-/// 2026-12-05: "sometimes craft label goes missing"). `paint` sets every
-/// station's label, the shut panels' too (each follows the open bench's
-/// recipe), so a label whose word changed (CRAFT, LOCKED, QUEUE) while its
-/// panel was `Display::None` had its glyphs rebuilt under a hidden node,
-/// and they did not draw when the panel opened: the pack's stack counts'
-/// bug (`pack::relay_counts`). Rebuilt as the panel shows, before
-/// `draw_kit_text` reads them, the word is always there; whether CRAFT
-/// works is the plaque's look (`Plaque::disabled`), never a missing word.
-#[allow(clippy::type_complexity)]
-pub fn relay_labels(
-    mut commands: Commands,
-    screen: Res<Screen>,
-    at: Res<StationAt>,
-    mut labels: Query<(Entity, &mut KitText), (With<CraftLabel>, With<ui_kit::KitTextBuilt>)>,
-) {
-    if !(screen.is_changed() || at.is_changed()) || !matches!(*screen, Screen::Pack | Screen::Forge)
-    {
-        return;
-    }
-    for (entity, mut text) in &mut labels {
-        commands.entity(entity).remove::<ui_kit::KitTextBuilt>();
-        text.set_changed();
-    }
-}
-
 /// The hands' jobs land in the slots when done, whether the pack is open or
 /// not, a few times a second.
 #[allow(clippy::too_many_arguments)]
@@ -1710,69 +1684,6 @@ pub fn hover_locked(
 
 #[cfg(test)]
 mod tests {
-
-    /// Owner, 2026-12-05: "sometimes craft label goes missing". A CRAFT
-    /// word changed while its panel was shut (here LOCKED, set under a
-    /// `Display::None` panel) is laid out again as the panel opens, and
-    /// again on a switch to another bench, so its glyphs are built under a
-    /// shown panel; the word is never empty and never clear.
-    #[test]
-    fn the_craft_word_is_laid_out_again_as_its_panel_opens() {
-        let mut app = App::new();
-        ui_kit::install_bare(&mut app);
-        app.insert_resource(Screen::Playing)
-            .init_resource::<StationAt>()
-            .add_systems(Update, (relay_labels, ui_kit::draw_kit_text).chain());
-        let panel = app
-            .world_mut()
-            .spawn(Node {
-                display: Display::None,
-                ..default()
-            })
-            .id();
-        let label = app
-            .world_mut()
-            .spawn((
-                ui_kit::plaque_label(Set::Stone, tr("craft.craft")),
-                CraftLabel("workbench"),
-                ChildOf(panel),
-            ))
-            .id();
-        app.update();
-        let glyphs = |app: &App| -> Vec<Entity> {
-            app.world()
-                .get::<Children>(label)
-                .map(|c| c.iter().collect())
-                .unwrap_or_default()
-        };
-        let first = glyphs(&app);
-        assert!(!first.is_empty(), "built");
-        // The word moves while the panel is shut.
-        app.world_mut().get_mut::<KitText>(label).unwrap().text = tr("craft.locked");
-        app.update();
-        let hidden = glyphs(&app);
-        // The panel opens: built again, under it shown.
-        app.world_mut().get_mut::<Node>(panel).unwrap().display = Display::Flex;
-        *app.world_mut().resource_mut::<Screen>() = Screen::Forge;
-        app.update();
-        let shown = glyphs(&app);
-        assert!(!shown.is_empty(), "the word is there");
-        assert!(
-            shown.iter().all(|g| !hidden.contains(g)),
-            "laid out again as the panel opened"
-        );
-        let text = app.world().get::<KitText>(label).unwrap();
-        assert_eq!(text.text, tr("craft.locked"));
-        assert_ne!(text.colour, Color::NONE);
-        // Another bench opened on the same screen: laid out again.
-        app.world_mut().resource_mut::<StationAt>().0 = Some((7, 3));
-        app.update();
-        let again = glyphs(&app);
-        assert!(!again.is_empty() && again.iter().all(|g| !shown.contains(g)));
-        // Nothing moves while the panel stays open.
-        app.update();
-        assert_eq!(glyphs(&app), again);
-    }
 
     /// An input shows its count, one included; a result or a stack of one
     /// shows none (`pack-tool-slot` decision 1: the stone axe's log).

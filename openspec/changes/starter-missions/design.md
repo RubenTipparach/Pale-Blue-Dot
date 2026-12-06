@@ -898,29 +898,84 @@ mission is fishing".
 **The owner:** "sometimes craft label goes missing, I'm not sure how to
 repro it" (the CRAFT plaque at the bench panel's foot, blank).
 
-- **The cause, found in code.** `craft::paint` sets every station panel's
-  CRAFT label each frame, the shut panels' too (each follows the open
-  bench's picked recipe, so a shut panel's word flips between CRAFT, LOCKED
-  and QUEUE as recipes are picked and crafted). A `KitText` whose words
-  change is built again as glyph nodes, and glyphs built under a
-  `Display::None` panel did not draw when the panel opened. It is the bug
-  `pack::relay_counts` fixed for the pack's stack counts: "a count that
-  changed while the pack was shut ... was rebuilt under a hidden panel and
-  did not draw when it opened". So the word went missing exactly when it
-  had changed while its panel was shut, which is why it came and went.
+- **First fix, 2026-12-05, did not hold.** The first reading was that
+  glyphs built under a `Display::None` panel did not draw when it opened,
+  and `craft::relay_labels` built every CRAFT label again as a panel
+  opened. The screenshot pass of 2026-12-06 (`docs/screenshots/fixes-2026-12-06/`)
+  found the workbench's CRAFT/LOCKED word, its recipe line and its input
+  counts blank in 6 of 7 captures, and the rail yard's BUILD word blank.
+  A `Display::None` panel is not the cause: an app test running Bevy's own
+  layout builds, hides and shows such a label in every order and it always
+  lays out.
+- **The cause, measured (2026-12-06).** Instruments in the game (a probe of
+  the label's laid-out size, its glyph cells' sizes and render-target info,
+  each frame round the opening; and a copy of `bevy_ui` with a trace in its
+  layout pass, built in a scratch target and never committed):
+  - The word is in the ECS (`LOCKED`, opaque colour, 12 glyph images), its
+    cells have their render-target info, and yet the label is laid out
+    0 wide and every cell 0 x 0, frame after frame.
+  - Marking the cells' `Node`s changed, or the label's own `Node`, does
+    not bring it back; marking the label's `Children` changed does. So
+    Bevy's layout tree (taffy) never had the new cells as the label's
+    children.
+  - The trace: on the frame the label was rebuilt, Bevy's layout pass saw
+    44 UI roots and 3,002 new nodes and attached none of them; the station
+    layer (4,265 nodes) was not a root. The next frame it was (45 roots).
+  - The station layer was parked: `ui_park` (`memory-leak` cut 5) moves a
+    screen shut for 30 frames under one entity that is not a UI node, so no
+    UI pass walks it. Bevy attaches a node's new children in its layout
+    pass only on the frame they are added (`Changed<Children>`,
+    `Added<Node>`), and only for nodes it reaches from a root. A glyph
+    built while its screen is parked misses that frame, and when the
+    screen is unparked nothing marks it again: the word stays in the ECS
+    and out of the layout, for good.
+  - Why it came and went: a shut station's CRAFT word changes with the open
+    bench's recipe (`craft::paint` sets them all), and the bench panel's
+    layer is unparked one frame after the screen changes (its display is
+    set by `menu::paint`, which may run before or after the system that
+    opened the bench). `relay_labels` rebuilt the words on the screen's
+    frame, mostly while the layer was still parked, so the fix itself lost
+    the word; when the order fell the other way (one capture in seven) it
+    drew. The pack's stack counts (`pack::relay_counts`, `crop-watering`
+    3.5) are the same bug.
 - **Ruled out:** the plaque's disabled look (its `LABEL_DIM` clears 4.5:1 on
   the disabled stone, a test holds it); the locale keys (all present); the
   width (LOCKED fits the 56 px plaque, a test holds it); the UI scale (a
-  rebake keeps the glyphs' atlas).
-- **The fix.** `craft::relay_labels` lays every CRAFT label out again when a
-  station panel or the pack opens (the screen or the open station changes),
-  in `Update`, so `draw_kit_text` builds the glyphs in `PostUpdate` under
-  the shown panel. Whether CRAFT works stays the plaque's own look
-  (`Plaque::disabled`), never a missing word.
-- **Proof.** An app test changes the word under a hidden panel, opens it
-  and checks the glyphs are built again and are there, again on a switch to
-  another bench, and still on the frames after. Seeing it hold in play is
-  the desktop session's.
+  rebake keeps the glyphs' atlas); the colour (opaque); a `Display::None`
+  parent; the render-target info (present on every cell).
+- **The fix, at the cause.** As `ui_park` unparks a screen, it marks every
+  `Children` under it changed, so that frame's layout attaches every child
+  list again from the ECS, whatever was built, rebuilt or removed while it
+  was parked. It is one walk of the screen's nodes on the frame it opens,
+  in a pass that already ran over every node of every screen each frame
+  before cut 5. Every parked screen is covered (the workbench, forge,
+  kitchen, carpenter, rail yard, shipyard and every other station panel,
+  the pack, the map, the missions, settings), however it was opened.
+  `craft::relay_labels` and `pack::relay_counts`, the two workarounds that
+  rebuilt words as a panel opened, are removed: they rebuilt a few hundred
+  texts on each opening and did not fix it.
+- **Proof.** An app test with Bevy's own UI layout and the park: a screen
+  big enough to park is parked, a label under it changes its word, the
+  screen opens, and on that first frame every glyph cell has a laid-out
+  width (it fails on the code before the fix: six glyphs, all 0 wide).
+  Captures of the workbench and the rail yard panels after the fix, seven
+  runs or more, in `docs/screenshots/fixes-2026-12-06/craft-label-*`.
+
+## No card under the tab strip (screenshot pass, 2026-12-06)
+
+The screenshot pass found the mission tree's "A chest" card drawn under the
+PACK and MISSIONS tab plaques (`04-missions-fishing-bait.jpg`): the tree's
+clip (`TreeViewport`) covered the whole screen, and the tab strip sits over
+it.
+
+- **The fix.** The tree is clipped below a band kept for the tabs: the
+  strip's 10 px from the top, its 22 px plaques and a 4 px gap
+  (`STRIP_BAND`, 36 px native), or below the trees' own tab row too when it
+  shows (`TREE_TABS_BAND`, 72 px). The tree's world is set up by the same
+  band, so every card, line, pan and hover stays in screen pixels and
+  nothing else moves; `fitted` fits the whole tree under the band.
+- **Proof.** A still of the Fishing branch with the tree panned up: the
+  cards stop at the band's edge, none under a tab.
 
 ## The watering can after the bucket (owner, 2026-12-05)
 
