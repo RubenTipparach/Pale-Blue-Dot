@@ -103,15 +103,80 @@ pub fn yard_at(sites: &Sites, builds: &Builds, at: (u32, u16)) -> Option<RailYar
         .find(|y| y.station() == at)
 }
 
+/// MEASUREMENT (`land-transport` 38, stills): `PBD_YARD_SHOT=panel:<frame>`
+/// opens the first finished rail yard's panel on that capture frame, as F
+/// at its door does; `car:<code>:<frame>` puts the car's goods and one of
+/// its good in the pack on that frame (a carried output keeps its recipe
+/// open, the lock rule's own exception) and twenty frames later asks the
+/// panel's Build for it. With `PBD_PLAN_SHOT`'s `site:rail-yard` and
+/// `build:`, it frames a finished yard. Nothing reads it in the game.
+fn shot(world: &mut World, mut done: Local<u8>) {
+    let Ok(spec) = std::env::var("PBD_YARD_SHOT") else {
+        return;
+    };
+    let parts: Vec<&str> = spec.split(':').collect();
+    let Some(frame) = world.get_resource::<super::CaptureState>().map(|s| s.frame) else {
+        return;
+    };
+    let at: u32 = parts.last().and_then(|f| f.parse().ok()).unwrap_or(200);
+    let found = match (
+        world.get_resource::<Sites>(),
+        world.get_resource::<Builds>(),
+    ) {
+        (Some(sites), Some(builds)) => rail_yards(sites, builds).into_iter().find(|y| y.working),
+        _ => None,
+    };
+    let Some(y) = found else {
+        return;
+    };
+    match parts.as_slice() {
+        ["panel", ..] if *done == 0 && frame >= at => {
+            *done = 1;
+            info!("PBD_YARD_SHOT: the panel of yard {} opened", y.site);
+            world.resource_mut::<YardPanel>().opening = Some(y);
+        }
+        ["car", code, ..] if *done == 0 && frame >= at => {
+            *done = 1;
+            let recipe = world
+                .get_resource::<pbd_app::config::Recipes>()
+                .and_then(|r| r.0.get(code).cloned());
+            if let Some(recipe) = recipe {
+                let mut hotbar = world.resource_mut::<pbd_app::hotbar::Hotbar>();
+                for &(item, n) in recipe.inputs.iter().chain(recipe.outputs.iter().take(1)) {
+                    hotbar.0.give(item, n);
+                }
+                info!("PBD_YARD_SHOT: the goods for {code} put in the pack");
+            }
+        }
+        ["car", code, ..] if *done == 1 && frame >= at + 20 => {
+            *done = 2;
+            info!("PBD_YARD_SHOT: Build {code} at yard {}", y.site);
+            world.resource_mut::<pbd_app::rail::yard::YardOrder>().0 =
+                Some((y.site, (*code).to_string()));
+        }
+        _ => {}
+    }
+}
+
 pub fn plugin(app: &mut App) {
-    app.init_resource::<YardPanel>().add_systems(
-        Update,
-        (
-            open.in_set(pbd_app::interact::InteractSet::Offer),
-            finish_open.after(super::farm::use_key),
+    app.init_resource::<YardPanel>()
+        .add_systems(
+            Update,
+            (
+                open.in_set(pbd_app::interact::InteractSet::Offer),
+                finish_open.after(super::farm::use_key),
+            )
+                .chain()
+                .run_if(resource_exists::<Sites>)
+                .run_if(resource_exists::<Builds>),
         )
-            .chain()
-            .run_if(resource_exists::<Sites>)
-            .run_if(resource_exists::<Builds>),
-    );
+        // `PBD_YARD_SHOT`, a capture instrument.
+        .add_systems(
+            Update,
+            shot.run_if(
+                resource_exists::<super::CaptureState>
+                    .and(resource_exists::<Sites>)
+                    .and(resource_exists::<Builds>),
+            ),
+        );
 }

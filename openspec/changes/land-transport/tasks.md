@@ -141,6 +141,9 @@ Design 26 to 34.
 - [ ] 3.27 Stills of the rail yard: the preset in the planner, a finished
       yard with its spur, its panel, an engine built onto the spur, and
       the workbench before and after. For the desktop session's stills.
+      Taken 2026-12-06 (`docs/screenshots/fixes-2026-12-06/02-*`) with
+      `PBD_YARD_SHOT` (measurement only: opens a finished yard's panel, or
+      asks its Build for a car) beside `PBD_PLAN_SHOT`.
 
 ## 4. Verification (waits for phase 5)
 

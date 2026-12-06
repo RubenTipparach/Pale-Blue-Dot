@@ -7,8 +7,14 @@
 //! in the selected slot. With a third part, F is pressed on that frame, and
 //! `farm::use_key` waters as it does for a player. `torch:<frame>` only puts
 //! two torches in the selected slot (`dual-wield` 1b.3: with `--tool` and
-//! `--break`, mining with a torch beside the tool). Nothing reads it in the
-//! game.
+//! `--break`, mining with a torch beside the tool). `hand:<frame>:<press>`
+//! sows the wheat and leaves the hand empty, so F shows the growing crop's
+//! hint (`crop-water` design 10). Nothing reads it in the game.
+
+/// `hand`: the slot is left empty after the sowing.
+fn bare_hand() -> bool {
+    std::env::var("PBD_WATER_SHOT").is_ok_and(|v| v.starts_with("hand:"))
+}
 
 use super::digging::{Aim, Edited, Hands, apply_edit};
 use bevy::prelude::*;
@@ -114,7 +120,9 @@ pub fn script(
             &slots.0,
         );
         let at = slots.0.selected();
-        slots.0.set(at, Some(Stack::new(bucket, 1)));
+        slots
+            .0
+            .set(at, (!bare_hand()).then(|| Stack::new(bucket, 1)));
         info!(
             "WATER_SHOT sowed wheat on cell {cell} layer {layer} (tilled {tilled:?}, stored \
              {stored}) with {:?} in hand",

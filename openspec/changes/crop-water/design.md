@@ -212,6 +212,8 @@ plot's water as it is, so a crop that will dry before it ripens has no
 answer, and the hint fell back to the bare "is growing". Now that case says
 the time it takes kept watered, `(1 - progress) x span`, in the same "ripe in
 N game hours" line; a crop already dry still shows the needs-water line.
+Still: `docs/screenshots/fixes-2026-12-06/05-crop-hint-ripe-in-hours.jpg`,
+taken with `PBD_WATER_SHOT=hand:...` (measurement only: the hand left empty).
 
 ### 11. The bucket in hand on F (owner, 2026-12-05)
 
