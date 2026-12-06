@@ -45,6 +45,16 @@ pub struct Buf {
 }
 
 impl Buf {
+    fn tri(&mut self, p: [Vec3; 3], n: Vec3, uv: [Vec2; 3]) {
+        let base = self.positions.len() as u32;
+        for k in 0..3 {
+            self.positions.push(p[k].to_array());
+            self.normals.push(n.to_array());
+            self.uvs.push(uv[k].to_array());
+        }
+        self.indices.extend([base, base + 1, base + 2]);
+    }
+
     fn quad(&mut self, p: [Vec3; 4], n: [Vec3; 4], uv: [Vec2; 4]) {
         let base = self.positions.len() as u32;
         for k in 0..4 {
@@ -162,8 +172,24 @@ pub fn span(
         };
         a + (b - a) * f
     };
+    // The lowest ground the banks' feet are on there (design 36): the
+    // track's own, or lower ground across a side of the cells it is
+    // between, so a bank reaches down where the ground drops beside it.
+    let feet: Vec<f32> = (0..n).map(|k| track.foot_ground(k, top_of)).collect();
+    let foot = |u: f64| -> f64 {
+        let place = u - track.base as f64;
+        let lo = (place.floor().max(0.0) as usize).min(n - 1);
+        let hi = if lo + 1 < n || track.closed {
+            (lo + 1) % n
+        } else {
+            lo
+        };
+        f64::from(feet[lo % n].min(feet[hi])).min(ground(u))
+    };
     let half_bed = f64::from(s.bed_m) * 0.5;
     let ballast_below = f64::from(RAIL_M + SLEEPER_DEEP_M * 0.5);
+    let open = !line.closed;
+    let last = line.points.len() - 1;
 
     // The bed: a top and two banks, their shoulders hard creases.
     let mut prev: Option<([DVec3; 4], [Vec3; 2], f32)> = None;
@@ -178,7 +204,7 @@ pub fn span(
         let (side, up) = across(p, tangent);
         let top = p - up * ballast_below;
         let stands =
-            (top.length() - (sea_radius_m + ground(line.u[k]))).max(0.0) + f64::from(BANK_SUNK_M);
+            (top.length() - (sea_radius_m + foot(line.u[k]))).max(0.0) + f64::from(BANK_SUNK_M);
         let run = stands * f64::from(BANK_RUN);
         let ring = [
             top - side * (half_bed + run) - up * stands,
@@ -223,6 +249,46 @@ pub fn span(
                     Vec2::new(w, v),
                 ],
             );
+        }
+        // An open track's bed ends in a bank too, with its corners, so
+        // nothing is seen under it from its end.
+        if open && (k == 0 || k == last) {
+            let out_dir = if k == 0 { -tangent } else { tangent };
+            let reach = out_dir * run;
+            let (fl, fr) = (ring[0] + reach, ring[3] + reach);
+            let n_end = slope(out_dir);
+            let b = (stands as f32) / REPEAT_M;
+            let w = (half_bed as f32 * 2.0) / REPEAT_M;
+            let uv = [
+                Vec2::new(0.0, v),
+                Vec2::new(w, v),
+                Vec2::new(w, v + b),
+                Vec2::new(0.0, v + b),
+            ];
+            let corner = |side_out: DVec3| {
+                (up + (side_out + out_dir) * f64::from(BANK_RUN))
+                    .normalize()
+                    .as_vec3()
+            };
+            let (nl, nr) = (corner(-side), corner(side));
+            let t3 = [uv[0], uv[3], uv[2]];
+            if k == 0 {
+                out.bed.quad(
+                    [rel(ring[2]), rel(ring[1]), rel(fl), rel(fr)],
+                    [n_end; 4],
+                    uv,
+                );
+                out.bed.tri([rel(ring[1]), rel(ring[0]), rel(fl)], nl, t3);
+                out.bed.tri([rel(ring[2]), rel(fr), rel(ring[3])], nr, t3);
+            } else {
+                out.bed.quad(
+                    [rel(ring[1]), rel(ring[2]), rel(fr), rel(fl)],
+                    [n_end; 4],
+                    uv,
+                );
+                out.bed.tri([rel(ring[1]), rel(fl), rel(ring[0])], nl, t3);
+                out.bed.tri([rel(ring[2]), rel(ring[3]), rel(fr)], nr, t3);
+            }
         }
         prev = Some((ring, normals, v));
     }

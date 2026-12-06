@@ -138,23 +138,20 @@ fn a_plodder_takes_five_feeds_and_a_spook_costs_ten() {
 fn a_wild_only_or_protected_species_refuses_with_its_reason() {
     let fish = &crate::fauna::FaunaSettings::default().bodies["home"][0];
     assert_eq!(
-        fish.status.refusal(fish.class).as_deref(),
-        Some("wild only: fish are kept in tanks, not pens")
+        fish.status.refusal(fish.class),
+        Some(crate::locale::tr("fauna.refusal.fish_wild"))
     );
     let mut otter = species("woolback");
     otter.status = crate::fauna::Status::Protected;
     otter.keep = None;
     assert_eq!(
-        otter.refusal().as_deref(),
-        Some("protected: it may not be caught")
+        otter.refusal(),
+        Some(crate::locale::tr("fauna.refusal.protected"))
     );
     let mut fox = species("woolback");
     fox.status = crate::fauna::Status::WildOnly;
     fox.keep = None;
-    assert_eq!(
-        fox.refusal().as_deref(),
-        Some("wild only: it cannot be tamed")
-    );
+    assert_eq!(fox.refusal(), Some(crate::locale::tr("fauna.refusal.wild")));
     assert_eq!(species("meadow-hen").refusal(), None);
     // Food (S3): a woolback eats wheat and turf, a hen seed and wheat.
     let keep = species("woolback").keep.unwrap();

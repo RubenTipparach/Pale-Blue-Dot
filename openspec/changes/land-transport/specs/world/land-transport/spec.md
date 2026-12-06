@@ -187,6 +187,27 @@ lost.
 - **THEN** there is one track, and a wagon that stood on the second
   stands on the same cell of the one
 
+### Requirement: Track stands on its ground and goes round plants
+
+A track's bed SHALL bank down to the lowest ground under its feet, the
+track's own cells' or lower ground across a side of them, along its whole
+length, and SHALL end in a bank at an open end. A cell SHALL NOT be laid
+where the rail would stand more than the bank limit over that ground, or
+where a tree not felled or a cactus stands; a refused lay keeps its good.
+A laid cell SHALL grow no tufts.
+
+#### Scenario: Ground that drops at the track's start
+
+- **WHEN** a track's first cell is beside ground 2 m lower
+- **THEN** the bed's bank reaches that lower ground and the end is closed
+- **AND** nothing of the bed or the buffer stop hangs over open air
+
+#### Scenario: A cactus in the way
+
+- **WHEN** the player lays track on a cell a cactus stands on
+- **THEN** the lay is refused with "A plant is in the way"
+- **AND** the track good stays in the pack
+
 ### Requirement: A steaming engine smokes, is heard and lights its way
 
 A tank engine with fire and water SHALL puff baked smoke cards from its

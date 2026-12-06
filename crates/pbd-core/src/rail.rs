@@ -62,6 +62,8 @@ pub struct RailSettings {
     pub coupling_m: f32,
     pub couple_reach_m: f32,
     pub buffer_m: f32,
+    /// Seconds between shovel strokes while the button is held (design 27).
+    pub shovel_every_s: f32,
 }
 
 impl Default for RailSettings {
@@ -109,6 +111,7 @@ impl Default for RailSettings {
             coupling_m: 0.3,
             couple_reach_m: 2.5,
             buffer_m: 0.6,
+            shovel_every_s: 0.7,
         }
     }
 }
@@ -147,6 +150,7 @@ impl RailSettings {
             ("coupling_m", self.coupling_m),
             ("couple_reach_m", self.couple_reach_m),
             ("buffer_m", self.buffer_m),
+            ("shovel_every_s", self.shovel_every_s),
         ];
         for (name, v) in positive {
             if !(v.is_finite() && v > 0.0) {

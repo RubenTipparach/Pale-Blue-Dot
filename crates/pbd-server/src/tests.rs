@@ -2160,3 +2160,70 @@ fn hanging_sand_in_an_old_save_falls_only_when_disturbed() {
     assert_eq!(at(&s, &st, cell, top + 2), Material::Sand);
     assert_eq!(at(&s, &st, cell, top + 3), Material::Air);
 }
+
+/// `land-transport` design 33: the host's track and train records go to a
+/// joined player once each, a changed one again, all of them to a player
+/// who joins later with the tracks first, and a moving train's place to
+/// everyone.
+#[test]
+fn the_hosts_railway_is_published_to_joined_players() {
+    use pbd_core::rail::track::{TRACK_KIND, Track};
+    use pbd_core::rail::train::TRAIN_KIND;
+    let (mut s, mut st) = server();
+    let guest = joined(&mut s, &[1], Slots::new())[0];
+    let cell = pbd_core::roads::nearest_key(glam::Vec3::new(0.31, 0.88, 0.27)).unwrap();
+    let track = Track::start(1, cell, 4.0).unwrap();
+    let train = Record {
+        kind: TRAIN_KIND.into(),
+        id: 9,
+        schema: 1,
+        body: "(track:1)".into(),
+    };
+    st.records.put(train.clone());
+    st.records.put(track.record());
+    let kinds = |sent: Vec<ToClient>| -> Vec<(String, u64)> {
+        sent.into_iter()
+            .filter_map(|m| match m {
+                ToClient::Record { record } => Some((record.kind, record.id)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(s.publish_rail(&st), 2);
+    assert_eq!(
+        kinds(to_player(&mut s, guest)),
+        [(TRACK_KIND.to_string(), 1), (TRAIN_KIND.to_string(), 9)]
+    );
+    // Nothing changed: nothing is sent.
+    assert_eq!(s.publish_rail(&st), 0);
+    assert!(to_player(&mut s, guest).is_empty());
+    // A record that changed goes again, alone.
+    st.records.put(Record {
+        body: "(track:1,u:2.5)".into(),
+        ..train
+    });
+    assert_eq!(s.publish_rail(&st), 1);
+    assert_eq!(
+        kinds(to_player(&mut s, guest)),
+        [(TRAIN_KIND.to_string(), 9)]
+    );
+    // A player who joins later is sent the railway as published.
+    let late = s.join(7, &hello(2), Slots::new()).unwrap();
+    assert_eq!(
+        kinds(to_player(&mut s, late)),
+        [(TRACK_KIND.to_string(), 1), (TRAIN_KIND.to_string(), 9)]
+    );
+    // A moving train's place goes to both; a value that is not a number
+    // goes to nobody.
+    s.publish_train(9, 1, 3.25, 6.0);
+    s.publish_train(9, 1, f64::NAN, 6.0);
+    let sent = s.drain();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|(_, m)| *m
+        == ToClient::Train {
+            train: 9,
+            track: 1,
+            u: 3.25,
+            speed: 6.0
+        }));
+}

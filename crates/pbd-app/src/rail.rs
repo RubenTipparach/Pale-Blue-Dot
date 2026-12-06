@@ -1,7 +1,9 @@
 //! The railway in the app (`land-transport` design 15 to 24): track laid
 //! cell by cell from the pack, cars set down on it, boarded, driven on
-//! steam, stoked and filled, coupled and uncoupled, and kept as records on
-//! the durable path.
+//! steam, fed from the coal cart and filled, coupled and uncoupled, two
+//! tracks joined, and kept as records on the durable path. Its smoke, lamp
+//! and sound are `fx`; what a joined player is sent and shown is `net`
+//! (design 26 to 34).
 //!
 //! The rules are `pbd_core::rail`'s: what may be laid (`Track::extended`),
 //! where the rail runs (`Line`), how a train steps, couples and uncouples
@@ -35,7 +37,7 @@ use pbd_core::locale::{Localized, tr, tr_with};
 use pbd_core::missions::{Happened, Kind as MissionKind};
 use pbd_core::rail::RailSettings;
 use pbd_core::rail::span::{self, Buf};
-use pbd_core::rail::track::{self, Line, TRACK_SCHEMA, Track};
+use pbd_core::rail::track::{self, Line, TRACK_KIND, TRACK_SCHEMA, Track};
 use pbd_core::rail::train::{self, Car, CarKind, Met, TRAIN_KIND, TRAIN_SCHEMA, Train};
 use pbd_core::records::Author;
 use pbd_core::roads;
@@ -158,6 +160,8 @@ pub struct Rails {
     platforms_in_s: f32,
     /// Seconds until "No steam" may be said again.
     quiet_s: f32,
+    /// Seconds until the held dig button shovels again.
+    shovel_in_s: f32,
 }
 
 /// The dig button is the railway's this frame: the look is on a car, or
@@ -216,6 +220,8 @@ struct PropRow {
 }
 
 mod capture;
+pub mod fx;
+pub mod net;
 pub use capture::CaptureRow;
 
 pub struct RailPlugin;
@@ -224,9 +230,20 @@ impl Plugin for RailPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Rails>()
             .init_resource::<RailClaim>()
+            .init_resource::<fx::RailFx>()
+            .init_resource::<fx::RailLamps>()
+            .init_resource::<net::RailNet>()
             .add_systems(
                 Update,
-                (load, claim, use_rail, lay_and_take_up)
+                (
+                    load,
+                    claim,
+                    use_rail,
+                    lay_and_take_up,
+                    footplate,
+                    net::publish,
+                    fx::run,
+                )
                     .chain()
                     .after(crate::vehicles::place::spawn_fleet)
                     .run_if(crate::world_open),
@@ -260,6 +277,23 @@ fn settings() -> &'static RailSettings {
     RailSettings::shipped()
 }
 
+/// Whether this game is joined to another's world: the host owns the
+/// railway there, and this game is shown it (design 33).
+fn joined_game(world: &World) -> bool {
+    world
+        .get_resource::<WorldSave>()
+        .is_some_and(WorldSave::joined)
+}
+
+/// Refused on a joined game: only the host changes the railway.
+fn host_only(world: &World) -> Result<(), Localized> {
+    if joined_game(world) {
+        Err(tr("rail.host_only"))
+    } else {
+        Ok(())
+    }
+}
+
 /// The sea's radius, m: what a track's heights are over.
 fn sea_m(world: &World) -> f64 {
     world.get_resource::<crate::sea::Sea>().map_or_else(
@@ -282,6 +316,47 @@ fn ground_at(world: &World, point: DVec3) -> f64 {
     ground_under(
         world.get_resource::<PlanetContact>(),
         point + up * PROBE_UP_M,
+    )
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Cells a test says a plant stands on.
+    pub(crate) static TEST_PLANTS: std::cell::RefCell<std::collections::BTreeSet<u32>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+
+/// Whether a plant stands up out of `cell`'s ground: a tree the axe has
+/// not felled, or a cactus (`pbd_core::flora::stands_plant_in`, what the
+/// foliage pass draws there).
+fn plant_on(world: &World, cell: u32) -> bool {
+    #[cfg(test)]
+    if TEST_PLANTS.with(|p| p.borrow().contains(&cell)) {
+        return true;
+    }
+    use pbd_core::gather::{GatherSettings, TREE_KIND, TreeTaken};
+    let Some(fine) = world.get_resource::<crate::planet::PlanetFine>() else {
+        return false;
+    };
+    let Some(record) = fine.set.finest_index_of(cell) else {
+        return false;
+    };
+    let r = &fine.set.finest_records()[record];
+    let axe_logs = world
+        .get_resource::<crate::config::GatherConfig>()
+        .map_or_else(|| GatherSettings::default().axe_logs, |g| g.0.axe_logs);
+    let taken = world
+        .get_resource::<WorldSave>()
+        .and_then(|save| save.records.get(TREE_KIND, u64::from(cell)))
+        .and_then(|r| r.read::<TreeTaken>())
+        .map_or(0, |t| t.logs);
+    let config = crate::planet::terrain_config();
+    pbd_core::flora::stands_plant_in(
+        config.flora.roster(),
+        &config.trees,
+        r.spare[0],
+        r.metadata[1],
+        taken >= axe_logs,
     )
 }
 
@@ -477,6 +552,9 @@ fn write(world: &mut World, id: u64) -> bool {
     else {
         return false;
     };
+    if joined_game(world) {
+        return true;
+    }
     let Some(mut save) = world.get_resource_mut::<WorldSave>() else {
         return true;
     };
@@ -497,8 +575,12 @@ fn track_at(rails: &Rails, cell: u32) -> Option<u64> {
 
 /// Lay a cell of track where the look meets dry ground: on from the end of
 /// the track it is beside, else the first cell of a new track. The good and
-/// the record are written in one line; a refusal keeps the good.
-pub fn lay(world: &mut World, on: DVec3) -> Result<u64, Localized> {
+/// the record are written in one line; a refusal keeps the good. Where the
+/// new end meets another track's end the two are joined (design 28), and
+/// an end cell already beside another track's end joins it for no good.
+/// The track's id, and whether two were joined.
+pub fn lay(world: &mut World, on: DVec3) -> Result<(u64, bool), Localized> {
+    host_only(world)?;
     let s = settings();
     let cell = roads::nearest_key(on.normalize_or(DVec3::Y).as_vec3())
         .ok_or_else(|| track::Refused::NotBeside.text())?;
@@ -521,7 +603,12 @@ pub fn lay(world: &mut World, on: DVec3) -> Result<u64, Localized> {
             let grew = next.len() > old.len();
             (next, grew)
         }
-        (None, Some(_)) => return Err(track::Refused::Taken.text()),
+        (None, Some(id)) => {
+            return match join_ends(world, id)? {
+                Some(kept) => Ok((kept, true)),
+                None => Err(track::Refused::Taken.text()),
+            };
+        }
         (None, None) => {
             let id = world
                 .get_resource::<WorldSave>()
@@ -540,6 +627,22 @@ pub fn lay(world: &mut World, on: DVec3) -> Result<u64, Localized> {
             )
         }
     };
+    if takes_good {
+        // No track through a tree or a cactus (design 37), as a building
+        // site is never set out round one.
+        if plant_on(world, cell) {
+            return Err(tr("rail.refused.plant"));
+        }
+        // The bed's banks stand on the ground beside the cell too: no
+        // higher over a drop there than over its own (design 36).
+        if let Some(k) = next.cells.iter().position(|c| *c == cell) {
+            let near = sea_m(world) + next.rail_heights(s)[k];
+            let top_of = |beside: u32| cell_top(world, beside, near);
+            if next.bank_at(s, k, &top_of) > f64::from(s.max_bank_m) + 1e-6 {
+                return Err(track::Refused::BankTooHigh.text());
+            }
+        }
+    }
     let mut slots = world.resource::<Hotbar>().0.clone();
     if takes_good && !slots.take_item(Item::Good(Good::RAIL_TRACK), 1) {
         return Err(tr("rail.no_track"));
@@ -561,13 +664,127 @@ pub fn lay(world: &mut World, on: DVec3) -> Result<u64, Localized> {
     if takes_good {
         world.write_message(Did::new(MissionKind::Place, Good::RAIL_TRACK.code(), 1));
     }
-    Ok(id)
+    // A join refused leaves the cell laid and the two tracks apart.
+    match join_ends(world, id) {
+        Ok(Some(kept)) => Ok((kept, true)),
+        Ok(None) => Ok((id, false)),
+        Err(why) => {
+            info!("rail: track {id} not joined: {why:?}");
+            Ok((id, false))
+        }
+    }
+}
+
+/// How far a cell reaches along a track, m, to clear a join of cars.
+const JOIN_CELL_M: f64 = 2.9;
+
+/// Join track `id` to another whose end is across a side of one of its
+/// ends (design 28). The longer keeps its id (the lower id on a tie); the
+/// joined track is written first, then the other marked gone, then the
+/// trains that stood on the other, on their same rail. `None` where no
+/// other track's end meets it; refused as a lay is, or while a car stands
+/// near the join.
+fn join_ends(world: &mut World, id: u64) -> Result<Option<u64>, Localized> {
+    host_only(world)?;
+    let s = settings();
+    let found = {
+        let rails = world.resource::<Rails>();
+        let Some(me) = rails.tracks.get(&id) else {
+            return Ok(None);
+        };
+        rails
+            .tracks
+            .values()
+            .filter(|l| l.track.id != id)
+            .find(|l| !me.track.meets(&l.track).is_empty())
+            .map(|l| (me.track.clone(), l.track.clone()))
+    };
+    let Some((a, b)) = found else {
+        return Ok(None);
+    };
+    let (kept, dropped) = if (b.len(), std::cmp::Reverse(b.id)) > (a.len(), std::cmp::Reverse(a.id))
+    {
+        (b, a)
+    } else {
+        (a, b)
+    };
+    let one = kept.joined(&dropped, s).map_err(track::Refused::text)?;
+    // Which end of each met: the kept track's places did not move.
+    let kept_last = one.base == kept.base;
+    let kept_end = if kept_last {
+        kept.cells[kept.len() - 1]
+    } else {
+        kept.cells[0]
+    };
+    let dropped_last = !roads::neighbours(kept_end).contains(&dropped.cells[0]);
+    let clear = f64::from(s.max_fillet + 1) * JOIN_CELL_M;
+    let rehomed = {
+        let rails = world.resource::<Rails>();
+        let mut moved = Vec::new();
+        for (track, last) in [(&kept, kept_last), (&dropped, dropped_last)] {
+            let Some(laid) = rails.tracks.get(&track.id) else {
+                continue;
+            };
+            let end_s = if last { laid.line.length() } else { 0.0 };
+            for r in rails.trains.values().filter(|r| r.train.track == track.id) {
+                let (lo, hi) = r.train.stretch(&laid.line, s);
+                if (lo - clear..=hi + clear).contains(&end_s) {
+                    return Err(tr("rail.refused.train_there"));
+                }
+                if track.id == dropped.id {
+                    let Some((u, facing)) =
+                        track::rehomed(&dropped, &one, r.train.u, r.train.facing)
+                    else {
+                        return Err(tr("rail.refused.train_there"));
+                    };
+                    let mut t = r.train.clone();
+                    (t.track, t.u, t.facing) = (one.id, u, facing);
+                    moved.push(t);
+                }
+            }
+        }
+        moved
+    };
+    let stored = world
+        .get_resource_mut::<WorldSave>()
+        .is_none_or(|mut save| {
+            save.note_record_kinds(&[(TRACK_KIND, TRACK_SCHEMA), (TRAIN_KIND, TRAIN_SCHEMA)]);
+            let mut records = vec![one.record(), dropped.gone_record()];
+            records.extend(rehomed.iter().map(Train::record));
+            save.store(&Author::Player(0), records).is_some()
+        });
+    if !stored {
+        return Err(tr("rail.unsaved"));
+    }
+    let sea = sea_m(world);
+    let gone = {
+        let mut rails = world.resource_mut::<Rails>();
+        let gone = rails.tracks.remove(&dropped.id).and_then(|l| l.entity);
+        let entity = rails.tracks.get(&one.id).and_then(|l| l.entity);
+        let mut laid = Laid::new(one.clone(), sea);
+        laid.entity = entity;
+        rails.tracks.insert(one.id, laid);
+        for t in rehomed {
+            if let Some(r) = rails.trains.get_mut(&t.id) {
+                r.train = t;
+            }
+        }
+        gone
+    };
+    if let Some(e) = gone
+        && let Ok(e) = world.get_entity_mut(e)
+    {
+        e.despawn();
+    }
+    info!("rail: track {} joined into track {}", dropped.id, one.id);
+    Ok(Some(one.id))
 }
 
 /// Take up the end cell of a track (its last, or its first): the good back
 /// and the record in one line. A loop is opened at its join instead and
 /// gives nothing back. Refused while a train stands there.
 pub fn take_up_cell(world: &mut World, id: u64, at_end: bool) -> Result<(), Localized> {
+    host_only(world)?;
     let s = settings();
     let sea = sea_m(world);
     let Some(old) = world
@@ -650,6 +867,7 @@ pub fn set_down(
     on: DVec3,
     look: DVec3,
 ) -> Result<u64, Localized> {
+    host_only(world)?;
     let s = settings();
     let good = Good::by_code(kind.code()).ok_or_else(|| tr("rail.no_track_here"))?;
     let found = {
@@ -715,6 +933,7 @@ pub fn set_down(
 /// and the record in one line. A wagon is emptied first; a car in the
 /// middle is uncoupled first.
 pub fn take_up_car(world: &mut World, car: u64) -> Result<(), Localized> {
+    host_only(world)?;
     let s = settings();
     let Some((train_id, index)) = train_of(world.resource::<Rails>(), car) else {
         return Ok(());
@@ -824,6 +1043,10 @@ fn claims(world: &mut World) -> bool {
     if !on_foot || world.resource::<Rails>().loaded.is_none() {
         return false;
     }
+    // Aboard, the buttons are the footplate's (design 27 and 31).
+    if world.resource::<Rails>().riding.is_some() {
+        return true;
+    }
     let Some((eye, look)) = eye(world) else {
         return false;
     };
@@ -876,7 +1099,13 @@ fn lay_and_take_up(world: &mut World) {
                 Some((on, false)) => match car {
                     Some(kind) => set_down(world, kind, on, look)
                         .map(|_| tr_with("rail.set_down", &[("car", &kind.name())])),
-                    None => lay(world, on).map(|_| tr("rail.laid")),
+                    None => lay(world, on).map(|(_, joined)| {
+                        if joined {
+                            tr("rail.joined")
+                        } else {
+                            tr("rail.laid")
+                        }
+                    }),
                 },
             };
             match done {
@@ -971,8 +1200,9 @@ pub fn what_f_does(world: &mut World) -> Option<(Act, Target, Localized, Option<
     }
     let (_, feet) = walker_feet(world)?;
     let held = held_good(world);
-    let fuel = held.is_some_and(|g| SteamSettings::shipped().fuel(g).is_some());
-    let water = held == Some(Good::WATER_BUCKET);
+    // On a joined game the host drives, fills and couples; a car is boarded.
+    let joined = joined_game(world);
+    let water = held == Some(Good::WATER_BUCKET) && !joined;
     let rails = world.resource::<Rails>();
     let mut best: Option<(f64, Act, Target, Localized, Option<Localized>)> = None;
     for r in rails.trains.values() {
@@ -1008,7 +1238,7 @@ pub fn what_f_does(world: &mut World) -> Option<(Act, Target, Localized, Option<
             None
         };
         let (act, target, thing, detail) = match coupling {
-            Some(at) if t.speed.abs() < 0.02 => (
+            Some(at) if t.speed.abs() < 0.02 && !joined => (
                 Act::Uncouple,
                 Target::Coupling(t.id, at),
                 t.cars[at].kind.name(),
@@ -1016,9 +1246,8 @@ pub fn what_f_does(world: &mut World) -> Option<(Act, Target, Localized, Option<
             ),
             _ => {
                 let act = match car.kind {
-                    CarKind::TankEngine if fuel => Act::Stoke,
                     CarKind::TankEngine if water => Act::FillTender,
-                    CarKind::TankEngine => Act::DriveTrain,
+                    CarKind::TankEngine if !joined => Act::DriveTrain,
                     _ => Act::BoardTrain,
                 };
                 (
@@ -1052,8 +1281,8 @@ fn offer(world: &mut World) {
     }
 }
 
-/// F with the railway: board or leave a car, stoke or fill an engine,
-/// uncouple a train.
+/// F with the railway: board or leave a car, fill an engine, uncouple a
+/// train.
 fn use_rail(world: &mut World) {
     if world
         .get_resource::<crate::controls::MenuOpen>()
@@ -1082,7 +1311,6 @@ fn use_rail(world: &mut World) {
             board(world, car);
             None
         }
-        (Act::Stoke, Target::Car(car)) => Some(stoke(world, car)),
         (Act::FillTender, Target::Car(car)) => Some(fill(world, car)),
         (Act::Uncouple, Target::Coupling(id, at)) => Some(uncouple(world, id, at)),
         _ => None,
@@ -1143,13 +1371,17 @@ pub fn step_down(world: &mut World) {
     let Some((train_id, i)) = train_of(world.resource::<Rails>(), riding.car) else {
         return;
     };
+    let joined = joined_game(world);
     let pose = {
         let mut rails = world.resource_mut::<Rails>();
         let Some(r) = rails.trains.get_mut(&train_id) else {
             return;
         };
-        r.train.speed = 0.0;
-        r.still_s = None;
+        // The host's train is not this game's to stop.
+        if !joined {
+            r.train.speed = 0.0;
+            r.still_s = None;
+        }
         let t = r.train.clone();
         let Some(laid) = rails.tracks.get(&t.track) else {
             return;
@@ -1205,36 +1437,109 @@ fn with_tender(
     Ok(said)
 }
 
-/// Stoke an engine with the fuel in hand: as much of the stack as its
-/// firebox takes.
-pub fn stoke(world: &mut World, car: u64) -> Result<Localized, Localized> {
+/// One shovel stroke on the footplate of engine `car` (design 27): a piece
+/// of fuel from the coal cart, the freight car coupled next to it, into
+/// its firebox. The cart's hold and the train are written together, the
+/// hold first.
+pub fn shovel(world: &mut World, car: u64) -> Result<(), Localized> {
+    use crate::vehicles::hold;
+    use pbd_core::vehicle::hold::{HOLD_KIND, HOLD_SCHEMA, Hold};
+    host_only(world)?;
+    let s = settings();
     let now = now_s(world);
-    let Some(stack) = world.resource::<Hotbar>().0.held() else {
-        return Err(tr("rail.no_fuel"));
+    let (train_id, i) =
+        train_of(world.resource::<Rails>(), car).ok_or_else(|| tr("rail.unsaved"))?;
+    let mut t = world.resource::<Rails>().trains[&train_id].train.clone();
+    let mut tender = t.cars[i].tender.unwrap_or_default();
+    let carts: Vec<u64> = t.coal_carts(i).into_iter().map(|k| t.cars[k].id).collect();
+    let size = CarKind::Wagon.spec(s).hold;
+    let mut holds: Vec<Hold> = carts
+        .iter()
+        .map(|id| match world.get_resource::<WorldSave>() {
+            Some(save) => hold::read_sized(save, *id, size),
+            None => Hold::sized(size),
+        })
+        .collect();
+    let (k, _) = train::shovel(&mut tender, &mut holds, SteamSettings::shipped(), now)
+        .map_err(train::NoStroke::text)?;
+    t.cars[i].tender = Some(tender);
+    let stored = world
+        .get_resource_mut::<WorldSave>()
+        .is_none_or(|mut save| {
+            save.note_record_kinds(&[(HOLD_KIND, HOLD_SCHEMA), (TRAIN_KIND, TRAIN_SCHEMA)]);
+            save.store(
+                &Author::Player(0),
+                vec![hold::record(carts[k], &holds[k]), t.record()],
+            )
+            .is_some()
+        });
+    if !stored {
+        return Err(tr("rail.unsaved"));
+    }
+    if let Some(r) = world.resource_mut::<Rails>().trains.get_mut(&train_id) {
+        r.train.cars[i].tender = Some(tender);
+    }
+    world.write_message(Did::new(MissionKind::Drive, "tank-engine", 1));
+    Ok(())
+}
+
+/// On an engine's footplate (design 27 and 31): the dig button shovels
+/// from the coal cart, again and again while it is held, and the place
+/// button blows the whistle.
+fn footplate(world: &mut World) {
+    let dt = world.get_resource::<Time>().map_or(0.0, |t| t.delta_secs());
+    let free = world
+        .get_resource::<WalkingState>()
+        .is_some_and(|w| w.active && (w.captured || w.scripted))
+        && !world
+            .get_resource::<crate::controls::MenuOpen>()
+            .is_some_and(|m| m.0);
+    let engine = world.resource::<Rails>().riding.and_then(|r| {
+        let rails = world.resource::<Rails>();
+        let (id, i) = train_of(rails, r.car)?;
+        let t = &rails.trains[&id].train;
+        (t.cars[i].kind == CarKind::TankEngine).then_some((r.car, t.cars[i]))
+    });
+    let buttons = world.get_resource::<ButtonInput<MouseButton>>().map(|b| {
+        (
+            b.pressed(MouseButton::Left),
+            b.just_pressed(MouseButton::Left),
+            b.just_pressed(MouseButton::Right),
+        )
+    });
+    let (Some((car, engine)), Some((dig, dig_now, place)), true) = (engine, buttons, free) else {
+        world.resource_mut::<Rails>().shovel_in_s = 0.0;
+        return;
     };
-    let Item::Good(good) = stack.item else {
-        return Err(tr("rail.no_fuel"));
-    };
-    with_tender(world, car, |tender, slots| {
-        let steam = SteamSettings::shipped();
-        let count = (1..=stack.count)
-            .rev()
-            .find(|&n| {
-                let mut tried = *tender;
-                tried.stoke(steam, good, n, now)
-            })
-            .ok_or_else(|| tr("rail.firebox_full"))?;
-        tender.stoke(steam, good, count, now);
-        if !slots.take_item(Item::Good(good), count) {
-            return Err(tr("rail.no_fuel"));
+    if place {
+        let now = now_s(world);
+        if engine.tender.is_some_and(|t| t.steaming(now)) {
+            world.resource_mut::<fx::RailFx>().whistles.push(car);
+        } else {
+            say(world, &tr("rail.whistle_no_steam"));
         }
-        Ok(tr("rail.stoked"))
-    })
+    }
+    let due = {
+        let mut rails = world.resource_mut::<Rails>();
+        rails.shovel_in_s = (rails.shovel_in_s - dt).max(0.0);
+        let due = dig && (dig_now || rails.shovel_in_s == 0.0);
+        if due {
+            rails.shovel_in_s = settings().shovel_every_s;
+        }
+        due
+    };
+    if due {
+        match shovel(world, car) {
+            Ok(()) => world.resource_mut::<fx::RailFx>().shovels.push(car),
+            Err(why) => say(world, &why),
+        }
+    }
 }
 
 /// Pour the water bucket in hand into an engine's tank: the empty bucket
 /// comes back.
 pub fn fill(world: &mut World, car: u64) -> Result<Localized, Localized> {
+    host_only(world)?;
     let now = now_s(world);
     with_tender(world, car, |tender, slots| {
         if !tender.fill(SteamSettings::shipped(), 1, now) {
@@ -1254,6 +1559,7 @@ pub fn fill(world: &mut World, car: u64) -> Result<Localized, Localized> {
 /// its own, written first, so a crash between the two lines leaves no car
 /// in neither (`train::trains` keeps a car named twice with the longer).
 pub fn uncouple(world: &mut World, id: u64, at: usize) -> Result<Localized, Localized> {
+    host_only(world)?;
     let s = settings();
     let parts = {
         let rails = world.resource::<Rails>();
@@ -1290,6 +1596,9 @@ pub fn uncouple(world: &mut World, id: u64, at: usize) -> Result<Localized, Loca
 /// under `id`. The merged record is written before the other's is marked
 /// gone.
 pub fn couple(world: &mut World, id: u64, other: u64) -> bool {
+    if joined_game(world) {
+        return false;
+    }
     let s = settings();
     let merged = {
         let rails = world.resource::<Rails>();
@@ -1340,6 +1649,12 @@ pub fn run(world: &mut World) {
 /// [`run`], for `dt` seconds.
 pub fn step_all(world: &mut World, dt: f64) {
     if dt <= 0.0 || world.resource::<Rails>().loaded.is_none() {
+        return;
+    }
+    // A joined game steps nothing: it follows what the host sends.
+    if joined_game(world) {
+        net::follow(world, dt);
+        carry(world);
         return;
     }
     let s = settings();

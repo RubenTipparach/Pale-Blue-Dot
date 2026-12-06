@@ -1,6 +1,6 @@
 //! `land-transport` tasks 3.6, 3.7 and 3.9: the railway on a bare world. Track
 //! laid and taken up with its good, a train and its loaded wagon through a
-//! save, stoking and filling, coupling and uncoupling, a driven train, and
+//! save, shovelling from the coal cart and filling, coupling and uncoupling, a driven train, and
 //! a save from before the railway unchanged.
 
 use super::*;
@@ -96,7 +96,7 @@ fn track_is_laid_refused_and_taken_up_with_its_good() {
     world.resource_mut::<Rails>().loaded = Some(0);
     hold_good(&mut world, 0, Good::RAIL_TRACK, 3);
     let (cell, on) = a_cell(&world);
-    let id = lay(&mut world, on).expect("the first cell of a new track");
+    let (id, _) = lay(&mut world, on).expect("the first cell of a new track");
     assert_eq!(count(&world, Good::RAIL_TRACK), 2, "one good laid");
     {
         let rails = world.resource::<Rails>();
@@ -230,13 +230,34 @@ fn a_track_and_a_loaded_train_survive_a_reopening() {
         };
         let behind = along(&world, track, lo - 2.5);
         wagon = set_down(&mut world, CarKind::Wagon, behind, look).unwrap();
+        // The freight car next to the engine is its coal cart: the fuel
+        // is shovelled from its hold, not from the pack (design 27).
         hold_good(&mut world, 2, Good::COAL, 4);
-        assert_eq!(stoke(&mut world, engine), Ok(tr("rail.stoked")));
+        {
+            let mut slots = world.resource::<Hotbar>().0.clone();
+            let mut save = world.resource_mut::<WorldSave>();
+            let mut hold = crate::vehicles::hold::read_sized(&save, wagon, settings().wagon.hold);
+            shift(&mut slots, &mut hold, Place::Carried(2), Place::Hold(0), 4);
+            assert!(crate::vehicles::hold::store(
+                &mut save, wagon, &hold, &slots
+            ));
+            world.resource_mut::<Hotbar>().0 = slots;
+        }
+        assert_eq!(shovel(&mut world, engine), Ok(()));
+        assert_eq!(shovel(&mut world, engine), Ok(()));
+        {
+            let save = world.resource::<WorldSave>();
+            let hold = crate::vehicles::hold::read_sized(save, wagon, settings().wagon.hold);
+            assert_eq!(
+                hold.get(0),
+                Some(Stack::new(Item::Good(Good::COAL), 2)),
+                "two strokes took two from the coal cart"
+            );
+        }
         hold_good(&mut world, 3, Good::WATER_BUCKET, 1);
         assert_eq!(fill(&mut world, engine), Ok(tr("rail.filled")));
         assert_eq!(count(&world, Good::BUCKET), 1, "the empty bucket back");
         assert_eq!(count(&world, Good::WATER_BUCKET), 0);
-        assert!(count(&world, Good::COAL) < 4, "the fuel left the pack");
         {
             let mut slots = world.resource::<Hotbar>().0.clone();
             slots.set(8, Some(Stack::new(Item::Good(Good::LOG), 30)));
@@ -506,4 +527,347 @@ fn the_capture_row_is_a_track_with_the_three_cars_coupled() {
     let save = world.resource::<WorldSave>();
     assert_eq!(track::tracks(&save.records).len(), 1);
     assert_eq!(train::trains(&save.records).len(), 1);
+}
+
+/// The cell `k` along a straight line from the test's cell, and its
+/// middle on the ground.
+fn line_cell(world: &World, k: usize) -> DVec3 {
+    let cell = flat_track(1, k + 2).cells[k];
+    let up = roads::centre(cell).unwrap().as_dvec3();
+    up * ground_at(world, up * sea_m(world))
+}
+
+/// Task 3.15: an engine with no freight car next to it cannot be fed, and
+/// says so; one whose coal cart is empty says that. Nothing is taken from
+/// the pack either way.
+#[test]
+fn an_engine_without_a_coal_cart_is_not_fed() {
+    let mut world = world_with(WorldSave::memory_only());
+    let track = with_track(&mut world, 14);
+    hold_good(&mut world, 0, Good::by_code("tank-engine").unwrap(), 1);
+    hold_good(&mut world, 1, Good::by_code("wagon").unwrap(), 1);
+    hold_good(&mut world, 2, Good::COAL, 4);
+    let look = {
+        let line = &world.resource::<Rails>().tracks[&track].line;
+        line.at(line.on(20.0)).1
+    };
+    let at = along(&world, track, 20.0);
+    let engine = set_down(&mut world, CarKind::TankEngine, at, look).unwrap();
+    assert_eq!(
+        shovel(&mut world, engine),
+        Err(tr("rail.needs_coal_cart")),
+        "no coal cart"
+    );
+    let lo = {
+        let rails = world.resource::<Rails>();
+        let r = rails.trains.values().next().unwrap();
+        r.train.stretch(&rails.tracks[&track].line, settings()).0
+    };
+    let behind = along(&world, track, lo - 2.5);
+    set_down(&mut world, CarKind::Wagon, behind, look).unwrap();
+    assert_eq!(
+        shovel(&mut world, engine),
+        Err(tr("rail.coal_cart_empty")),
+        "an empty coal cart"
+    );
+    assert_eq!(count(&world, Good::COAL), 4, "the pack is not the tender");
+}
+
+/// Task 3.20: a train saved before the coal cart, an engine alone with a
+/// fire and water in it, opens with its fire and its steam and nothing
+/// reset.
+#[test]
+fn an_engine_saved_with_a_fire_keeps_it() {
+    let root = temp_root("fire");
+    let slot = crate::saves::create(&root, "Fire", 5).unwrap();
+    let tender = pbd_core::steam::Tender {
+        fuel_s: 640.0,
+        water_s: 900.0,
+        at_s: 0.0,
+    };
+    {
+        let mut world = world_with(WorldSave::open(root.clone(), slot.clone()));
+        let track = with_track(&mut world, 12);
+        let line = world.resource::<Rails>().tracks[&track].line.clone();
+        let mut car = Car::new(71, CarKind::TankEngine);
+        car.tender = Some(tender);
+        let t = Train::of_car(70, track, car, &line, 14.0, 1.0);
+        let mut save = world.resource_mut::<WorldSave>();
+        save.note_record_kinds(&[(TRAIN_KIND, TRAIN_SCHEMA)]);
+        assert!(save.store(&Author::Player(0), vec![t.record()]).is_some());
+        save.drain();
+    }
+    let listed = crate::saves::list(&root);
+    let mut world = world_with(WorldSave::open(root.clone(), listed[0].clone()));
+    let lines = world.resource::<WorldSave>().records.iter().count();
+    load(&mut world);
+    let rails = world.resource::<Rails>();
+    let t = &rails.trains[&70].train;
+    assert_eq!(t.cars[0].tender, Some(tender), "the fire as it was");
+    assert!(t.steaming(1.0), "and it steams");
+    assert_eq!(
+        world.resource::<WorldSave>().records.iter().count(),
+        lines,
+        "opening wrote nothing"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Task 3.16: a cell laid between two tracks' ends makes them one track.
+/// The longer keeps its id, the car on the other stays where it stood on
+/// its same rail, and the one track and its train are there when the
+/// world is opened again.
+#[test]
+fn two_tracks_joined_are_one_through_a_reopening() {
+    let root = temp_root("join");
+    let slot = crate::saves::create(&root, "Join", 9).unwrap();
+    let (kept, stood);
+    {
+        let mut world = world_with(WorldSave::open(root.clone(), slot.clone()));
+        world.resource_mut::<Rails>().loaded = Some(0);
+        // Ten cells, a gap of one, then eight more, level with the
+        // ground of the cell between them.
+        let gap = line_cell(&world, 10);
+        let top = (gap.length() - sea_m(&world)) as f32;
+        let cells = flat_track(1, 19).cells;
+        let (a, b) = (1, 2);
+        let sea = sea_m(&world);
+        for (id, run) in [(a, &cells[..10]), (b, &cells[11..])] {
+            let mut t = Track::start(id, run[0], top).unwrap();
+            for cell in &run[1..] {
+                t = t.extended(settings(), *cell, top, true).unwrap();
+            }
+            let mut save = world.resource_mut::<WorldSave>();
+            save.note_record_kinds(&[(TRACK_KIND, TRACK_SCHEMA)]);
+            assert!(save.store(&Author::Player(0), vec![t.record()]).is_some());
+            world
+                .resource_mut::<Rails>()
+                .tracks
+                .insert(id, Laid::new(t, sea));
+        }
+        assert_ne!(a, b);
+        assert_eq!(world.resource::<Rails>().tracks.len(), 2);
+        // A freight car at the short track's far end.
+        hold_good(&mut world, 1, Good::by_code("wagon").unwrap(), 1);
+        let (at, look) = {
+            let line = &world.resource::<Rails>().tracks[&b].line;
+            let s = line.on(line.length() - 4.0);
+            (line.at(s).0, line.at(s).1)
+        };
+        let wagon = set_down(&mut world, CarKind::Wagon, at, look).unwrap();
+        let pose = |world: &World| {
+            let rails = world.resource::<Rails>();
+            let r = rails
+                .trains
+                .values()
+                .find(|r| r.train.cars[0].id == wagon)
+                .unwrap();
+            let line = &rails.tracks[&r.train.track].line;
+            (r.train.track, r.train.pose(0, line, settings()).at)
+        };
+        let before = pose(&world);
+        assert_eq!(before.0, b);
+        hold_good(&mut world, 0, Good::RAIL_TRACK, 5);
+        let on = line_cell(&world, 10);
+        let (id, joined) = lay(&mut world, on).expect("the cell between");
+        assert!(joined, "the two ends met");
+        assert_eq!(id, a, "the longer keeps its id");
+        assert_eq!(count(&world, Good::RAIL_TRACK), 4, "one good for the cell");
+        let rails = world.resource::<Rails>();
+        assert_eq!(rails.tracks.len(), 1);
+        assert_eq!(rails.tracks[&a].track.len(), 19);
+        let after = pose(&world);
+        assert_eq!(after.0, a, "the car is on the one track");
+        assert!(
+            after.1.distance(before.1) < 0.6,
+            "where it stood: {} m off",
+            after.1.distance(before.1)
+        );
+        kept = a;
+        stood = after.1;
+        world.resource_mut::<WorldSave>().drain();
+    }
+    let listed = crate::saves::list(&root);
+    let mut world = world_with(WorldSave::open(root.clone(), listed[0].clone()));
+    load(&mut world);
+    let rails = world.resource::<Rails>();
+    assert_eq!(rails.tracks.len(), 1, "one track");
+    assert_eq!(rails.tracks[&kept].track.len(), 19);
+    assert_eq!(rails.trains.len(), 1);
+    let r = rails.trains.values().next().unwrap();
+    assert_eq!(r.train.track, kept);
+    let at = r.train.pose(0, &rails.tracks[&kept].line, settings()).at;
+    assert!(at.distance(stood) < 1e-3, "the car where it was left");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Task 3.19: a joined game is shown the host's railway and writes none
+/// of it. The records it is sent become its tracks and trains, a line
+/// from the host places a train and it is carried on at that speed, and
+/// laying, feeding and filling are refused.
+#[test]
+fn a_joined_game_follows_the_hosts_train_and_writes_nothing() {
+    let mut save = WorldSave::memory_only();
+    save.join_remote();
+    let mut world = world_with(save);
+    world.resource_mut::<Rails>().loaded = Some(0);
+    let t = flat_track(1, 16);
+    let line = Line::of(&t, settings(), sea_m(&world));
+    let mut car = Car::new(71, CarKind::TankEngine);
+    car.tender = Some(pbd_core::steam::Tender {
+        fuel_s: 900.0,
+        water_s: 900.0,
+        at_s: 0.0,
+    });
+    let train = Train::of_car(70, 1, car, &line, 14.0, 1.0);
+    {
+        let mut save = world.resource_mut::<WorldSave>();
+        save.take_remote_record(t.record());
+        save.take_remote_record(train.record());
+    }
+    net::follow(&mut world, 1.0 / 60.0);
+    {
+        let rails = world.resource::<Rails>();
+        assert_eq!(rails.tracks.len(), 1, "the host's track");
+        assert_eq!(rails.trains.len(), 1, "the host's train");
+        assert!((rails.trains[&70].train.u - train.u).abs() < 1e-9);
+    }
+    // The host says where it is and how fast; it is carried on between
+    // the host's lines.
+    let u = line.u_of(line.on(18.0));
+    world
+        .resource_mut::<WorldSave>()
+        .take_remote_train(70, 1, u, 2.0);
+    net::follow(&mut world, 0.5);
+    {
+        let rails = world.resource::<Rails>();
+        let got = &rails.trains[&70].train;
+        let moved = line.s_of(got.u) - 18.0;
+        assert!((moved - 1.0).abs() < 1e-6, "carried on {moved} m");
+        assert!((got.speed * got.facing - 2.0).abs() < 1e-6);
+    }
+    // A record that comes again keeps the train where the host last said.
+    world
+        .resource_mut::<WorldSave>()
+        .take_remote_record(train.record());
+    net::follow(&mut world, 0.0);
+    assert!(
+        (line.s_of(world.resource::<Rails>().trains[&70].train.u) - 19.0).abs() < 1e-6,
+        "the record does not pull it back"
+    );
+    // Nothing is this game's to change.
+    let lines = world.resource::<WorldSave>().records.iter().count();
+    hold_good(&mut world, 0, Good::RAIL_TRACK, 3);
+    let (_, on) = a_cell(&world);
+    assert_eq!(lay(&mut world, on), Err(tr("rail.host_only")));
+    assert_eq!(shovel(&mut world, 71), Err(tr("rail.host_only")));
+    assert_eq!(fill(&mut world, 71), Err(tr("rail.host_only")));
+    assert_eq!(take_up_cell(&mut world, 1, true), Err(tr("rail.host_only")));
+    assert_eq!(count(&world, Good::RAIL_TRACK), 3);
+    assert_eq!(
+        world.resource::<WorldSave>().records.iter().count(),
+        lines,
+        "a joined game wrote nothing"
+    );
+}
+
+/// Tasks 3.17 and 3.18: a chuff for every stretch the wheels turn, the
+/// lamp only from dusk with a fire in the firebox, at the smokebox, and a
+/// puff that leaves small and is gone at the top.
+#[test]
+fn the_engine_chuffs_by_distance_and_its_lamp_burns_at_dusk() {
+    let mut carry = 0.0;
+    let mut n = 0;
+    for _ in 0..600 {
+        n += fx::chuffs(&mut carry, 10.0 / 600.0);
+    }
+    assert_eq!(
+        n,
+        (10.0 / fx::CHUFF_M) as u32,
+        "one chuff each {} m",
+        fx::CHUFF_M
+    );
+    let mut back = 0.0;
+    assert_eq!(
+        fx::chuffs(&mut back, -1.5),
+        2,
+        "running backwards chuffs too"
+    );
+    assert_eq!(fx::chuffs(&mut back, 0.0), 0, "standing, none");
+    let pose = train::CarPose {
+        at: DVec3::Y * 4800.0,
+        forward: DVec3::X,
+        up: DVec3::Y,
+    };
+    assert!(fx::lamp(&pose, true, false).is_none(), "out by day");
+    assert!(
+        fx::lamp(&pose, false, true).is_none(),
+        "out with a dead fire"
+    );
+    let lit = fx::lamp(&pose, true, true).expect("lit at dusk with a fire");
+    let post =
+        pbd_core::light::carried_light(Item::Block(pbd_core::terrain::Material::LanternPost))
+            .unwrap();
+    assert_eq!(lit.colour, post.colour(), "the post lantern's light");
+    assert!((lit.at.x - 2.7).abs() < 1e-3, "on the smokebox door");
+    assert!(
+        fx::chimney(&pose).y > fx::lamp_at(&pose).y,
+        "under the chimney"
+    );
+    assert_eq!(fx::puff_pose(0.0).1, 0.0);
+    assert_eq!(fx::puff_pose(1.0).1, 0.0);
+    assert!(fx::puff_pose(0.6).0 > fx::puff_pose(0.2).0);
+}
+
+/// Design 37: track is not laid through a tree or a cactus. The lay is
+/// refused in plain words and keeps the good; the cell beside it takes
+/// track as before.
+#[test]
+fn track_is_not_laid_through_a_plant() {
+    let mut world = world_with(WorldSave::memory_only());
+    world.resource_mut::<Rails>().loaded = Some(0);
+    hold_good(&mut world, 0, Good::RAIL_TRACK, 3);
+    let (cell, on) = a_cell(&world);
+    TEST_PLANTS.with(|p| p.borrow_mut().insert(cell));
+    assert_eq!(lay(&mut world, on), Err(tr("rail.refused.plant")));
+    assert_eq!(count(&world, Good::RAIL_TRACK), 3, "the good kept");
+    assert!(world.resource::<Rails>().tracks.is_empty());
+    assert!(track::tracks(&world.resource::<WorldSave>().records).is_empty());
+    TEST_PLANTS.with(|p| p.borrow_mut().clear());
+    assert!(lay(&mut world, on).is_ok(), "bare ground takes it");
+}
+
+/// Design 37: a laid track's cells are bare of tufts as a paved cell is,
+/// once the terrain's marks are installed from the save.
+#[test]
+fn a_laid_tracks_cells_are_bare_of_tufts() {
+    let mut world = world_with(WorldSave::memory_only());
+    let id = with_track(&mut world, 6);
+    let cells = world.resource::<Rails>().tracks[&id].track.cells.clone();
+    let config = crate::planet::terrain_config();
+    let save = world.resource::<WorldSave>();
+    let (keys, _held) = crate::roads::paving::install_held(save, config.radius_m);
+    let road_bit = 1u32 << crate::planet::terrain::ROAD_BIT;
+    for cell in cells {
+        assert!(keys.contains(&cell));
+        let c = roads::centre(cell).unwrap();
+        assert!(pbd_core::roads::paving::bare(c), "cell {cell} is bare");
+        let h = pbd_core::column::surface_m(config, c);
+        assert_ne!(crate::planet::surface_code(c, h) & road_bit, 0);
+        assert!(
+            pbd_core::roads::paving::mark_of(cell).is_none(),
+            "no lime line"
+        );
+    }
+}
+
+/// Design 36: a cell is not laid where the ground beside it drops more
+/// than the bank may stand; it keeps the good.
+#[test]
+fn the_bank_rule_counts_the_ground_beside_a_cell() {
+    let s = settings();
+    let t = flat_track(1, 6);
+    let low = t.tops[2] - s.max_bank_m - 0.5;
+    assert!(t.bank_at(s, 2, &|_| Some(low)) > f64::from(s.max_bank_m));
+    assert!(t.bank_at(s, 2, &|_| Some(t.tops[2] - 1.0)) <= f64::from(s.max_bank_m));
 }

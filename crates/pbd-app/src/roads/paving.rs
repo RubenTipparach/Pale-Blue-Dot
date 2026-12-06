@@ -621,7 +621,14 @@ pub fn install_held(
     let (mut marks, _) = marks(save);
     // A construction site's lime line (`building-planner` design 5).
     marks.extend(crate::construction::site_marks(&save.records).0);
-    let keys: HashSet<u32> = marks.keys().chain(built.keys()).copied().collect();
+    let mut keys: HashSet<u32> = marks.keys().chain(built.keys()).copied().collect();
+    // No tufts grow through a laid track either (`land-transport` design
+    // 37): its cells are bare as a paved cell is, and marked as none.
+    keys.extend(
+        pbd_core::rail::track::tracks(&save.records)
+            .into_iter()
+            .flat_map(|t| t.cells),
+    );
     let held = paving::install_held(Some(paving::Installed {
         marks: marks.into_iter().collect(),
         bare: roads::Cleared::new(keys.iter().copied(), radius_m),
@@ -671,7 +678,13 @@ pub fn follow_marks(
             + save
                 .records
                 .of_kind(pbd_core::building::PIECE_RECORD)
-                .count(),
+                .count()
+            // A cell of track laid or taken up bares or frees its ground.
+            + save
+                .records
+                .of_kind(pbd_core::rail::track::TRACK_KIND)
+                .map(|r| r.body.len())
+                .sum::<usize>(),
     );
     let fresh = stamp != shown.installed_for;
     if fresh {

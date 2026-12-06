@@ -178,8 +178,6 @@ pub enum Act {
     DriveTrain,
     /// Step into a coach or a wagon.
     BoardTrain,
-    /// Put the fuel in hand in an engine's firebox (design 20).
-    Stoke,
     /// Pour the water bucket in hand into an engine's tank.
     FillTender,
     /// Part a standing train at the coupling stood beside.
@@ -202,7 +200,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 68] = [
+pub const ACTS: [Row; 67] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -267,7 +265,6 @@ pub const ACTS: [Row; 68] = [
     // The railway: a coupling stood beside, an engine fed from the hand,
     // then a car stepped into.
     row(Act::Uncouple, "uncouple", Reader::Rail),
-    row(Act::Stoke, "stoke", Reader::Rail),
     row(Act::FillTender, "fill_tender", Reader::Rail),
     row(Act::DriveTrain, "drive", Reader::Rail),
     row(Act::BoardTrain, "board", Reader::Rail),

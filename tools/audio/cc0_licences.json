@@ -1884,5 +1884,61 @@
    "814053.mp3"
   ],
   "note": "Freesound's HQ preview (MP3)"
+ },
+ "freesound/623817": {
+  "pack": "623817",
+  "url": "https://freesound.org/people/birdOfTheNorth/sounds/623817/",
+  "licences": [
+   "CC0"
+  ],
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "title": "single steam train chuff",
+  "author": "birdOfTheNorth",
+  "files": [
+   "623817.mp3"
+  ],
+  "note": "Freesound's HQ preview (MP3)"
+ },
+ "freesound/71778": {
+  "pack": "71778",
+  "url": "https://freesound.org/people/Bidone/sounds/71778/",
+  "licences": [
+   "CC0"
+  ],
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "title": "Steam Whistle.mp3",
+  "author": "Bidone",
+  "files": [
+   "71778.mp3"
+  ],
+  "note": "Freesound's HQ preview (MP3)"
+ },
+ "freesound/616533": {
+  "pack": "616533",
+  "url": "https://freesound.org/people/TRP/sounds/616533/",
+  "licences": [
+   "CC0"
+  ],
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "title": "120618 Train, interior, moving clacks rumbles, NYC.mp3",
+  "author": "TRP",
+  "files": [
+   "616533.mp3"
+  ],
+  "note": "Freesound's HQ preview (MP3)"
+ },
+ "freesound/395876": {
+  "pack": "395876",
+  "url": "https://freesound.org/people/jokallset/sounds/395876/",
+  "licences": [
+   "CC0"
+  ],
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "title": "Shoveling coal.wav",
+  "author": "jokallset",
+  "files": [
+   "395876.mp3"
+  ],
+  "note": "Freesound's HQ preview (MP3)"
  }
 }

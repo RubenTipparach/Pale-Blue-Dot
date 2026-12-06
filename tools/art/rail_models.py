@@ -119,6 +119,10 @@ def engine():
     g.bx("lt_glass", 0.02, 0.4, 0.5, -0.82, 2.15, -0.4)
     arched_roof(g, "lt_roof", 1.65, 0.9, 0.14, 2.52)
     g.bx("lt_coal", 0.5, 0.6, 1.2, -2.25, 1.2, 0)
+    # The lamp on the smokebox door (design 30): the light is cast from
+    # its glass, `rail::fx::LAMP`.
+    g.cyl_x("lt_brass", 0.11, 0.2, 2.56, 1.95, 0, 8)
+    g.bx("lt_glass", 0.02, 0.16, 0.16, 2.67, 1.95, 0)
     return g
 
 

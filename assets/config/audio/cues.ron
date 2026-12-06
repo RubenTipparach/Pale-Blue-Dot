@@ -6,6 +6,10 @@
 // effects bus, decoded at load; `stream: true` is read from disk when played).
 (
     cues: {
+        "train_chuff": (volume_db: -5.0, pitch: (0.96, 1.04), cap: 4, full_within_m: 8.0, audible_m: 260.0),
+        "train_whistle": (volume_db: -3.0, cap: 2, full_within_m: 12.0, audible_m: 600.0),
+        "train_wheels": (volume_db: -9.0, cap: 3, full_within_m: 6.0, audible_m: 160.0, looped: true),
+        "shovel_coal": (volume_db: -6.0, pitch: (0.94, 1.06), cap: 2, audible_m: 40.0),
         "airframe_wind": (volume_db: -6.0, cap: 4, full_within_m: 6.0, audible_m: 300.0, looped: true, stream: true),
         "beam_down": (volume_db: -5.0, cap: 1, full_within_m: 10.0, audible_m: 200.0),
         "beam_lift": (volume_db: -4.0, cap: 1, full_within_m: 10.0, audible_m: 200.0),

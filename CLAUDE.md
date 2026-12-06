@@ -979,6 +979,29 @@ which wait for a request.
     water, coupled and uncoupled;
   - a `station` preset in the building planner, lit by lantern blocks;
   - no switches, signals or anything electric. Cars and trucks still wait.
+
+  The rest of the railway (owner, 2026-12-05: "Build the rest of train
+  stuff"), on the same branch (`land-transport` design 26 to 37), unit
+  tested, waiting on the desktop playtest:
+  - three cars and no fourth (owner, 2026-12-05: "3 types of train cars:
+    freight, passenger, locomotive", then "Tank engine is a better name
+    sorry"): they read "Tank engine", "Freight car" and "Passenger car";
+    their ids and saved records are unchanged;
+  - the coal cart (owner, 2026-12-05: "Locomotives require a coal cart to
+    shovel fuel into the loco"): a freight car coupled next to the engine,
+    its hold the fuel, shovelled into the firebox from the footplate; with
+    none the game says "Needs a coal cart" (the reading is a
+    recommendation taken, ask only with screenshots);
+  - two tracks whose ends meet join into one;
+  - smoke from the chimney, a lamp that lights the ground at night, and
+    the chuff, whistle, wheels and shovel sounds;
+  - a Railway branch of the infrastructure missions;
+  - the host's tracks and moving trains shown to a joined player, who may
+    ride and no more (protocol 13; an older build cannot join);
+  - the bed's banks reach the ground beside the track, and track is not
+    laid through a tree or a cactus;
+  - `--lay-rail <cells> <metres>` lays a track and the three cars for a
+    capture still.
 - **Then the age of flight and industry** ("after mass transit we'll get
   into age of flight and mass mining, oil, industrialization, advanced power
   generation"): aircraft (M24), mass mining, oil, industry and the power

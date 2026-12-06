@@ -480,3 +480,218 @@ fn a_span_is_whole_and_finds_its_platforms() {
     }
     assert!(raised.anchor.distance(DVec3::from(line.points[0])) < 1e-9);
 }
+
+/// Design 28: two tracks whose ends meet are one track under the longer
+/// one's id, its places unmoved, the other's cells turned round where it
+/// ran the other way; a train on either stands on the same rail after.
+#[test]
+fn two_tracks_whose_ends_meet_join_and_their_trains_keep_their_places() {
+    let s = settings();
+    let cells = straight_cells(14);
+    let a = laid(&cells[..8], &[0.0; 8]).unwrap();
+    // The other laid toward the first: its last cell is beside a's end.
+    let back: Vec<u32> = cells[8..].iter().rev().copied().collect();
+    let mut b = laid(&back, &[0.0; 6]).unwrap();
+    b.id = 2;
+    assert_eq!(a.meets(&b), vec![(true, true)]);
+    assert!(a.meets(&laid(&cells[10..], &[0.0; 4]).unwrap()).is_empty());
+    let one = a.joined(&b, &s).unwrap();
+    assert_eq!((one.id, one.base, one.cells.as_slice()), (1, 0, &cells[..]));
+    // Joined at the start, the kept track's places do not move.
+    let c = laid(&cells[6..], &[0.0; 8]).unwrap();
+    let mut d = laid(&cells[..6], &[0.0; 6]).unwrap();
+    d.id = 2;
+    let other = c.joined(&d, &s).unwrap();
+    assert_eq!((other.base, other.cells.as_slice()), (-6, &cells[..]));
+    assert_eq!(other.index_of(cells[8]), c.index_of(cells[8]));
+    // A place on the turned track is the same point on the joined one.
+    let (lb, lone) = (Line::of(&b, &s, SEA), Line::of(&one, &s, SEA));
+    let (u, facing) = track::rehomed(&b, &one, 1.25, 1.0).unwrap();
+    assert_eq!(facing, -1.0);
+    assert!((u - 11.75).abs() < 1e-9);
+    assert!(lb.at(lb.s_of(1.25)).0.distance(lone.at(lone.s_of(u)).0) < 0.05);
+    assert_eq!(track::rehomed(&a, &one, 3.5, -1.0), Some((3.5, -1.0)));
+    assert_eq!(track::rehomed(&b, &a, 1.0, 1.0), None);
+    // A join that would bend too sharply is refused as a lay is.
+    let near = roads::neighbours(cells[7]);
+    let sharp = near
+        .iter()
+        .copied()
+        .find(|c| *c != cells[6] && roads::neighbours(*c).contains(&cells[6]))
+        .unwrap();
+    let mut e = Track::start(3, sharp, 0.0).unwrap();
+    e.id = 3;
+    assert_eq!(a.joined(&e, &s), Err(Refused::Sharp));
+}
+
+/// Design 28: the joined track is written, then the other marked gone; a
+/// stop between the two leaves one track in the world, and a train that
+/// names the other is read on the joined one either way.
+#[test]
+fn a_join_reads_as_one_track_however_far_its_writing_got() {
+    let s = settings();
+    let cells = straight_cells(14);
+    let a = laid(&cells[..8], &[0.0; 8]).unwrap();
+    let back: Vec<u32> = cells[8..].iter().rev().copied().collect();
+    let mut b = laid(&back, &[0.0; 6]).unwrap();
+    b.id = 2;
+    let one = a.joined(&b, &s).unwrap();
+    let lb = Line::of(&b, &s, SEA);
+    let on_b = Train::of_car(9, 2, Car::new(5, CarKind::Wagon), &lb, 9.0, 1.0);
+    let before = lb.at(lb.s_of(on_b.u)).0;
+    let mut records = Records::new();
+    records.put(a.record());
+    records.put(b.record());
+    records.put(on_b.record());
+    assert_eq!(train::trains(&records), vec![on_b.clone()]);
+    for step in 0..2 {
+        if step == 0 {
+            records.put(one.record());
+        } else {
+            records.put(b.gone_record());
+        }
+        assert_eq!(track::tracks(&records), vec![one.clone()], "step {step}");
+        let read = train::trains(&records);
+        assert_eq!(read.len(), 1);
+        assert_eq!((read[0].track, read[0].facing), (1, -1.0));
+        let line = Line::of(&one, &s, SEA);
+        assert!(line.at(line.s_of(read[0].u)).0.distance(before) < 0.05);
+    }
+    assert_eq!(track::next_track_id(&records), 3);
+}
+
+/// Design 27: a shovel stroke takes one piece of fuel from the coal cart
+/// next to the engine into its firebox; no cart, no fuel and a full
+/// firebox are each refused and change nothing.
+#[test]
+fn a_shovel_stroke_feeds_the_firebox_from_the_coal_cart() {
+    use crate::inventory::{Item, Stack};
+    use crate::vehicle::hold::Hold;
+    let s = settings();
+    let steam = SteamSettings::shipped();
+    let line = Line::of(&flat_track(14), &s, SEA);
+    let mut t = Train::of_car(1, 1, Car::new(2, CarKind::Coach), &line, 30.0, 1.0);
+    t.cars.push(Car::new(3, CarKind::TankEngine));
+    assert!(
+        t.coal_carts(1).is_empty(),
+        "a passenger car is no coal cart"
+    );
+    t.cars.push(Car::new(4, CarKind::Wagon));
+    t.cars.insert(1, Car::new(5, CarKind::Wagon));
+    assert_eq!(t.coal_carts(2), vec![3, 1], "the one behind first");
+    let coal = Good::by_code("coal").unwrap();
+    let mut tender = t.cars[2].tender.unwrap();
+    let before = tender;
+    assert_eq!(
+        train::shovel(&mut tender, &mut [], steam, 0.0),
+        Err(train::NoStroke::NoCart)
+    );
+    let mut carts = vec![Hold::sized(24), Hold::sized(24)];
+    carts[0].slots[3] = Some(Stack::new(Item::Good(Good::RAIL_TRACK), 5));
+    assert_eq!(
+        train::shovel(&mut tender, &mut carts, steam, 0.0),
+        Err(train::NoStroke::NoFuel)
+    );
+    assert_eq!(tender, before);
+    carts[1].slots[7] = Some(Stack::new(Item::Good(coal), 2));
+    assert_eq!(
+        train::shovel(&mut tender, &mut carts, steam, 0.0),
+        Ok((1, coal))
+    );
+    assert!(tender.steaming(0.0) || tender.left(0.0).0 > 0.0);
+    assert_eq!(carts[1].get(7).map(|s| s.count), Some(1));
+    assert_eq!(
+        train::shovel(&mut tender, &mut carts, steam, 0.0),
+        Ok((1, coal))
+    );
+    assert_eq!(carts[1].get(7), None, "the last piece empties the slot");
+    // A full firebox takes no more and the coal stays.
+    carts[0].slots[0] = Some(Stack::new(Item::Good(coal), 99));
+    let mut strokes = 0;
+    while train::shovel(&mut tender, &mut carts, steam, 0.0).is_ok() {
+        strokes += 1;
+        assert!(strokes < 99, "the firebox fills");
+    }
+    let left = carts[0].get(0).unwrap().count;
+    assert_eq!(
+        train::shovel(&mut tender, &mut carts, steam, 0.0),
+        Err(train::NoStroke::Full)
+    );
+    assert_eq!(carts[0].get(0).unwrap().count, left);
+}
+
+/// Design 36: where the ground drops beside the track or past its end the
+/// bed's banks reach down to it, at every cell and at both ends, and the
+/// bed is closed at an open end.
+#[test]
+fn the_beds_banks_reach_the_lowest_ground_beside_it() {
+    let s = settings();
+    let t = flat_track(8);
+    let line = Line::of(&t, &s, SEA);
+    let level = span::span(&t, &line, &s, SEA, &|_| None);
+    // The ground beside it and past its ends is 2 m lower.
+    let low = t.tops[0] - 2.0;
+    let dropped = span::span(&t, &line, &s, SEA, &|_| Some(low));
+    let lowest = |sp: &span::Span, near: DVec3| -> f64 {
+        sp.bed
+            .positions
+            .iter()
+            .map(|p| sp.anchor + glam::Vec3::from_array(*p).as_dvec3())
+            .filter(|p| p.distance(near) < 6.0)
+            .map(|p| p.length() - SEA)
+            .fold(f64::INFINITY, f64::min)
+    };
+    for at in [0.0, line.length() * 0.5, line.length()] {
+        let near = line.at(at).0;
+        assert!(
+            lowest(&dropped, near) <= f64::from(low) + 1e-3,
+            "the bank reaches the low ground at {at} m: {}",
+            lowest(&dropped, near)
+        );
+        assert!(
+            lowest(&level, near) <= f64::from(t.tops[0]) + 1e-3,
+            "and its own ground where nothing drops"
+        );
+        assert!(
+            lowest(&level, near) > f64::from(low),
+            "no deeper than it must"
+        );
+    }
+    // The end is closed: the bed reaches out past the line's first point.
+    let (start, tangent) = line.at(0.0);
+    let past = dropped
+        .bed
+        .positions
+        .iter()
+        .map(|p| dropped.anchor + glam::Vec3::from_array(*p).as_dvec3())
+        .any(|p| (p - start).dot(tangent) < -0.5);
+    assert!(past, "an end bank past the first sleeper");
+    let bed = &dropped.bed;
+    assert_eq!(bed.positions.len(), bed.normals.len());
+    assert!(bed.normals.iter().all(|n| {
+        let l = glam::Vec3::from_array(*n).length();
+        (l - 1.0).abs() < 1e-3
+    }));
+    // What a lay is held to: the rail over the lowest ground beside it.
+    assert!((t.bank_at(&s, 3, &|_| Some(low)) - t.bank_at(&s, 3, &|_| None) - 2.0).abs() < 1e-6);
+    assert!(t.bank_at(&s, 0, &|_| Some(t.tops[0] + 5.0)) <= t.bank_at(&s, 0, &|_| None) + 1e-9);
+}
+
+/// Design 26: there are three cars and no fourth, their ids are what a
+/// save names, and they read "tank engine", "freight car" and "passenger
+/// car".
+#[test]
+fn there_are_three_cars_and_they_read_as_the_owner_named_them() {
+    assert_eq!(CarKind::ALL.len(), 3);
+    let codes: Vec<&str> = CarKind::ALL.iter().map(|k| k.code()).collect();
+    assert_eq!(
+        codes,
+        ["tank-engine", "coach", "wagon"],
+        "the ids a save names"
+    );
+    let names: Vec<String> = CarKind::ALL
+        .iter()
+        .map(|k| k.name().into_string())
+        .collect();
+    assert_eq!(names, ["tank engine", "passenger car", "freight car"]);
+}
