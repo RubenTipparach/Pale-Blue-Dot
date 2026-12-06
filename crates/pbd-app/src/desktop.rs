@@ -2675,6 +2675,7 @@ pub fn run(args: &[String]) {
                 craft::rebuild_hand_list,
                 craft::collect_hands,
                 craft::paint,
+                craft::space_need_wells,
                 craft::paint_need_counts,
             )
                 .chain()

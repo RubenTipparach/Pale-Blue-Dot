@@ -72,9 +72,10 @@ the same commands as above:
 | file | runs | what it shows |
 | --- | --- | --- |
 | `craft-label-contact-sheet.jpg` | all 10 | The craft row of every run: `--craft bench` x5 and `--craft bench-can` x3 (LOCKED, STONE PICK, the input counts), and the rail yard panel x2 (LOCKED, the counts, OPENS WITH: LAY A LINE). The word drew in 10 of 10. |
-| `craft-label-bench-1.jpg` | bench run 1 | The whole workbench panel: LOCKED, 3/3 and 6/2, STONE PICK, the grid's counts. |
-| `craft-label-bench-can-1.jpg` | bench-can run 1 | The same on the watering can's recipe: 6/4, 2/1. |
-| `craft-label-rail-yard-1.jpg` | yard run 1 | The rail yard panel (`PBD_PLAN_SHOT=give,site:rail-yard,size:0,build:999,dist:28,tilt:35 PBD_YARD_SHOT=panel:200`): LOCKED on a new world, the counts and the line. The wagon's first count runs into the next (`0/194/12`); that is the counts' width, not this bug. |
+| `craft-label-counts-sheet.jpg` | 4 more, after the count fix | The craft row with each input's count given room (`starter-missions` "An input's count has room"): the workbench (6/3, 12/2), the can (12/4, 4/1), the rail yard twice (0/4, 491/12, 0/4, which before ran together as `0/194/12`). |
+| `craft-label-bench-1.jpg` | bench, after the count fix | The whole workbench panel: LOCKED, the inputs' counts, the grid's counts. The line under the row, STONE PICK, is the queue's job (the instrument queues a stone pickaxe half made), not the picked recipe. |
+| `craft-label-bench-can-1.jpg` | bench-can, after the count fix | The same on the watering can's recipe: 12/4, 4/1. |
+| `craft-label-rail-yard-1.jpg` | yard, after the count fix | The rail yard panel (`PBD_PLAN_SHOT=give,site:rail-yard,size:0,build:999,dist:28,tilt:35 PBD_YARD_SHOT=panel:200`): LOCKED on a new world, 0/4, 491/12 and 0/4 apart, the line. |
 | `craft-label-missions-under-tabs.jpg` | 1 | `--menu missions --missions 45 --tree-select bait`: the tree clipped below the tab band, "A chest" stops under the plaques instead of being drawn beneath them. |
 
 ## What these stills do not show, and what looks wrong

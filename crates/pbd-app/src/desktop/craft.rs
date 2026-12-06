@@ -62,6 +62,39 @@ pub(super) fn have_of_need(have: u32, need: u16) -> String {
     format!("{}/{}", have, need)
 }
 
+/// How far a well's count hangs past the well's left edge, native px: the
+/// count sits 1 px in from the bottom-right corner and grows left, and its
+/// outline is 1 px either side, so words wider than the well less those
+/// 2 px hang over the well before it ("0/194/12" at the rail yard).
+pub(super) fn count_overhang(font: &ui_kit::KitFont, words: &str) -> f32 {
+    if words.is_empty() {
+        return 0.0;
+    }
+    (font.width(words) as f32 + 2.0 - slots::SLOT).max(0.0)
+}
+
+/// Give each input well room for its own count: a left margin as wide as
+/// the count hangs past it, so neighbouring counts never run together. The
+/// stone keeps its size; the row spreads. After [`paint`], which sets them.
+pub fn space_need_wells(
+    kit: Res<UiKit>,
+    mut wells: Query<(&Well, &Children, &mut Node)>,
+    counts: Query<&KitText, (With<WellCount>, Changed<KitText>)>,
+) {
+    for (well, children, mut node) in &mut wells {
+        if !matches!(well.role, Role::Need(_)) {
+            continue;
+        }
+        let Some(text) = children.iter().find_map(|c| counts.get(c).ok()) else {
+            continue;
+        };
+        let want = px(count_overhang(&kit.font, text.text.as_str()));
+        if node.margin.left != want {
+            node.margin.left = want;
+        }
+    }
+}
+
 /// An input's count on a station's list (the forge's, the kitchen's), kept
 /// as what is carried of what it takes by [`paint_need_counts`].
 #[derive(Component, Clone, Copy)]
@@ -1684,6 +1717,43 @@ pub fn hover_locked(
 
 #[cfg(test)]
 mod tests {
+
+    /// The screenshot pass, 2026-12-06: the rail yard's "0/194/12". Two
+    /// input wells side by side, each with its margin, never let their
+    /// counts touch, for any have and need up to 99: the right well's count
+    /// starts at or after the left well's right edge and the gap.
+    #[test]
+    fn neighbouring_input_counts_never_run_together() {
+        let mut app = App::new();
+        ui_kit::install_bare(&mut app);
+        let font = &app.world().resource::<UiKit>().font;
+        let gap = 3.0; // the craft row's column gap
+        let mut widest = 0.0f32;
+        for have in [0u32, 4, 9, 19, 99] {
+            for need in [1u16, 2, 12, 19, 99] {
+                let words = have_of_need(have, need);
+                let margin = count_overhang(font, &words);
+                // The right well starts after the left one's 24 px, the gap
+                // and its margin; its count's left edge (outline included)
+                // is its right edge less the words and the 2 px of inset
+                // and outline.
+                let left_edge =
+                    slots::SLOT + gap + margin + slots::SLOT - (font.width(&words) as f32 + 2.0);
+                assert!(
+                    left_edge >= slots::SLOT + gap,
+                    "{words}: its count starts inside the well before it"
+                );
+                widest = widest.max(margin);
+            }
+        }
+        assert!(widest > 0.0, "a long count is given room");
+        assert_eq!(
+            count_overhang(font, "3/3"),
+            0.0,
+            "a short one keeps the row"
+        );
+        assert_eq!(count_overhang(font, ""), 0.0);
+    }
 
     /// An input shows its count, one included; a result or a stack of one
     /// shows none (`pack-tool-slot` decision 1: the stone axe's log).

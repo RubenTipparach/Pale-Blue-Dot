@@ -961,6 +961,33 @@ repro it" (the CRAFT plaque at the bench panel's foot, blank).
   Captures of the workbench and the rail yard panels after the fix, seven
   runs or more, in `docs/screenshots/fixes-2026-12-06/craft-label-*`.
 
+## An input's count has room (screenshot pass, 2026-12-06)
+
+The rail yard's wagon reads "0/194/12": two input counts, "0/19" and
+"4/12", run together. A recipe well's count (`WellCount`) sits at the
+well's bottom-right corner, 1 px in, and grows to the left; the wells are
+24 px apart plus a 3 px gap. A count wider than the well (four kit glyphs
+and their outline are 25 px, against the 23 px left of the corner) hangs
+past the well's left edge and onto the count of the well before it.
+
+- **The fix.** An input well keeps a left margin equal to how far its own
+  count hangs past its left edge (`count_overhang`, from the kit font's
+  width of the words, its outline and the corner inset), set each frame the
+  count changes. The well keeps its 24 px stone and its icon; only the row
+  spreads, and only as far as the longest count needs. It holds for every
+  station drawn from the shared craft row (the pack's hands, the workbench,
+  the carpenter, the power, smelting and yard stations). The forge's and
+  the kitchen's counts are words in their own row, not over a well, and
+  were never crowded.
+- **Not a bug: the line under the row.** The bench's line names the job in
+  its queue ("{recipe} +N WAITING", PICK A RECIPE when idle) above that
+  job's bar, not the recipe picked in the grid. The `--craft bench` and
+  `bench-can` instruments queue a stone pickaxe half made and then pick the
+  iron pickaxe or the can, so STONE PICK over a half bar is right.
+- **Proof.** A test with the kit's font: the counts of two neighbouring
+  wells, laid out with their margins, never overlap for any have/need up to
+  99/99; and a still of the rail yard's panel.
+
 ## No card under the tab strip (screenshot pass, 2026-12-06)
 
 The screenshot pass found the mission tree's "A chest" card drawn under the
