@@ -50,8 +50,8 @@ impl Default for VesselHold {
     fn default() -> Self {
         Self {
             hold: Hold {
-                grip: [0.3, -0.08, -0.7],
-                up: [0.45, -0.05, 1.0],
+                grip: [0.4, -0.1, -0.64],
+                up: [-0.7, -0.05, 1.0],
             },
             breathe_m: 0.003,
             swing_rad: 0.02,

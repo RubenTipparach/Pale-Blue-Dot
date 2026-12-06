@@ -282,10 +282,14 @@ screenshots).
 - **Hung from the fist as the lantern is** (`held::light`'s hold and
   hanging frame): the pickaxe's fist closed on the bail, the bucket under
   it with the eye's up. Unlike the lantern's, the bail runs away from the
-  eye (`held.ron`'s `vessel`: grip (0.3, -0.08, -0.7), bail (0.45,
-  -0.05, 1.0)), so the arm comes up from below as it does for the tools and
-  the water shows over the rim; the lantern's own hold put the sleeve
-  across the whole view (tried in the stills, 2026-12-05). A bucket is **held, not worked**, as a
+  eye (`held.ron`'s `vessel`: grip (0.4, -0.1, -0.64), bail (-0.7,
+  -0.05, 1.0)): carried alone it is in the right hand at the right of the
+  view, the right arm up from the bottom-right corner as the tools' is,
+  gripped from its right side, the water showing over the rim (owner,
+  2026-12-06, on the first stills: "right hand should be holding the pot
+  from the right side, if only one hand carrying", "the right hand is
+  coming from left side in this picture which is wrong"; the lantern's
+  own hold put the sleeve across the whole view). A bucket is **held, not worked**, as a
   light is (`dual-wield` 3c): with a tool in the tool slot it is drawn in
   the left hand and the left button keeps the tool; with none it is in the
   right hand and the fist is put away. It sways with the held lights'
@@ -329,7 +333,10 @@ goods table so no saved code moves.
   `plank`, and a rose at its end, every part one fitted form (the spout
   tapers out of the body, the handle's feet blend into the top). Full, a
   disc of `still_water` shows in the filling hole. Held by its handle as
-  the bucket by its bail, the spout forward and to the inside.
+  the bucket by its bail. The spout runs across the handle (+z in the
+  baked file), so in the right hand it points ahead and to the left, in
+  view and clear of the forearm; mirrored into the left beside a tool it
+  points ahead and to the right.
 - **Its icon:** 16 px pixel art in the bucket icons' palette with the 1 px
   outline of the UI rule, empty and full (the full one with water at its
   mouth and a drop at the rose), by `tools/gen_item_icons.py` beside the

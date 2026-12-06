@@ -30,7 +30,7 @@ one of the settlement set's textures, sampled nearest:
 
 Metres. The origin is where the fist closes on the bail or the handle, x
 along it, y up, z out of the drawing; the vessel hangs under it. A can's
-spout points along -x. Deterministic: fixed numbers, sorted JSON keys.
+spout points along +z, across its handle. Deterministic: fixed numbers, sorted JSON keys.
 """
 
 import math
@@ -227,8 +227,10 @@ def can_handle():
     return m
 
 
-SPOUT = [(-0.04, -0.30, 0.0), (-0.10, -0.27, 0.0), (-0.16, -0.22, 0.0), (-0.21, -0.165, 0.0),
-         (-0.245, -0.125, 0.0)]
+# Across the handle, along +z: held in the right hand with the handle
+# running from the eye, the spout points ahead and to the left, in view.
+SPOUT = [(0.0, -0.30, 0.04), (0.0, -0.27, 0.10), (0.0, -0.22, 0.16), (0.0, -0.165, 0.21),
+         (0.0, -0.125, 0.245)]
 
 
 def spout_path(steps=14):
