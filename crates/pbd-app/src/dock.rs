@@ -218,13 +218,26 @@ impl<'a> Yard<'a> {
         dock::basin_cells(self.preset, plan, &self.laid)
     }
 
-    /// The basin's water, each cell read by `material`.
+    /// The cells under the basin's floor the pump also lifts (design 23).
+    pub fn sump(&self) -> Vec<(u32, u16)> {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        dock::sump_cells(self.preset, plan, &self.laid)
+    }
+
+    /// The basin's water, each cell read by `material`: dry only with the
+    /// holes under its floor dry too (design 23).
     pub fn water(&self, material: &impl Fn(u32, u16) -> Option<Material>) -> Water {
-        Water::of(
+        let basin = Water::of(
             self.basin()
                 .into_iter()
                 .map(|(c, l)| material(c, l).unwrap_or(Material::Stone)),
-        )
+        );
+        let sump = self
+            .sump()
+            .into_iter()
+            .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water))
+            .count();
+        dock::with_sump(basin, sump)
     }
 
     /// Its coping lamps, `(key, layer)`: on the coping's layer.
@@ -464,6 +477,7 @@ pub fn pump(
     let wet = yard
         .basin()
         .into_iter()
+        .chain(yard.sump())
         .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
     let edits: Vec<Edit> = dock::pump(wet, n)
         .into_iter()
@@ -760,8 +774,11 @@ pub fn work_water(
             let rate = dock::pump_rate(rates, drive);
             let per = dock::stroke_cells(yard.laid.basin().len(), rates.hand_strokes_per_layer);
             let n = dock::pumped(rate, dt, carry) + dock::stroked(drive.strokes, per, carry);
+            // The holes under the floor too, the floor's cells first
+            // (design 23).
             let wet = basin
                 .into_iter()
+                .chain(yard.sump())
                 .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
             (dock::pump(wet, n), Material::Air)
         }
@@ -822,10 +839,26 @@ pub fn run_pumps(
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
         };
-        if yard.pump_ready(&builds.pieces).is_err() {
+        let ready = yard.pump_ready(&builds.pieces);
+        if std::env::var_os("PBD_DOCK_WATER").is_some() {
+            // Measurement instrument (design 23): the basin's and the
+            // sump's wet cells by layer, as the tier holds them.
+            let mut cells = yard.basin();
+            cells.extend(yard.sump());
+            let reader = Reader::new(&fine, &save, cells.iter().map(|&(c, _)| c));
+            let mut by: BTreeMap<u16, usize> = BTreeMap::new();
+            for &(c, l) in &cells {
+                if reader.material(c, l).is_some_and(Material::is_water) {
+                    *by.entry(l).or_default() += 1;
+                }
+            }
+            info!("DOCK_WATER {id} {works:?} ready {ready:?} wet by layer {by:?}");
+        }
+        if ready.is_err() {
             continue;
         }
-        let basin = yard.basin();
+        let mut basin = yard.basin();
+        basin.extend(yard.sump());
         let reader = Reader::new(&fine, &save, basin.iter().map(|&(c, _)| c));
         let materials: BTreeMap<(u32, u16), Material> = basin
             .iter()

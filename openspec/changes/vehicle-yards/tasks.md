@@ -160,3 +160,11 @@ judged against what they would cost.
 
 - [x] 22.1 The dock's closed edges and lamps set from the save before any planet is built from it (`dock::prime` in the loading thread, `rebuild_planet` and `create_planet`). Verify: `a_reloaded_dock_has_its_walls_before_the_planet_is_built`, `the_builds_flood_stops_at_a_closed_edge`.
 - [ ] 22.2 Drain, quit and load `yard-cp` again; the basin stays dry. For the desktop session's playtest.
+
+## 23. The mouth's corners, the teal basin, holes under the floor (design 23)
+
+- [x] 23.1 The gate's piece cuts a dock wall's steps on each of the mouth's two slanted corner edges behind its face (`Layout::corner_edges`). Verify: `the_mouths_corners_are_the_two_gate_edges_behind_its_face`, `the_gate_walls_the_mouths_corners`.
+- [x] 23.2 A player building's faces never taken for sea by the water compose (`DryUnderSea`, `field_lit.wgsl` nought alpha). Verify: the still `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070.
+- [x] 23.3 The pump lifts water in holes up to `SUMP_LAYERS` under the floor; the dock is not dry while they hold any. Verify: `the_pump_lifts_the_water_in_holes_under_the_floor`.
+- [x] 23.4 The holes matrix keeps the sea out of a walled, drained basin. Verify: `a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out`.
+- [ ] 23.5 Dig holes in `yard-cp`'s drained basin, drain, reload: no water and no teal. For the desktop session's playtest.

@@ -30,6 +30,15 @@ pub struct LitByField;
 #[derive(Component, Default, Clone, Copy)]
 pub struct LitLikeTerrain;
 
+/// Put beside [`LitLikeTerrain`] on a root whose faces are never taken for
+/// sea by the water compose (`vehicle-yards` design 23): a player's building
+/// stands in a dug, drained dock under the sea's level, where the compose,
+/// which reads a whole alpha as "water may stand here", tinted its dry
+/// floor and walls as deep sea. Its row's `high.w` is one, and its faces
+/// write a nought alpha, as the terrain does over a dry column.
+#[derive(Component, Default, Clone, Copy)]
+pub struct DryUnderSea;
+
 /// Put beside [`LitByField`] on a root whose meshes keep Bevy's own picture,
 /// lit by the scene's lights alone (its key light, its point lights), as an
 /// unextended material draws them: the field only fades them, its
@@ -245,7 +254,8 @@ pub struct SkyShare {
 /// the next. What is the same for every mesh is in [`FieldView`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FieldRow {
-    /// The mesh's bounds in the render frame.
+    /// The mesh's bounds in the render frame; `high.w` one under a
+    /// [`DryUnderSea`] root.
     pub low: Vec4,
     pub high: Vec4,
     /// x how far it has faded out ([`Faded`]); on a town's outside, y how
@@ -547,6 +557,8 @@ struct Slot {
     cap: u32,
     /// The root over a world it takes its sun from ([`Aloft`], [`InOrbit`]).
     aloft: Option<Entity>,
+    /// Under a [`DryUnderSea`] root.
+    dry: bool,
 }
 
 /// What changed this frame, for the render world to write
@@ -841,7 +853,10 @@ fn take_the_field(
         Added<MeshMaterial3d<StandardMaterial>>,
     >,
     roots: Query<(), With<LitByField>>,
-    terrain_like: Query<(), With<LitLikeTerrain>>,
+    (terrain_like, dry_roots): (
+        Query<(), With<LitLikeTerrain>>,
+        Query<(), With<DryUnderSea>>,
+    ),
     (glows, scene_lit): (Query<(), With<GlowsAtNight>>, Query<(), With<SceneLit>>),
     in_orbit: Query<(), With<InOrbit>>,
     aloft: Query<(), With<Aloft>>,
@@ -945,6 +960,9 @@ fn take_the_field(
                 first,
                 cap,
                 aloft: over,
+                dry: std::iter::once(entity)
+                    .chain(parents.iter_ancestors(entity))
+                    .any(|at| dry_roots.contains(at)),
             },
         );
         commands
@@ -1393,7 +1411,7 @@ fn light_from_the_field(
         let (blend, carries) = baked.map_or((0.0, 0.0), |b| (b.blend(now_s), 1.0));
         let mut row = FieldRow {
             low: low.extend(0.0),
-            high: high.extend(0.0),
+            high: high.extend(if slot.dry { 1.0 } else { 0.0 }),
             fade: Vec4::new(
                 gone,
                 blend,

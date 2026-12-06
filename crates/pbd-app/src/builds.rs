@@ -472,6 +472,7 @@ pub fn spawn_plot(
             TownRoot,
             LitByField,
             LitLikeTerrain,
+            crate::field_light::DryUnderSea,
             Transform::from_translation(centre),
             Visibility::default(),
         ))

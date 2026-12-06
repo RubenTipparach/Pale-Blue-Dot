@@ -71,7 +71,8 @@ const CUT_REACH_M: f32 = 40.0;
 
 // One mesh's own row.
 struct Field {
-    // The mesh's bounds in the render frame.
+    // The mesh's bounds in the render frame; high.w one where its faces are
+    // never seen through sea (`DryUnderSea`).
     low: vec4<f32>,
     high: vec4<f32>,
     // x how far it has faded out; on a town's outside (z one) y how far it
@@ -607,6 +608,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     out.color = vec4<f32>(out.color.rgb + BUILD_EDGE * (build_glow * BUILD_EDGE_GAIN), out.color.a);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    // A dry building under the sea's level (`DryUnderSea`, `vehicle-yards`
+    // design 23): a nought alpha, as the terrain writes over a dry column,
+    // so the water compose never takes a drained dock's floor and walls for
+    // sea and tints them its deep colour.
+    if field.high.w > 0.5 {
+        out.color.a = 0.0;
+    }
 #endif
     return out;
 }

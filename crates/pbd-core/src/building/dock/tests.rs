@@ -683,3 +683,78 @@ fn a_built_dock_is_watertight_and_leaks_where_a_wall_is_missing() {
     let leaky = settled_with_wet_coping(Works::Shut, [gate].into_iter().collect());
     assert!(!leaky.dry(), "no wall: the sea leaks in, {leaky:?}");
 }
+
+/// `vehicle-yards` design 23, the owner's holes under the waterline: the
+/// pump lifts the water standing in holes dug under the basin's floor, one
+/// to `SUMP_LAYERS` deep, after the basin's own (deepest last), and the dock
+/// does not read dry while a hole holds water.
+#[test]
+fn the_pump_lifts_the_water_in_holes_under_the_floor() {
+    use crate::building::plan::flat_patch;
+    use crate::building::presets::Presets;
+    use crate::building::shipyard::{lay, plan_cells};
+    let preset = Presets::shipped().yard("shipyard").unwrap().clone();
+    let patch = flat_patch(14);
+    let laid = lay(
+        &preset,
+        &plan_cells(&patch, &preset, patch.keys[0], 0).unwrap(),
+    )
+    .unwrap();
+    let plan = ShipyardPlan {
+        preset: "shipyard".into(),
+        sea: 200,
+        ground: BTreeMap::new(),
+    };
+    let floor = preset.floor(plan.sea);
+    let sump = sump_cells(&preset, &plan, &laid);
+    let basin = basin_cells(&preset, &plan, &laid);
+    assert_eq!(sump.len(), 50 * usize::from(SUMP_LAYERS));
+    assert!(
+        sump.iter()
+            .all(|&(_, l)| l < floor && l + SUMP_LAYERS >= floor)
+    );
+    let keys = laid.basin();
+    // Holes 1 to 3 deep in the middle, at a wall's foot and at a corner
+    // (the first and last basin cells), with the floor's lowest layer wet.
+    let mut wet: Vec<(u32, u16)> = Vec::new();
+    for (k, depth) in [(keys[0], 1u16), (keys[25], 2), (keys[49], 3)] {
+        wet.extend((floor - depth..floor).map(|l| (k, l)));
+    }
+    wet.push((keys[10], floor));
+    let all: BTreeSet<(u32, u16)> = basin.iter().chain(&sump).copied().collect();
+    assert!(
+        wet.iter().all(|c| all.contains(c)),
+        "every hole is the pump's"
+    );
+    // Pumped one by one: the basin's cell first, then the holes top down.
+    let mut left = wet.clone();
+    let mut order = Vec::new();
+    while !left.is_empty() {
+        let next = pump(left.iter().copied(), 1);
+        left.retain(|c| *c != next[0]);
+        order.push(next[0]);
+    }
+    assert_eq!(order[0], (keys[10], floor));
+    assert!(order.windows(2).all(|w| w[0].1 >= w[1].1), "{order:?}");
+    // The water reads: a basin dry but for its holes is not dry, nor full.
+    let dry_basin = Water {
+        wet: 0,
+        cells: basin.len(),
+    };
+    assert!(!with_sump(dry_basin, 6).dry());
+    assert!(!with_sump(dry_basin, 10_000).full());
+    assert!(with_sump(dry_basin, 0).dry());
+    let part = Water {
+        wet: 7,
+        cells: basin.len(),
+    };
+    assert_eq!(
+        with_sump(part, 6),
+        part,
+        "the basin's own water reads as it did"
+    );
+    assert_eq!(
+        state(Works::Drain, with_sump(dry_basin, 6)),
+        State::Draining
+    );
+}

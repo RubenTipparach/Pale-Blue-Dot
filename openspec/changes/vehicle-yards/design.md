@@ -2666,3 +2666,96 @@ Pinned by `a_reloaded_dock_has_its_walls_before_the_planet_is_built` (the
 reopened save's primed edges are every wall and the shut gate) and
 `the_builds_flood_stops_at_a_closed_edge` (the build's flood does not cross
 a closed edge into a drained cell, and does without it).
+
+## 23. The mouth's corners, the teal basin, holes under the floor (owner, 2026-12-05)
+
+The owner, on `docs/screenshots/shipyard-day/07-crane-mode-square.png`:
+"Missing segment, bottom of yard still teal", then "a problem with ocean
+depth" and "You have code that tints underwater blocks". Asked with it: a
+drained dock with holes dug under the sea's level, tested as a matrix.
+
+**The missing segment: the mouth's corners.** Retaken from a scratch copy of
+`saves/yard-cp`, it is there in today's build. The layout (shipyard.rs
+`layout`) gives every edge round the basin to a dock wall or to the gate,
+and `every_edge_round_the_basin_is_a_wall_or_the_gate` already held that,
+corners included. The gap is in what is drawn: the 10 by 5 basin's seaward
+end zigzags (the end cells `(9, 0)`, `(9, 1)`, `(8, 2)`, `(8, 3)`, `(7, 4)`),
+and the two outer rows' end cells meet the mouth on a slant, sides 5 and 1,
+half a cell BEHIND the gate's face. Those two edges are gate edges, so no
+dock wall stood on them, but the gate is one straight slab across the mouth
+on the gate cell's side 0 (12.8 m), and it does not reach back to them: at
+each corner the stepped wall stopped at the last coping edge and the gate
+began half a cell further out, and the ground beyond showed through. The
+water was never at fault there: the gate closes those edges for the rule.
+
+The fix: `Layout::corner_edges` is the gate edges whose middle stands
+behind the gate's face (two, one each side of the gate's row, mirror images
+across it), and the gate's piece, when cut (`cut_yard`, `Part::Gate`),
+finds those two edges on the planet from its own cell and the mouth cell
+across its face and cuts a dock wall's steps on each, solid and walked on
+as any dock wall. They stay gate edges for the water, so nothing about the
+rule changes. First tried as two new `DockWall` pieces: piece ids are by
+shape, so every yard, `yard-cp` included, gained two pieces left to build,
+and an unfinished yard has no pump and no coping lamps (the retaken still
+came back dark, the pump refused `WallsFirst`). Drawn with the gate, no
+save changes and no yard reopens. Pinned by
+`the_mouths_corners_are_the_two_gate_edges_behind_its_face` and
+`the_gate_walls_the_mouths_corners` (the gate cut alone holds a walker out
+of both corners halfway up the dock, at three turns).
+
+**The teal: the water compose tinting dry buildings under the sea's level.**
+Measured on the scratch copy with the pump's instrument (`PBD_DOCK_WATER=1`
+logs each working dock's wet cells by layer, from the tier): the basin from
+its floor (138) to the sea (145) holds no water; 13 cells in holes under
+the floor do (4 at layer 136, 9 at 137), out of sight under the dock's
+floor piece. The terrain's own underwater tint
+(`planet_surface.wgsl`) already follows the column's own water top
+(`column_water_top_m`), so a dry dug column is not tinted. The teal is the
+dock's floor and walls, which are a player building's meshes
+(`builds::spawn_plot`, field-lit): they write a whole alpha like any opaque
+mesh, and the water compose (`water.wgsl`) takes a whole alpha under the
+sea's level as "water may stand here" (`dry-holes` design 10, 83792a73) and
+fogs it with the sea's depth colour, by depth under sea level. The fix: a
+root marked `DryUnderSea` (every player building's) has its field row's
+`high.w` one, and `field_lit.wgsl` writes a nought alpha for it, as the
+terrain does over a dry column. A known limit, recommendation taken (ask
+only with screenshots): a flooded dock's walls under its water lose the
+compose's underwater fog, though the water's own sheet still lies over
+them. The per-column answer for buildings (a building fragment wet only
+where its column holds water over it) is left for when that is seen.
+
+**Holes under the floor: the pump reaches them.** The pump took only the
+basin's cells from the floor to the sea, so water in a hole dug under the
+floor stayed. `dock::sump_cells` is every basin cell from `SUMP_LAYERS`
+(8) under the floor to the floor; the pump takes their water too, after
+the basin's (highest first), and the dock does not read dry while a hole
+holds water (`dock::with_sump`, full still by the basin alone). Solid
+ground there is never touched: only water cells are pumped. In `yard-cp`
+the dock's record says `Drain`, so the 13 cells are lifted once the pump
+works (a hand at it, or a share).
+
+**The rule for holes and the sea.** A closed edge (a built dock wall, the
+shut gate) closes its two columns to water at every layer, from the bed to
+the sky. So no hole dug in or under the basin lets the sea in, wherever it
+runs, as long as every edge round the basin is closed: a tunnel under a
+wall crosses that wall's edge at some layer and is held. Water reaches the
+basin only along a path that crosses an OPEN edge: the gate let open, or a
+wall not yet built or taken down. Holes in the coping under the sea's level
+fill only if they reach the sea some other way, and never cross into the
+basin.
+
+The matrix (`planet_column` water tier,
+`a_drained_dock_with_holes_under_the_waterline_keeps_the_sea_out`), each
+after the build's flood and 64 ticks of the rule: floor holes 1, 2 and 3
+deep, a hole at a wall's foot, a hole at the far corner, a tunnel under the
+sea wall to the sea's column, a coping hole under sea level, and a tunnel
+under the coping wall into the coping: the basin stays dry in every one and
+its columns' records carry no water top (no tint). The same hole with the
+walls open floods and is tinted. The pump's side:
+`the_pump_lifts_the_water_in_holes_under_the_floor` (holes 1 to 3 deep in
+the middle, at a wall's foot and at a corner). The gate's corner on the
+plan is `the_gate_walls_the_mouths_corners`.
+
+Still: `docs/screenshots/shipyard-day/07-crane-mode-fixed.png`, RTX 3070,
+from a scratch copy of `yard-cp` (`--walk --menu crane --time 12 --frames
+1500`), deleted after.

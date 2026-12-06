@@ -274,6 +274,37 @@ pub fn basin_cells(preset: &YardPreset, plan: &ShipyardPlan, laid: &Laid) -> Vec
         .collect()
 }
 
+/// How far under the basin's floor the pump reaches, layers (design 23):
+/// a hole dug in the floor holds water the pump lifts too.
+pub const SUMP_LAYERS: u16 = 8;
+
+/// The cells under the basin's floor the pump also lifts (design 23): every
+/// basin cell from `SUMP_LAYERS` under the floor to the floor (exclusive).
+/// Solid there is ground; only the water in a hole is taken. Not counted in
+/// the basin's own [`Water`]: a dock is full by its basin alone.
+pub fn sump_cells(preset: &YardPreset, plan: &ShipyardPlan, laid: &Laid) -> Vec<(u32, u16)> {
+    let floor = preset.floor(plan.sea);
+    let low = floor.saturating_sub(SUMP_LAYERS);
+    laid.basin()
+        .into_iter()
+        .flat_map(|k| (low..floor).map(move |l| (k, l)))
+        .collect()
+}
+
+/// The basin's water with its sump's (design 23): full by the basin alone,
+/// and dry only with the holes under its floor dry too, so a draining dock
+/// keeps pumping until they are.
+pub fn with_sump(basin: Water, sump_wet: usize) -> Water {
+    if basin.dry() && sump_wet > 0 && basin.cells > 1 {
+        Water {
+            wet: sump_wet.min(basin.cells - 1),
+            cells: basin.cells,
+        }
+    } else {
+        basin
+    }
+}
+
 /// The cells the pump takes next, at most `n` of the `wet` ones: the
 /// highest layer first ("deepest last"), in key order within a layer.
 pub fn pump(wet: impl IntoIterator<Item = (u32, u16)>, n: usize) -> Vec<(u32, u16)> {

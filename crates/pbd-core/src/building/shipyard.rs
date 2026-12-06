@@ -546,6 +546,19 @@ impl Layout {
         out
     }
 
+    /// The mouth's corners (design 23): the gate's edges that stand back
+    /// from its face, where the end cell of a long side meets the mouth on
+    /// a slant. The gate is one straight slab across the mouth and does not
+    /// reach them, so the gate's piece draws a dock wall's steps on each
+    /// (`cut_yard`); they stay the gate's edges for the water.
+    pub fn corner_edges(&self) -> Vec<(Hex, Hex)> {
+        let face = x_of(self.gate) + 3f32.sqrt() / 2.0;
+        self.gate_edges()
+            .into_iter()
+            .filter(|&(c, n)| (x_of(c) + x_of(n)) / 2.0 < face - 0.1)
+            .collect()
+    }
+
     /// The cells a site's ground is read in: the basin and its coping.
     pub fn footprint(&self) -> Vec<Hex> {
         self.basin.iter().chain(&self.coping).copied().collect()

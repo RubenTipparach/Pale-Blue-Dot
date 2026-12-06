@@ -50,6 +50,64 @@ const PUMP_HALF_M: (f32, f32) = (1.1, 1.2);
 const OFFICE_HALF_M: (f32, f32) = (1.3, 1.3);
 
 impl Cutter<'_> {
+    /// The cells of the mouth's two corner edges (design 23) by key: the
+    /// shipped yard's [`shipyard::Layout::corner_edges`], found on the
+    /// planet from the gate's cell (`gate`, centred at `centre`) and the
+    /// mouth cell across its face (`across`): each plan cell's place laid
+    /// on the plane those two span, and the nearest patch cell within four
+    /// steps of the gate taken, if one is within half a cell of it. The
+    /// corners are mirror images across the gate's row, so a chart's mirror
+    /// finds the same two.
+    fn mouth_corners(&self, gate: u32, across: u32, centre: Vec2, layer: u16) -> Vec<(u32, u32)> {
+        let (Some(preset), Some(a)) = (shipyard::shipped(), self.cells.cell(across)) else {
+            return Vec::new();
+        };
+        let layout = shipyard::layout(preset);
+        let ahead = self.plan_y(a.direction, layer).0 - centre;
+        let spacing = ahead.length();
+        if spacing < 1e-3 {
+            return Vec::new();
+        }
+        let ex = ahead / spacing;
+        let ez = Vec2::new(-ex.y, ex.x);
+        let g = crate::building::plan::middle(layout.gate);
+        let place = |h| {
+            let (x, z) = crate::building::plan::middle(h);
+            let k = spacing / 3f32.sqrt();
+            centre + ex * ((x - g.0) * k) + ez * ((z - g.1) * k)
+        };
+        let mut near = vec![gate];
+        let mut seen = std::collections::BTreeSet::from([gate]);
+        for _ in 0..4 {
+            let ring: Vec<u32> = near
+                .iter()
+                .flat_map(|&k| self.cells.neighbours(k))
+                .flatten()
+                .filter(|k| seen.insert(*k))
+                .collect();
+            near.extend(ring);
+        }
+        let find = |h| {
+            let want = place(h);
+            near.iter()
+                .filter_map(|&k| {
+                    let c = self.cells.cell(k)?;
+                    Some((k, self.plan_y(c.direction, layer).0.distance(want)))
+                })
+                .filter(|&(_, d)| d < spacing * 0.5)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(k, _)| k)
+        };
+        layout
+            .corner_edges()
+            .into_iter()
+            .filter_map(|(c, n)| {
+                let (c, n) = (find(c)?, find(n)?);
+                self.cells.adjacent(c, n).then_some((c, n))
+            })
+            .collect()
+    }
+
     pub(super) fn yard(&mut self, cell: u32, across: u32, layer: u16, part: Part) {
         let Some(here) = self.cells.cell(cell) else {
             return;
@@ -172,6 +230,14 @@ impl Cutter<'_> {
                 });
                 self.reach(mid + across_m);
                 self.reach(mid - across_m);
+                // The mouth's corners (design 23): the slanted gate edges
+                // behind the gate's face, which the straight gate does not
+                // reach, take a dock wall's steps, so the basin's end meets
+                // its sides in stone. Drawn with the gate, not as pieces of
+                // their own, so no yard gains a piece to build.
+                for (c, n) in self.mouth_corners(cell, across, centre, layer) {
+                    self.yard(c, n, layer, Part::DockWall);
+                }
             }
             Part::KeelBlock => {
                 let front = toward(self);

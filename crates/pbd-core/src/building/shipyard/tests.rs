@@ -781,3 +781,74 @@ fn every_edge_round_the_basin_is_a_wall_or_the_gate() {
         assert_eq!(edges, built, "turn {turn}");
     }
 }
+
+/// The mouth's corners (design 23, the owner's "missing segment",
+/// 2026-12-05): the gate edges the straight gate does not stand across
+/// (behind its face) are two, one each side of the gate's row and mirror
+/// images across it, and the rest of the gate's edges are on its face or
+/// seaward of it. The gate's piece draws a dock wall's steps on the two.
+#[test]
+fn the_mouths_corners_are_the_two_gate_edges_behind_its_face() {
+    let l = layout(&preset());
+    let face = x_of(l.gate) + 3f32.sqrt() / 2.0;
+    let corners: BTreeSet<(Hex, Hex)> = l.corner_edges().into_iter().collect();
+    assert_eq!(corners.len(), 2, "{corners:?}");
+    for (c, n) in l.gate_edges() {
+        let x = (x_of(c) + x_of(n)) / 2.0;
+        assert_eq!(x < face - 0.1, corners.contains(&(c, n)), "{c:?} -> {n:?}");
+    }
+    let z = middle(l.gate).1;
+    let at = |flip: bool| -> BTreeSet<(i64, i64)> {
+        corners
+            .iter()
+            .map(|&(c, n)| {
+                let (x, q) = middle(c);
+                let (xn, qn) = middle(n);
+                let (q, qn) = if flip {
+                    (2.0 * z - q, 2.0 * z - qn)
+                } else {
+                    (q, qn)
+                };
+                (
+                    ((x + xn) * 50.0).round() as i64,
+                    ((q + qn) * 50.0).round() as i64,
+                )
+            })
+            .collect()
+    };
+    assert_eq!(at(true), at(false), "mirror images across the gate's row");
+}
+
+/// The gate's piece stands a dock wall on each of the mouth's corners
+/// (design 23): cut alone, at three turns, its solids hold a walker out of
+/// both corner edges halfway up the dock, where before only the coping's
+/// ground was.
+#[test]
+fn the_gate_walls_the_mouths_corners() {
+    use crate::building::cut::cut;
+    use glam::Vec3;
+    let kits = crate::building::tests::kits();
+    let p = preset();
+    for turn in [0, 2, 5] {
+        let (patch, pieces) = the_pieces(turn);
+        let cells = Cells::new(&patch);
+        let laid = lay(&p, &plan_cells(&patch, &p, patch.keys[0], turn).unwrap()).unwrap();
+        let gate = pieces.iter().find(|q| part(q) == Part::Gate).unwrap();
+        let Shape::Yard { cell, layer, .. } = gate.shape else {
+            unreachable!()
+        };
+        let c = cut(&cells, cell, &[gate], &kits, &|_| 2.0, 300.0).unwrap();
+        let s = &c.solids;
+        let mid_r = 300.0 + crate::column::layer_altitude((layer + p.basin_layers / 2) as usize);
+        for (a, b) in laid.layout.corner_edges() {
+            let (a, b) = (laid.key(a), laid.key(b));
+            let (e0, e1) = cells.edge(a, b).unwrap();
+            let d = (e0.normalize() + e1.normalize()).normalize();
+            let m = s.frame.local(d * mid_r);
+            assert!(
+                s.holds_in(Vec3::new(m.x, m.y, m.z), 0.5, 0.2),
+                "turn {turn}: corner {a}-{b} open"
+            );
+        }
+    }
+}
