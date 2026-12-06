@@ -646,3 +646,20 @@ The two other mouths of 9.2 (`a_mouth_s_profile`, the last reaches):
 At 17.25 41.75 the fine set's standing water stood at 12 levels from the
 sea to +36 (falls of 2 to 9 m between); on 18 it stands in runs a layer
 apart from the sea up, under one fall of 23 m.
+
+**Stills** (the Mac, M4 Max, GPU; `tools/capture_river_mouths.sh`, a new
+world of each generator at the same place, 11:00):
+`docs/screenshots/rivers-reach-the-sea/mouth-{owner,a,b}-{shore,above}-g17-g18.jpg`.
+The owner's mouth: the staircase of three falls and their pools down the
+canyon is one fall into a channel running down to the bay. Mouth b (17.25
+41.75): five pools stepping down the gorge are one 23 m fall into a pool
+at the sea's level, the rapids above it. The gorge the easing cuts under a
+fall reads as a slot with stone walls; whether it reads well is the
+desktop's to judge in play.
+
+**Frame cost** (the owner's mouth from the shore, the `fast` build on the
+Mac, 20 s held views, 17 and 18 interleaved twice, `--frame-log`): wall
+time p50 33.0 / 32.9 ms on 17 against 33.0 / 33.1 ms on 18, p99 64 to 65
+ms on both: no difference at a mouth (the Mac's window paces this view at
+30 Hz; no GPU pass timings there). Not a release measurement: the perf
+suite on the desktop is owed.

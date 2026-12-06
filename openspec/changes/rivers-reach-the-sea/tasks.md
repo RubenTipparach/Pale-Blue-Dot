@@ -102,7 +102,9 @@
       `settled-g18-*` copies of 17's (10.1, 10.2, 10.5).
 - [x] White water on fast tops, every world (10.3), `water.ron` `rapids`.
 - [x] Tests (10.6).
-- [ ] Stills: the owner's mouth and two others, version 17 against 18,
-      from the shore and from above.
-- [ ] Frame cost at a river mouth.
+- [x] Stills: the owner's mouth and two others, version 17 against 18,
+      from the shore and from above (`mouth-*-g17-g18.jpg`, the Mac, GPU).
+- [x] Frame cost at a river mouth (the Mac, `fast`, 17 against 18: the same).
+- [ ] For the desktop session: `tools/perf_suite.py` on the release build.
+- [ ] Version 17's land digest from the Linux container.
 - [ ] For the desktop session's playtest: a new world's mouths walked.

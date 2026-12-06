@@ -22,9 +22,9 @@ EXE=target/fast/pbd-app
 # 180 east, 270 south), measured off the fine set (`a_mouth_s_water`).
 mouth_at() {
   case $1 in
-    owner) echo "13.620 8.303 130" ;;
-    a) echo "${MOUTH_A:--50.25 -22.25 90}" ;;
-    b) echo "${MOUTH_B:-17.25 41.75 90}" ;;
+    owner) echo "13.620 8.303 315" ;;
+    a) echo "${MOUTH_A:--50.25 -22.25 27}" ;;
+    b) echo "${MOUTH_B:-17.25 41.75 113}" ;;
     *) echo "unknown mouth $1" >&2; return 1 ;;
   esac
 }
@@ -32,7 +32,7 @@ view_args() {
   local lat=$1 lon=$2 yaw=$3 view=$4
   case $view in
     shore) echo "--walk --at $lat $lon --yaw $yaw --pitch 6" ;;
-    above) echo "--view column --at $lat $lon --height 45 --yaw $yaw --pitch -50" ;;
+    above) echo "--fly --at $lat $lon --height 45 --yaw $yaw --pitch -50" ;;
     *) echo "unknown view $view" >&2; return 1 ;;
   esac
 }
