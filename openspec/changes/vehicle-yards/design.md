@@ -2594,6 +2594,38 @@ pieces, here the staging's upright ladders that 28f5e4ee added to the yard
 (design 20), which the older `yard-cp` save has not built. They are
 expected, not a bug, and go once those pieces are built.
 
+## 21c. The gantry stands square (owner, 2026-12-05)
+
+The owner, on `docs/screenshots/shipyard-day/07-crane-mode-day.png`: "The
+gantry should be parallel. They shouldn't be out of sync like that", then
+"Beam should never be diagonal. No functional reason".
+
+**How it worked.** `Yard::gantry_feet` set each foot on its own rail row
+by the plan's `x` (`plan::middle`), interpolated between that row's cells.
+The two rail rows are six plan rows apart, and the chart does not lay a
+plan row's `x` level across rows on the ground: measured on `saves/yard-cp`
+(a test reading a scratch copy), the rails themselves are parallel (0.03
+degrees apart) but the feet stood a constant 2.65 m apart along the dock at
+every place, so the beam ran diagonally across the basin.
+
+**How it works now.** The gantry is one rigid frame with one place along
+the dock. The dock's axis is the two rails' run averaged and laid flat on
+the ground (`Yard::dock_axis`). The record's single `along_m` is mapped to
+one distance on that axis, between the ends both rails reach, and each foot
+is where its rail's polyline crosses that distance (`cross_at`). The beam
+then has no component along the axis: square at every place, at the rail
+ends, and for every saved place. The dock record already keeps one place
+(`gantry_cm`, along and across), never a place per leg or per rail, so old
+saves load as they are: their place is clamped to the travel as before and
+stands square. No layout or save format changes.
+
+Test: `dock::tests::the_gantry_feet_stand_level_along_the_dock_axis`, on
+yards set out in five spots and turns, at eleven places from end to end and
+places read from records (one before the hook was kept, one past each end):
+both feet within a centimetre of the same distance along the axis, the
+beam's cosine to it under 0.001. Still:
+`docs/screenshots/shipyard-day/07-crane-mode-square.png`.
+
 ## 22. A drained dock stays drained across a reload (owner, 2026-12-05)
 
 The owner: "yard drainage not persistent between save load?" Drained by the

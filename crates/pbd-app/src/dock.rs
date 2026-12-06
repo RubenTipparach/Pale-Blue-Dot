@@ -27,6 +27,25 @@ pub fn cell_foot(cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
     Some((up, up * r))
 }
 
+/// The point on a rail's polyline `pts` that stands `at` metres along
+/// `axis` from `o`: the segment it falls in, by its projection.
+fn cross_at(pts: &[Vec3], o: Vec3, axis: Vec3, at: f32) -> Option<Vec3> {
+    let s = |p: Vec3| (p - o).dot(axis);
+    for w in pts.windows(2) {
+        let (a, b) = (s(w[0]), s(w[1]));
+        let (lo, hi) = (a.min(b), a.max(b));
+        if at >= lo - 1e-4 && at <= hi + 1e-4 {
+            let t = if (b - a).abs() > 1e-6 {
+                (at - a) / (b - a)
+            } else {
+                0.0
+            };
+            return Some(w[0].lerp(w[1], t.clamp(0.0, 1.0)));
+        }
+    }
+    None
+}
+
 /// A plan cell's place along the dock, cell radii.
 fn plan_x(c: (i32, i32)) -> f32 {
     pbd_core::building::plan::middle(c).0
@@ -250,20 +269,69 @@ impl<'a> Yard<'a> {
     /// and the near one at the same place along the dock, so the crane runs
     /// square across it (`vehicle-yards` design 11; the rows start a cell
     /// apart, the office taking one).
+    ///
+    /// The gantry is one rigid frame: both feet come from the one place
+    /// along the dock's axis ([`Self::dock_axis`]), each where its rail
+    /// crosses the line square to the axis there, never from its own rail's
+    /// cells. The plan's `x` does not place rows six apart level on the
+    /// ground, so pairing by it left the feet 2.65 m out of step.
     pub fn gantry_feet(&self, place: gantry::Place) -> Option<(Vec3, Vec3)> {
+        let (far, near) = self.rail_points()?;
+        let (o, axis) = self.dock_axis()?;
+        let s = |p: &Vec3| (*p - o).dot(axis);
+        let span = |p: &[Vec3]| {
+            let v: Vec<f32> = p.iter().map(s).collect();
+            (
+                v.iter().copied().fold(f32::MAX, f32::min),
+                v.iter().copied().fold(f32::MIN, f32::max),
+            )
+        };
+        let ((f0, f1), (n0, n1)) = (span(&far), span(&near));
+        let (lo, hi) = (f0.max(n0), f1.min(n1));
+        let travel = gantry::Travel::of(&self.laid.layout, self.preset);
+        let t = if travel.along_m > 0.0 {
+            (place.along_m / travel.along_m).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let at = lo + t * (hi - lo).max(0.0);
+        Some((cross_at(&far, o, axis, at)?, cross_at(&near, o, axis, at)?))
+    }
+
+    /// Each rail row's points along it on the coping, landward first,
+    /// planet-local: `(far, near)`.
+    fn rail_points(&self) -> Option<(Vec<Vec3>, Vec<Vec3>)> {
         let plan = self.site.body.shipyard.as_ref()?;
         let top = self.preset.top(plan.sea);
         let layout = &self.laid.layout;
         let far_r = layout.far_row();
         let rails = layout.rails();
+        let pts = |row: &Vec<(i32, i32)>| -> Vec<Vec3> {
+            row.iter()
+                .filter_map(|&c| Some(self.foot(c, top)?.1))
+                .collect()
+        };
         let far = rails
             .iter()
             .find(|r| r.first().is_some_and(|c| c.1 == far_r))?;
         let near = rails
             .iter()
             .find(|r| r.first().is_some_and(|c| c.1 != far_r))?;
-        let (x, _) = gantry::on_plan(layout, place);
-        Some((self.row_at(far, x, top)?, self.row_at(near, x, top)?))
+        let (far, near) = (pts(far), pts(near));
+        (far.len() >= 2 && near.len() >= 2).then_some((far, near))
+    }
+
+    /// The dock's axis, planet-local: a point on it and its direction from
+    /// the landward end to the seaward, the two rails' run averaged and
+    /// laid flat on the ground at the yard's middle.
+    pub fn dock_axis(&self) -> Option<(Vec3, Vec3)> {
+        let (far, near) = self.rail_points()?;
+        let run = |p: &[Vec3]| (p[p.len() - 1] - p[0]).normalize_or_zero();
+        let o = (far[0] + near[0]) * 0.5;
+        let up = o.normalize();
+        let d = run(&far) + run(&near);
+        let axis = (d - up * d.dot(up)).normalize_or_zero();
+        (axis != Vec3::ZERO).then_some((o, axis))
     }
 
     /// Its coping lamps as drawn: each lamp cell, where the lamp stands
