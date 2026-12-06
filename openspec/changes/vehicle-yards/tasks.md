@@ -155,3 +155,8 @@ judged against what they would cost.
 ## 21b. Nothing in hand under the crane's view (design 21b)
 
 - [x] 21b.1 The held tool, fist, light and weapon hidden while the build view is on (crane mode, build mode), drawn again on leaving it. Verify: `the_tool_is_put_away_under_the_build_view`; the still `docs/screenshots/shipyard-day/07-crane-mode-day.png` retaken, RTX 3070.
+
+## 22. A drained dock stays drained across a reload (design 22)
+
+- [x] 22.1 The dock's closed edges and lamps set from the save before any planet is built from it (`dock::prime` in the loading thread, `rebuild_planet` and `create_planet`). Verify: `a_reloaded_dock_has_its_walls_before_the_planet_is_built`, `the_builds_flood_stops_at_a_closed_edge`.
+- [ ] 22.2 Drain, quit and load `yard-cp` again; the basin stays dry. For the desktop session's playtest.

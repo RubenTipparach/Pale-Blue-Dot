@@ -91,6 +91,28 @@ pub fn store_dock(save: &mut WorldSave, site: u64, body: &Dock) -> bool {
             &Author::Player(0),
             vec![Record::of(DOCK_KIND, site, DOCK_SCHEMA, body)],
         )
+/// The closed edges and coping lamps `save` holds, read from its records
+/// alone, as [`follow_gates`] reads them.
+pub fn closed_of(save: &WorldSave) -> (Edges, CellLayers) {
+    let data = crate::construction::load();
+    let mut sites = Sites::default();
+    sites.follow(save);
+    let mut builds = crate::builds::Builds::default();
+    builds.follow_save(save);
+    let (closed, _) = gates(save, &sites, &data.presets, &builds.pieces);
+    (closed, lamps(&sites, &data.presets, &builds.pieces))
+}
+
+/// Put `save`'s closed edges and lamps in place before a planet is built
+/// from it (design 22): the build's sea flood and the rule's first ticks
+/// then see the dock's walls and shut gate, and a drained basin stays dry
+/// across a reload.
+pub fn prime(save: &WorldSave) {
+    let (closed, lamps) = closed_of(save);
+    set_closed(Arc::new(closed));
+    set_lamps(Arc::new(lamps));
+}
+
         .is_none()
     {
         return false;
@@ -785,3 +807,6 @@ pub fn plugin(app: &mut App) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reload_tests;

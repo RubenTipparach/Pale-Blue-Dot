@@ -4235,6 +4235,32 @@ mod water_tier_tests {
         );
     }
 
+    /// `vehicle-yards` design 22: a drained dock basin beside the sea. The
+    /// build's flood fills it across an open edge, and stops at a closed
+    /// one (a dock wall), so a tier built with the save's walls in place
+    /// keeps the drained basin dry.
+    #[test]
+    fn the_builds_flood_stops_at_a_closed_edge() {
+        let basin = |closed: bool| {
+            let mut tier = line();
+            // Column 5, next to the sea (column 4), drained from the bed up
+            // to under sea level, as the pump leaves it.
+            carve(&mut tier, 5..=5, BED + 1..=sea_layer() - 1);
+            if closed {
+                tier.water.closed = std::sync::Arc::new(
+                    [pbd_core::building::dock::edge(104, 105)]
+                        .into_iter()
+                        .collect(),
+                );
+            }
+            let seeds = tier.sea_seeds(&Edits::new());
+            tier.flood_from(seeds);
+            tier.columns[5].material(BED + 2)
+        };
+        assert_eq!(basin(false), Material::Water, "open: the sea comes in");
+        assert_eq!(basin(true), Material::Air, "walled: the basin stays dry");
+    }
+
     /// `ocean-environments` B22, the owner's caverns beside the sea: a pit
     /// behind a beach at the sea's level and a cavern opening off it under a
     /// bank are reached by the sea's surface, so the sheet lies over both

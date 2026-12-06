@@ -322,6 +322,8 @@ pub fn prepare(mut save: WorldSave, inputs: Inputs, progress: &Progress) -> Prep
     });
     progress.set(Step::Planet);
     let built = Instant::now();
+    // The docks' walls before the planet's flood (`vehicle-yards` design 22).
+    crate::dock::prime(&save);
     let planet = PreparedPlanet::build(inputs.near, &inputs.columns, &inputs.scatter, &save.edits);
     info!(
         "the planet built once, with the towns' ground, in {:.2} s; the world prepared in {:.2} s",

@@ -785,8 +785,10 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
     let columns = world.resource::<crate::config::ColumnSettings>().clone();
     let scatter = world.resource::<crate::config::ScatterSettings>().clone();
     let built = {
-        let edits = &world.resource::<crate::saves::WorldSave>().edits;
-        build_planet(near, &columns, &scatter, edits, lod::build_threads())
+        let save = world.resource::<crate::saves::WorldSave>();
+        // The docks' walls before the planet's flood (`vehicle-yards` design 22).
+        crate::dock::prime(save);
+        build_planet(near, &columns, &scatter, &save.edits, lod::build_threads())
     };
     install(world, built);
     info!(
@@ -939,6 +941,7 @@ fn create_planet(
         widths,
         ..
     } = taken.unwrap_or_else(|| {
+        crate::dock::prime(&edits);
         build_planet(
             flight.spawn_direction,
             &columns,

@@ -2593,3 +2593,44 @@ are the site's ghosts: the blueprint tint (`ghost_colour`) of unbuilt site
 pieces, here the staging's upright ladders that 28f5e4ee added to the yard
 (design 20), which the older `yard-cp` save has not built. They are
 expected, not a bug, and go once those pieces are built.
+
+## 22. A drained dock stays drained across a reload (owner, 2026-12-05)
+
+The owner: "yard drainage not persistent between save load?" Drained by the
+pump house, quit, loaded: the basin full or part full again.
+
+**Measured in the save** (`saves/yard-cp/edits.v1.log`, read only). The
+pump's cells are journaled: each drain is a run of `@wyard:building-site/1
+<cell> <layer> 0` lines (350 at line 4590, 111 at 5214, 98 at 5461, 350 at
+5576), so candidate 1 (the pump not durable) is out, and the dock's record
+says `Drain` throughout (candidate 3 out). After three of the drains the
+rule, `@wwater:flow/0`, writes water back into basin cells only: 47 cells
+at 4946, 50 at 5099, 50 at 5332, 13 floor cells at 5560. The refills at
+5099 and 5332 are byte for byte the same 114 lines, each following a drain
+and the start-of-session pack lines (5325 to 5331): no play makes the same
+114 writes twice. It is the same world built the same way: a load.
+
+**The cause.** A tier's build floods every air cell under sea level the sea
+reaches (`flood_from`, `volumetric-water` phase 2), and it reads which
+edges water may not cross from `dock::closed_edges()`, a process-wide copy
+that only `follow_gates` writes. `follow_gates` runs in `Update`, once the
+planet exists. The loading thread builds the world's first fine set before
+it, so that build saw no closed edges, or the last world's: the sea walked
+through the dock walls into the drained basin as derived water, and the rule
+then settled it and journaled the settled water, which is what the next
+load reads back. `gate_changed` later closed the edges, but a flood already
+made is not undone by closing them.
+
+**The fix.** The closed edges (and the coping lamps) are a function of the
+save's records alone, so they are put in place from the save before any
+planet is built from it: `dock::prime(&save)` computes them with the same
+`gates` the systems use and sets both, called by the loading thread before
+`PreparedPlanet::build`, by `rebuild_planet`, and by `create_planet` when
+it builds the planet itself. Every flood and every rule tick after a load
+then sees the walls. Saves already holding the journaled refill keep it:
+the pump drains it again (no save is rewritten).
+
+Pinned by `a_reloaded_dock_has_its_walls_before_the_planet_is_built` (the
+reopened save's primed edges are every wall and the shut gate) and
+`the_builds_flood_stops_at_a_closed_edge` (the build's flood does not cross
+a closed edge into a drained cell, and does without it).
