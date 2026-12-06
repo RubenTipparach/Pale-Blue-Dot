@@ -137,3 +137,12 @@ growing are never re-checked.
 - The server's plant decision refuses chili on a temperate place and sows it
   on a tropical swamp.
 - The plant map marks chili on a tropical swamp texel.
+
+## The owner's answer (2026-12-05)
+
+Asked whether the jungle near Huatzico was meant to count as hot (so the fix
+is that its swamp cells take chili) or not: "yes makes sense, wherever chilli
+can grow they can be planted". The rule as built stands: a place takes a crop
+if its biome's climate or its band suits it, and seeds drop and wild plants
+stand only where the planting check accepts them. Still open, not asked for:
+desert sand turns up no seed, so chili seed is never found in a desert.
