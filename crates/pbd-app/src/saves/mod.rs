@@ -945,8 +945,8 @@ impl WorldSave {
             server.water(store, 0, 0, cell, now_s, carried.clone())
         });
         if watered.is_ok() {
-            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA};
-            self.note_record_kinds(&[(BUCKET_KIND, BUCKET_SCHEMA)]);
+            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, CAN_KIND, CAN_SCHEMA};
+            self.note_record_kinds(&[(BUCKET_KIND, BUCKET_SCHEMA), (CAN_KIND, CAN_SCHEMA)]);
         }
         watered
     }

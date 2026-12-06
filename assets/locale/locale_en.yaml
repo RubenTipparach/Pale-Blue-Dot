@@ -756,6 +756,7 @@ farm:
   fertilized: "{crop} fertilized"
   already_growing: Something is growing here
   bucket_empty: The bucket is empty
+  can_empty: The can is empty
   climate_or: "{a} or {b}"
   harvested: "+{produce} {crop}, +{seeds} seed"
   no_room: No room in the pack
@@ -1859,6 +1860,10 @@ item:
     name: passenger car
   tank-engine:
     name: tank engine
+  watering-can:
+    name: watering can
+  full-watering-can:
+    name: full watering can
   incubator:
     name: incubator
   inner-tube:
@@ -2532,6 +2537,12 @@ mission:
     objective:
       "0": Pour water on the field
     title: Water the field
+  watering-can:
+    help: "Make a watering can at the workbench, fill it at water, then press F on a crop."
+    objective:
+      "0": Make a watering can
+      "1": Water crops with the can
+    title: Water with a can
   wood:
     help: Hold G and pick the axe with the wheel, then strike a trunk until the tree falls.
     objective:
@@ -3454,6 +3465,8 @@ recipe:
     name: PASSENGER CAR
   tank-engine:
     name: TANK ENGINE
+  watering-can:
+    name: WATERING CAN
   incubator:
     name: INCUBATOR
   inner-tube:

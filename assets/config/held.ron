@@ -199,6 +199,15 @@
         spear_up: (-0.22, 0.62, -1.0),
         breathe_m: 0.003,
     ),
+    // A bucket or a watering can in hand (`crop-water` design 12): hung
+    // from its bail under the fist, the arm up from below as the tools'
+    // is, the bail running away from the eye so the water shows over the
+    // rim; a breath and a small idle swing.
+    vessel: (
+        hold: (grip: (0.3, -0.08, -0.7), up: (0.45, -0.05, 1.0)),
+        breathe_m: 0.003,
+        swing_rad: 0.02,
+    ),
     // The weapons' swings (`survival-mode` combat C1, task 1.6), from the
     // drafted Weapons tab's In hand view (its RON button prints this block):
     // stage times s; keyed poses, the arm raised about the stroke's shoulder

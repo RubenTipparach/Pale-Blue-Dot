@@ -144,6 +144,9 @@
     // `survival-mode` design 18: the still's fresh water in its cup, drawn
     // by tools/art/still_water_texture.py.
     (name: "still_water", width: 16, height: 16, repeat_m: 0.0),
+    // `crop-water` design 12: sea water in a bucket held in hand, drawn by
+    // tools/art/vessel_art.py.
+    (name: "sea_water", width: 16, height: 16, repeat_m: 0.0),
     // `early-power` design 4 to 6: drawn by tools/art/early_power_art.py.
     (name: "sailcloth", width: 32, height: 32, repeat_m: 2.0),
     // `early-power` design 4 to 6: drawn by tools/art/early_power_art.py.

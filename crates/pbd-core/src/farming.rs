@@ -273,6 +273,8 @@ pub struct FarmSettings {
     pub water_days: f32,
     /// Waterings in one full water bucket.
     pub bucket_waterings: u8,
+    /// Waterings in one full watering can (`crop-water` design 12).
+    pub can_waterings: u8,
     /// Crops need water (`crop-water` design 8).
     pub water: water::WaterSettings,
 }
@@ -300,6 +302,7 @@ impl Default for FarmSettings {
             water_speed: 2.0,
             water_days: 1.0,
             bucket_waterings: 10,
+            can_waterings: 10,
             water: water::WaterSettings::default(),
         }
     }
@@ -340,6 +343,9 @@ impl FarmSettings {
         }
         if self.bucket_waterings == 0 {
             return Err("a bucket waters at least once".into());
+        }
+        if self.can_waterings == 0 {
+            return Err("a watering can waters at least once".into());
         }
         if self.wild_seeds == 0 {
             return Err("a wild plant gives at least one seed".into());
@@ -851,7 +857,6 @@ impl Plot {
 /// 26): one rule for single player and for every joined player.
 pub mod accept {
     use super::{Crop, FarmSettings, Place, Plot, Soil, Stage};
-    use crate::goods::Good;
     use crate::inventory::{Item, Slots};
     use crate::terrain::Material;
 
@@ -944,10 +949,10 @@ pub mod accept {
         Ok((Plot::bare(plot.layer), after, crop, produce, seeds))
     }
 
-    /// Water a crop from the bucket held in `slots` at `now_s` (`crop-water`
-    /// design 4): the plot with `bucket_adds` more moisture. A sea bucket
-    /// waters nothing. The bucket's tenth is the caller's
-    /// ([`super::water::BucketSips::watered_once`]).
+    /// Water a crop from the bucket or the watering can held in `slots` at
+    /// `now_s` (`crop-water` design 4 and 12): the plot with `bucket_adds`
+    /// more moisture. A sea bucket waters nothing. The vessel's share is the
+    /// caller's ([`super::water::BucketSips::watered_once`]).
     pub fn water(
         plot: &Plot,
         farm: &FarmSettings,
@@ -955,9 +960,10 @@ pub mod accept {
         slots: &Slots,
         now_s: f64,
     ) -> Result<Plot, Refused> {
-        match slots.held().map(|s| s.item) {
-            Some(Item::Good(Good::WATER_BUCKET)) => {}
-            Some(Item::Good(Good::SEA_BUCKET)) => return Err(Refused::SaltWater),
+        use super::water::{Fill, Vessel};
+        match Vessel::in_item(slots.held().map(|s| s.item)) {
+            Some((_, Fill::Fresh)) => {}
+            Some((_, Fill::Sea)) => return Err(Refused::SaltWater),
             _ => return Err(Refused::EmptySlot),
         }
         plot.crop().ok_or(Refused::NoCrop)?;

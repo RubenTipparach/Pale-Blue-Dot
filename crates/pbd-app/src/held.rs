@@ -44,14 +44,15 @@ pub mod light;
 pub mod placed;
 pub mod punch;
 pub mod stroke;
+pub mod vessel;
 pub mod weapon;
 pub mod weapon_swing;
 
 /// Whether a hotbar item is drawn in the left hand beside a tool in the
-/// tool slot (`dual-wield`): a weapon or a light. The predicate the drawing
-/// mirrors by.
+/// tool slot (`dual-wield`): a weapon, a light, or a bucket or watering can
+/// (`crop-water` design 12). The predicate the drawing mirrors by.
 pub fn left_handed(item: pbd_core::inventory::Item) -> bool {
-    light::LightKind::of(item).is_some() || works_left(item)
+    light::LightKind::of(item).is_some() || vessel::vessel_of(item).is_some() || works_left(item)
 }
 
 /// Whether a hotbar item drawn in the left hand beside a tool is worked by
@@ -95,6 +96,8 @@ pub struct HeldSettings {
     pub weapon: weapon::WeaponHold,
     /// The weapons' swings (`survival-mode` combat C1).
     pub weapon_swing: weapon_swing::WeaponSwings,
+    /// How a bucket or a watering can is held (`crop-water` design 12).
+    pub vessel: vessel::VesselHold,
     /// The mallet's and the hammers' stroke (`hammers` design 10).
     pub hammer: hammer::HammerSettings,
 }
@@ -298,6 +301,7 @@ impl Default for HeldSettings {
             light: light::LightHold::default(),
             weapon: weapon::WeaponHold::default(),
             weapon_swing: weapon_swing::WeaponSwings::default(),
+            vessel: vessel::VesselHold::default(),
             hammer: hammer::HammerSettings::default(),
         }
     }
@@ -334,6 +338,7 @@ impl HeldSettings {
         self.light.validate()?;
         self.weapon.validate()?;
         self.weapon_swing.validate()?;
+        self.vessel.validate()?;
         self.hammer.validate()?;
         self.rod.validate()
     }
@@ -1194,10 +1199,12 @@ impl Plugin for HeldPlugin {
                     spawn,
                     light::spawn_lights,
                     weapon::spawn_weapons,
+                    vessel::spawn_vessels,
                     carry,
                     hold.in_set(HoldSet),
                     light::hold_lights.in_set(HoldSet),
                     weapon::hold_weapons.in_set(HoldSet),
+                    vessel::hold_vessels.in_set(HoldSet),
                     bend_rod,
                     shade_hands,
                     light_held,
@@ -1795,6 +1802,7 @@ fn hold(
         (
             Without<light::HeldLightView>,
             Without<weapon::HeldWeaponView>,
+            Without<vessel::HeldVesselView>,
         ),
     >,
     mut parts: Query<(&mut Transform, &mut Visibility), Without<Held>>,

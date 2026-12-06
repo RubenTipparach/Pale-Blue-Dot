@@ -971,7 +971,10 @@ pub fn dig_and_place(
     // An empty bucket over open water with no ground in reach (a bank above
     // the sea, run 5): the ray stops at the water, as the bucket's own march
     // below does, so the click has a target and the bucket fills.
-    let empty_bucket = slots.held().map(|stack| stack.item) == Some(Item::Good(Good::BUCKET));
+    // An empty watering can fills at water as the bucket does (`crop-water`
+    // design 12).
+    let empty_bucket = pbd_core::farming::water::Vessel::in_item(slots.held().map(|s| s.item))
+        .is_some_and(|(_, fill)| fill == pbd_core::farming::water::Fill::Empty);
     let target = match target {
         None if empty_bucket => aim::march_to(eye, look, reach, |point| {
             sample_at(&fine, &contact, point).map(|mut s| {
@@ -1410,10 +1413,18 @@ pub fn dig_and_place(
         }
         // The wooden bucket (`water-flow` E11): an empty one takes the
         // source the eye meets, a full one pours where a block would go.
-        if let Some(Item::Good(good)) = slots.held().map(|stack| stack.item)
-            && (good == Good::BUCKET || good == Good::WATER_BUCKET || good == Good::SEA_BUCKET)
+        // The watering can (`crop-water` design 12) fills as the bucket
+        // does, from fresh water only, and never pours.
+        if let Some((vessel, fill)) =
+            pbd_core::farming::water::Vessel::in_item(slots.held().map(|stack| stack.item))
         {
-            let full = good == Good::WATER_BUCKET || good == Good::SEA_BUCKET;
+            use pbd_core::farming::water::{Fill, Unswapped};
+            let full = fill != Fill::Empty;
+            // A full can never pours: nothing is marched or changed.
+            if vessel.swap(fill, false) == Err(Unswapped::NeverPours) {
+                info!("PLACE refused: a watering can never pours");
+                return;
+            }
             // Where the empty bucket meets the water, for its salt
             // (`survival-mode` design 15): the sea's fills a sea bucket.
             let mut met: Option<Vec3> = None;
@@ -1449,15 +1460,18 @@ pub fn dig_and_place(
                 pbd_app::survival::water_source_in(&edits, p, p.length() - planet_radius())
                     == pbd_core::survival::WaterSource::Sea
             });
-            let swapped = if full {
-                Good::BUCKET
-            } else if sea {
-                Good::SEA_BUCKET
-            } else {
-                Good::WATER_BUCKET
+            let swapped = match vessel.swap(fill, sea) {
+                Ok(swapped) => swapped,
+                // A can at the sea: refused plainly, the sea keeps its water.
+                Err(Unswapped::SaltWater) => {
+                    note.say(time.elapsed_secs(), tr("farm.salt_water"));
+                    info!("PLACE refused: a watering can takes no salt water");
+                    return;
+                }
+                Err(Unswapped::NeverPours) => return,
             };
             let poured = full;
-            let salt_poured = good == Good::SEA_BUCKET;
+            let salt_poured = fill == Fill::Sea;
             if apply_edit(
                 &mut Edited {
                     fine: &mut fine,

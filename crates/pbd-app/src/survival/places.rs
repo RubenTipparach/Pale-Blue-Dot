@@ -195,8 +195,14 @@ pub use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
 
 /// The bucket record as saved: none reads as a full bucket.
 pub fn bucket_used(save: &WorldSave) -> BucketSips {
+    vessel_used(save, pbd_core::farming::water::Vessel::Bucket)
+}
+
+/// A vessel's fill record as saved, the bucket's or the watering can's
+/// (`crop-water` design 12): none reads as nothing used.
+pub fn vessel_used(save: &WorldSave, vessel: pbd_core::farming::water::Vessel) -> BucketSips {
     save.records
-        .get(BUCKET_KIND, 0)
+        .get(vessel.record().0, 0)
         .and_then(|r| r.read())
         .unwrap_or_default()
 }
@@ -229,12 +235,16 @@ pub fn water_from_bucket(
     ))
 }
 
-/// The bucket record back to full, after a pour or a fill swapped the
-/// bucket in hand (`crop-watering` 2). Nothing written when it already is.
+/// The fill record of the vessel in hand back to full, after a pour or a
+/// fill swapped it (`crop-watering` 2): the bucket's, or the watering
+/// can's (`crop-water` design 12). Nothing written when it already is.
 pub fn reset_bucket(save: &mut WorldSave, carried: &Slots) {
-    if bucket_used(save) != BucketSips::default() {
-        let record = StoredRecord::of(BUCKET_KIND, 0, BUCKET_SCHEMA, &BucketSips::default());
-        save.store_with_hands(record, BUCKET_SCHEMA, carried);
+    let vessel = pbd_core::farming::water::Vessel::in_item(carried.held().map(|s| s.item))
+        .map_or(pbd_core::farming::water::Vessel::Bucket, |(v, _)| v);
+    if vessel_used(save, vessel) != BucketSips::default() {
+        let (kind, schema) = vessel.record();
+        let record = StoredRecord::of(kind, 0, schema, &BucketSips::default());
+        save.store_with_hands(record, schema, carried);
     }
 }
 

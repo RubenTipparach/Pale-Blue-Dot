@@ -213,6 +213,32 @@ ICONS.update({
 })
 
 
+# The watering can (`crop-water` design 12): a coopered can in the bucket's
+# staves, iron hoops and outline, a carry handle arched over its mouth and a
+# spout rising to an iron rose at the left. Full, its mouth shows the
+# bucket's water and a drop falls from the rose.
+_CAN = [
+    "................", ".......kkkkk....", "......kWwwwWk...", "......kWk.kWk...",
+    "kkkk..kWk.kWk...", "kIIIk.kddddddk..", "kIiIk.kIiiiiIk..", ".kWk..kWwWwWwk..",
+    "..kWk.kWwWwWwk..", "...kWkkIiiiiIk..", "....kWWwWwWwWk..", ".....kkWwWwWwk..",
+    "......kWwWwWwk..", "......kIiiiiIk..", "......kkkkkkkk..", "................",
+]
+
+
+def _full_can():
+    rows = [list(r) for r in _CAN]
+    rows[5][7:13] = list("bBbbBb")
+    rows[8][0] = "b"
+    rows[10][1] = "B"
+    return ["".join(r) for r in rows]
+
+
+ICONS.update({
+    "goods/watering-can": (_CAN, BUCKET),
+    "goods/full-watering-can": (_full_can(), BUCKET),
+})
+
+
 # The dropped pack (`survival-mode` design 8): a leather sack tied at the
 # neck with a rope, its flap and a strap in the hide's browns, standing on
 # the ground where the player fell (a dropped item in the world is its icon).

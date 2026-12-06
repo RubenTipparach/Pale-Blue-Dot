@@ -424,6 +424,10 @@ pub const GOODS: &[GoodRow] = &[
     row("wagon", 1, "items/goods/wagon.png"),
     row("coach", 1, "items/goods/coach.png"),
     row("tank-engine", 1, "items/goods/tank-engine.png"),
+    // ---- crop-water design 12: the watering can, empty and full (fresh
+    // water only); icons by `tools/gen_item_icons.py`.
+    row("watering-can", 1, "items/goods/watering-can.png"),
+    row("full-watering-can", 1, "items/goods/full-watering-can.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -566,6 +570,9 @@ impl Good {
     pub const TAR: Good = by_code_const("tar");
     // land-transport design 22: the railway.
     pub const RAIL_TRACK: Good = by_code_const("rail-track");
+    // crop-water design 12: the watering can.
+    pub const WATERING_CAN: Good = by_code_const("watering-can");
+    pub const FULL_WATERING_CAN: Good = by_code_const("full-watering-can");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {
@@ -758,5 +765,27 @@ mod tests {
             assert_eq!(Good::by_code(code), Some(good));
         }
         assert_eq!(Good::by_code("dragon-egg"), None);
+    }
+
+    /// `crop-water` design 12: the watering can, empty and full, is
+    /// appended after every older row (the tank engine was the last), so no
+    /// saved code moves; each reads back by its code and has its icon.
+    #[test]
+    fn the_watering_can_is_appended() {
+        let last_old = Good::by_code("tank-engine").unwrap().index();
+        for (good, code) in [
+            (Good::WATERING_CAN, "watering-can"),
+            (Good::FULL_WATERING_CAN, "full-watering-can"),
+        ] {
+            assert!(good.index() > last_old, "{code} is appended");
+            assert_eq!(Good::by_code(code), Some(good));
+            assert_eq!(good.row().stack, 1);
+            let path = format!(
+                "{}/../../assets/{}",
+                env!("CARGO_MANIFEST_DIR"),
+                good.icon()
+            );
+            assert!(std::path::Path::new(&path).exists(), "{path}");
+        }
     }
 }

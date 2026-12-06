@@ -140,6 +140,15 @@
             inputs: [("planks", 3), ("rope", 1)],
             outputs: [("bucket", 1)],
         ),
+        // ---- crop-water design 12: the watering can, coopered as the bucket
+        // is; it waters crops and never pours. Unlocked by "Water the field".
+        (
+            code: "watering-can",
+            station: "workbench",
+            secs: 3.0,
+            inputs: [("planks", 4), ("rope", 1)],
+            outputs: [("watering-can", 1)],
+        ),
         // ---- animal-husbandry design 13 (E4): the incubator, set by a lamp.
         (
             code: "incubator",

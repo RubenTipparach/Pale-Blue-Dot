@@ -467,6 +467,14 @@ impl Default for RecipeFile {
                 &[("planks", 3), ("rope", 1)],
                 &[("bucket", 1)],
             ),
+            // crop-water design 12: the watering can.
+            recipe(
+                "watering-can",
+                "workbench",
+                3.0,
+                &[("planks", 4), ("rope", 1)],
+                &[("watering-can", 1)],
+            ),
             recipe(
                 "incubator",
                 "workbench",
@@ -1893,8 +1901,8 @@ mod tests {
         );
         assert_eq!(
             book.at("workbench").count(),
-            73,
-            "with the railway's track and wheels (`land-transport` design 22; its three cars are the rail yard's, design 38), the steam boiler and the steam engine (`steam-and-coal-power` design 4, 5), shaft power's four (`early-power` design 15.3, 16.2), the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            74,
+            "with the watering can (crop-water design 12), the railway's track and wheels (`land-transport` design 22; its three cars are the rail yard's, design 38), the steam boiler and the steam engine (`steam-and-coal-power` design 4, 5), shaft power's four (`early-power` design 15.3, 16.2), the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");

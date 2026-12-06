@@ -2144,11 +2144,12 @@ pub fn draw_well_water(
         return;
     };
     let on_foot = walking.is_some_and(|w| w.active && w.captured) && *screen == Screen::Playing;
-    if !on_foot
-        || hotbar.0.held().map(|s| s.item) != Some(Item::Good(pbd_core::goods::Good::BUCKET))
-    {
+    // An empty bucket or watering can (`crop-water` design 12).
+    let empty = pbd_core::farming::water::Vessel::in_item(hotbar.0.held().map(|s| s.item))
+        .filter(|(_, fill)| *fill == pbd_core::farming::water::Fill::Empty);
+    let Some((vessel, _)) = empty.filter(|_| on_foot) else {
         return;
-    }
+    };
     let Some((camera, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
         return;
     };
@@ -2194,14 +2195,10 @@ pub fn draw_well_water(
     let now = time.elapsed_secs();
     match well::draw(well::finished(&builds.pieces, cell, layer), &hotbar.0) {
         Ok(after) => {
-            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
-            let record = pbd_core::records::Record::of(
-                BUCKET_KIND,
-                0,
-                BUCKET_SCHEMA,
-                &BucketSips::default(),
-            );
-            if save.store_with_hands(record, BUCKET_SCHEMA, &after) {
+            use pbd_core::farming::water::BucketSips;
+            let (kind, schema) = vessel.record();
+            let record = pbd_core::records::Record::of(kind, 0, schema, &BucketSips::default());
+            if save.store_with_hands(record, schema, &after) {
                 hotbar.0 = after;
                 info!("WELL drew water at cell {cell}");
                 // `hammers` design 13: the stone path's Draw water.

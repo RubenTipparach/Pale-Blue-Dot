@@ -14,6 +14,7 @@
 
 use super::planner::WallTunables;
 use super::{Piece, Shape};
+#[cfg(test)]
 use crate::goods::Good;
 use crate::inventory::{Item, Slots, Stack};
 use crate::terrain::Material;
@@ -181,19 +182,22 @@ pub fn finished(pieces: &BTreeMap<u64, Piece>, cell: u32, ground: u16) -> bool {
     pieces.get(&w.id()) == Some(&w)
 }
 
-/// F at a finished well with an empty bucket in hand (design 18): the
-/// bucket is full of fresh water, and the well is not used up. `well` is
-/// whether a finished well is there ([`finished`]).
+/// F at a finished well with an empty bucket or watering can in hand
+/// (design 18; `crop-water` design 12): it is full of fresh water, and the
+/// well is not used up. `well` is whether a finished well is there
+/// ([`finished`]).
 pub fn draw(well: bool, carried: &Slots) -> Result<Slots, Refused> {
+    use crate::farming::water::{Fill, Vessel};
     if !well {
         return Err(Refused::NoWell);
     }
-    if carried.held().map(|s| s.item) != Some(Item::Good(Good::BUCKET)) {
+    let Some((vessel, Fill::Empty)) = Vessel::in_item(carried.held().map(|s| s.item)) else {
         return Err(Refused::NoBucket);
-    }
+    };
+    let full = vessel.filled(false).ok_or(Refused::NoBucket)?;
     let mut after = carried.clone();
     let at = after.selected();
-    after.set(at, Some(Stack::new(Item::Good(Good::WATER_BUCKET), 1)));
+    after.set(at, Some(Stack::new(Item::Good(full), 1)));
     Ok(after)
 }
 
@@ -312,6 +316,15 @@ mod tests {
         let again = draw(true, &hands).unwrap();
         assert_eq!(again, full, "the well is not used up");
         assert_eq!(draw(false, &hands).err(), Some(Refused::NoWell));
+        // `crop-water` design 12: an empty watering can is filled too.
+        hands.set(
+            hands.selected(),
+            Some(Stack::new(Item::Good(Good::WATERING_CAN), 1)),
+        );
+        assert_eq!(
+            draw(true, &hands).unwrap().held().map(|s| s.item),
+            Some(Item::Good(Good::FULL_WATERING_CAN))
+        );
     }
 
     /// `town-growth`'s hook: a well serves `well_serves` (16) residents.

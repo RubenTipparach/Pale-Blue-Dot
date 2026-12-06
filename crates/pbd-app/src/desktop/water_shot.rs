@@ -1,4 +1,4 @@
-//! MEASUREMENT (`crop-water` 5.3): `PBD_WATER_SHOT=<full|empty>:<frame>[:<press>]`,
+//! MEASUREMENT (`crop-water` 5.3, 6.7): `PBD_WATER_SHOT=<full|empty|sea|can|fullcan>:<frame>[:<press>]`,
 //! a capture instrument for the stills of F with a bucket in hand. Once the
 //! walker stands, the look turns onto the ground two metres ahead; on the
 //! FRAME-th frame the block the eye meets is tilled and a wheat sown on it
@@ -28,6 +28,11 @@ pub fn wanted() -> Option<(Item, u32, Option<u32>)> {
     let bucket = match parts.next()? {
         "empty" => Item::Good(Good::BUCKET),
         "torch" => Item::Block(Material::Torch),
+        // `crop-water` design 12: the sea bucket, and the watering can
+        // empty and full.
+        "sea" => Item::Good(Good::SEA_BUCKET),
+        "can" => Item::Good(Good::WATERING_CAN),
+        "fullcan" => Item::Good(Good::FULL_WATERING_CAN),
         _ => Item::Good(Good::WATER_BUCKET),
     };
     let sow = parts.next()?.parse().ok()?;

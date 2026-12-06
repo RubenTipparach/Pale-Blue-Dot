@@ -28,6 +28,7 @@ use pbd_app::planet::{PlanetContact, PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::Localized;
 use pbd_core::column;
+use pbd_core::farming::water::{Fill, Vessel};
 use pbd_core::farming::{
     self, Climate, Crop, PLOT_KIND, PLOT_SCHEMA, Picked, Plot, Stage, WILD_KIND, WILD_SCHEMA,
 };
@@ -342,36 +343,41 @@ fn held_seed(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
     }
 }
 
-/// Whether the selected slot holds a water bucket.
+/// Whether the selected slot holds a bucket or a watering can of fresh
+/// water.
 fn holds_water(slots: Option<&super::slots::Hotbar>) -> bool {
-    held_bucket(slots) == Some(Good::WATER_BUCKET)
+    held_vessel(slots).is_some_and(|(_, fill)| fill == Fill::Fresh)
 }
 
-/// The bucket in the selected slot, full, empty or of sea water, if one is
-/// (`crop-water` design 11).
-fn held_bucket(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
-    match slots?.0.held().map(|s| s.item) {
-        Some(Item::Good(good))
-            if [Good::WATER_BUCKET, Good::BUCKET, Good::SEA_BUCKET].contains(&good) =>
-        {
-            Some(good)
-        }
-        _ => None,
+/// The vessel in the selected slot, a bucket (full, empty or of sea water)
+/// or a watering can (full or empty), if one is (`crop-water` design 11
+/// and 12).
+fn held_vessel(slots: Option<&super::slots::Hotbar>) -> Option<(Vessel, Fill)> {
+    Vessel::in_item(slots?.0.held().map(|s| s.item))
+}
+
+/// What an empty vessel says on F: "The bucket is empty", "The can is
+/// empty".
+fn empty_line(vessel: Vessel) -> Localized {
+    match vessel {
+        Vessel::Bucket => tr("farm.bucket_empty"),
+        Vessel::Can => tr("farm.can_empty"),
     }
 }
 
-/// The Water prompt's line for the bucket in hand (`crop-water` design
-/// 11): the waterings a full one holds, or why it will not water.
-fn bucket_line(bucket: Good, save: &WorldSave, farm: &FarmConfig) -> Localized {
-    if bucket == Good::BUCKET {
-        tr("farm.bucket_empty")
-    } else if bucket == Good::SEA_BUCKET {
-        tr("farm.salt_water")
-    } else {
-        let all = farm.0.bucket_waterings;
-        let sips = pbd_app::survival::rules().drinks.bucket.sips;
-        let left = pbd_app::survival::places::bucket_used(save).waterings_left(sips, all);
-        tr_with("farm.waterings_left", &[("left", &left), ("all", &all)])
+/// The Water prompt's line for the vessel in hand (`crop-water` design 11
+/// and 12): the waterings a full one holds, or why it will not water.
+fn bucket_line((vessel, fill): (Vessel, Fill), save: &WorldSave, farm: &FarmConfig) -> Localized {
+    match fill {
+        Fill::Empty => empty_line(vessel),
+        Fill::Sea => tr("farm.salt_water"),
+        Fill::Fresh => {
+            let all = vessel.waterings(&farm.0);
+            let sips = vessel.sips(pbd_app::survival::rules().drinks.bucket.sips);
+            let left =
+                pbd_app::survival::places::vessel_used(save, vessel).waterings_left(sips, all);
+            tr_with("farm.waterings_left", &[("left", &left), ("all", &all)])
+        }
     }
 }
 
@@ -1006,10 +1012,10 @@ pub fn offer(
             // holds: the waterings left, empty, or salt (design 11).
             FarmAct::Crop {
                 cell, plot, crop, ..
-            } if held_bucket(slots.as_deref()).is_some()
+            } if held_vessel(slots.as_deref()).is_some()
                 && plot.can_water(&farm.0, soil_of(*cell, plot), sun.clock.seconds) =>
             {
-                let bucket = held_bucket(slots.as_deref()).expect("checked");
+                let bucket = held_vessel(slots.as_deref()).expect("checked");
                 Offer::new(Act::Water, crop.row().name())
                     .with_detail(bucket_line(bucket, &save, &farm))
             }
@@ -1118,12 +1124,13 @@ fn water(
             return false;
         }
     };
-    let empty = after.held().map(|s| s.item) == Some(Item::Good(Good::BUCKET));
+    let empty =
+        Vessel::in_item(after.held().map(|s| s.item)).filter(|(_, fill)| *fill == Fill::Empty);
     slots.0 = after;
     note.say(
         wall_s,
-        if empty {
-            tr("farm.bucket_empty")
+        if let Some((vessel, _)) = empty {
+            empty_line(vessel)
         } else {
             tr_with("farm.watered", &[("crop", &crop.row().name())])
         },
@@ -1376,13 +1383,15 @@ pub fn use_key(
                 now_s,
             ) =>
         {
+            let can = held_vessel(Some(&slots)).is_some_and(|(v, _)| v == Vessel::Can);
             if water(
                 &mut save, &mut slots, &farm, cell, crop, now_s, &mut note, wall_s,
             ) {
-                // The starter missions' pour water step (design 4).
+                // The starter missions' pour water step (design 4), and the
+                // can's own (`crop-water` design 12).
                 did.write(pbd_app::missions::Did::new(
                     pbd_core::missions::Kind::Pour,
-                    "water",
+                    if can { "can" } else { "water" },
                     1,
                 ));
             }
@@ -1395,20 +1404,22 @@ pub fn use_key(
             note.say(wall_s, tr("farm.salt_water"));
             return;
         }
-        // An empty bucket says so, and waters nothing (design 11).
+        // An empty bucket or can says so, and waters nothing (design 11
+        // and 12).
         FarmAct::Crop {
             cell,
             plot,
             ripe: false,
             ..
-        } if slots.0.held().map(|s| s.item) == Some(Item::Good(Good::BUCKET))
+        } if held_vessel(Some(&slots)).is_some_and(|(_, fill)| fill == Fill::Empty)
             && plot.can_water(
                 &farm.0,
                 soil_at(&fine, &save, cell, usize::from(plot.layer)),
                 now_s,
             ) =>
         {
-            note.say(wall_s, tr("farm.bucket_empty"));
+            let (vessel, _) = held_vessel(Some(&slots)).expect("checked");
+            note.say(wall_s, empty_line(vessel));
             return;
         }
         FarmAct::Crop {
@@ -3730,6 +3741,26 @@ mod tests {
     /// nothing.
     #[test]
     fn f_with_a_bucket_waters_a_crop_a_tenth_at_a_time() {
+        water_a_tenth_at_a_time(Good::WATER_BUCKET, Good::BUCKET, "The bucket is empty");
+    }
+
+    /// `crop-water` design 12 (owner, 2026-12-05: "a watering bucket thing
+    /// too, so the player can't spill it all over"): the watering can, through
+    /// the same offer, prompt and F path, waters a crop as the bucket does,
+    /// places no water, counts down its own waterings and is an empty can at
+    /// the last, which then says so; its record is the can's, the bucket's
+    /// untouched.
+    #[test]
+    fn f_with_a_watering_can_waters_a_crop_and_never_spills() {
+        water_a_tenth_at_a_time(
+            Good::FULL_WATERING_CAN,
+            Good::WATERING_CAN,
+            "The can is empty",
+        );
+    }
+
+    /// The bucket's and the can's F watering, from `full` to `empty`.
+    fn water_a_tenth_at_a_time(full: Good, empty: Good, empty_says: &str) {
         use bevy::time::TimeUpdateStrategy;
         use pbd_app::interact::{InteractSet, resolve};
         use std::time::Duration;
@@ -3752,12 +3783,10 @@ mod tests {
         let at = hotbar.0.selected();
         hotbar.0.set(
             at,
-            Some(pbd_core::inventory::Stack::new(
-                Item::Good(Good::WATER_BUCKET),
-                1,
-            )),
+            Some(pbd_core::inventory::Stack::new(Item::Good(full), 1)),
         );
-        let waterings = farm.0.bucket_waterings;
+        let (vessel, _) = Vessel::of(full).expect("a vessel");
+        let waterings = vessel.waterings(&farm.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, TransformPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
@@ -3915,7 +3944,7 @@ mod tests {
         assert_eq!(placed(&app), edits, "no water block is placed");
         assert_eq!(
             in_hand(&app),
-            Some(Item::Good(Good::WATER_BUCKET)),
+            Some(Item::Good(full)),
             "water is left in the bucket"
         );
         settle(&mut app);
@@ -3931,11 +3960,7 @@ mod tests {
             sow(&mut app);
             settle(&mut app);
             press_f(&mut app);
-            let want = if n < waterings {
-                Good::WATER_BUCKET
-            } else {
-                Good::BUCKET
-            };
+            let want = if n < waterings { full } else { empty };
             assert_eq!(in_hand(&app), Some(Item::Good(want)), "after {n} waterings");
         }
         // Empty: the prompt still offers the watering and says why not; F
@@ -3944,18 +3969,26 @@ mod tests {
         settle(&mut app);
         assert_eq!(
             prompt(&app),
-            Some((
-                "Water wheat".to_string(),
-                Some("The bucket is empty".to_string())
-            ))
+            Some(("Water wheat".to_string(), Some(empty_says.to_string())))
         );
         let dry = moisture(&app);
+        let edits = placed(&app);
         press_f(&mut app);
-        assert_eq!(moisture(&app), dry, "an empty bucket waters nothing");
-        assert_eq!(in_hand(&app), Some(Item::Good(Good::BUCKET)));
+        assert_eq!(moisture(&app), dry, "an empty vessel waters nothing");
+        assert_eq!(placed(&app), edits, "no water block is ever placed");
+        let other = match vessel {
+            Vessel::Bucket => Vessel::Can,
+            Vessel::Can => Vessel::Bucket,
+        };
+        assert_eq!(
+            pbd_app::survival::places::vessel_used(app.world().resource::<WorldSave>(), other),
+            Default::default(),
+            "the other vessel's count is its own"
+        );
+        assert_eq!(in_hand(&app), Some(Item::Good(empty)));
         assert_eq!(
             app.world().resource::<FarmNote>().text,
-            tr("farm.bucket_empty").to_string().to_uppercase()
+            empty_says.to_uppercase()
         );
     }
 

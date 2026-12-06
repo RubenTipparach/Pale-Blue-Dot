@@ -1502,7 +1502,7 @@ pub fn paint(
 
 // ---------------------------------------------------------------- capture rig
 
-/// `--craft pack|pack-empty|pack-pick|pack-locked|bench|bench-view [metres]`
+/// `--craft pack|pack-empty|pack-pick|pack-locked|bench|bench-can|bench-view [metres]`
 /// (`tool-crafting` tasks 4.2 and 5.5): a measurement instrument for the
 /// headless captures, which have no hands. Through the same durable paths a
 /// player's clicks take: `pack` stocks the slots, queues planks by hand part
@@ -1645,7 +1645,7 @@ pub fn scripted(
         *screen = Screen::Forge;
         return;
     }
-    if scene != "bench" {
+    if scene != "bench" && scene != "bench-can" {
         return;
     }
     slots.give(Item::Good(Good::LOOSE_STONE), 9);
@@ -1664,7 +1664,15 @@ pub fn scripted(
         &mut note,
         wall_s,
     );
-    pick.bench = index_of("workbench", "iron-pickaxe");
+    // `bench-can` (`crop-water` 6.7): the panel on the watering can.
+    pick.bench = index_of(
+        "workbench",
+        if scene == "bench-can" {
+            "watering-can"
+        } else {
+            "iron-pickaxe"
+        },
+    );
     station_at.0 = Some(at);
     *screen = Screen::Forge;
 }
@@ -1680,11 +1688,17 @@ pub fn hover_locked(
     if !launch
         .craft
         .as_ref()
-        .is_some_and(|(scene, _)| scene == "pack-locked")
+        .is_some_and(|(scene, _)| scene == "pack-locked" || scene == "bench-can")
     {
         return;
     }
-    let Some(k) = recipes.0.at("hand").position(|r| r.code == "stone-axe") else {
+    // `bench-can`: the watering can's row at the bench (`crop-water` 6.7).
+    let (station, code) = if launch.craft.as_ref().is_some_and(|(s, _)| s == "bench-can") {
+        ("workbench", "watering-can")
+    } else {
+        ("hand", "stone-axe")
+    };
+    let Some(k) = recipes.0.at(station).position(|r| r.code == code) else {
         return;
     };
     for (row, mut interaction) in &mut rows {

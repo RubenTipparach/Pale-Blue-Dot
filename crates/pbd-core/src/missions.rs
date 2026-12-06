@@ -73,7 +73,8 @@ pub enum Kind {
     Eat,
     /// The clock passed 20:00 with the player near a light they placed.
     Night,
-    /// Water poured from a bucket (`water`).
+    /// Water poured from a bucket or a crop watered from it (`water`), or
+    /// a crop watered with the watering can (`can`).
     Pour,
     /// A fish landed, by its species' name: counted once a name in each
     /// mission ("Three kinds of fish", design "Closing the tree's gaps" G4).
@@ -636,7 +637,10 @@ impl Catalog {
             Kind::Cast => name == "water",
             Kind::Fell => name == "tree",
             Kind::Night => name == "light",
-            Kind::Pour | Kind::Swim => name == "water",
+            // `can`: a crop watered with the watering can (`crop-water`
+            // design 12).
+            Kind::Pour => matches!(name, "water" | "can"),
+            Kind::Swim => name == "water",
             Kind::Waters => matches!(name, "sea" | "fresh"),
             Kind::Reach => matches!(name, "marked" | "reef" | "town"),
             Kind::Board => name == "boat",

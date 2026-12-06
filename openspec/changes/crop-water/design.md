@@ -279,10 +279,13 @@ screenshots).
   `sea_water` 16 px texture, greyer and greener, drawn by
   `tools/art/vessel_art.py` with its manifest row). The variant shown is
   the selected good: `bucket`, `water-bucket`, `sea-bucket`.
-- **Held as the lantern is** (`held::light`, the mockup's `HOLD`): the
-  pickaxe's fist closed on the bail, the bucket hanging under it with the
-  eye's up, low at the side so the water shows over the rim. Its hold is a
-  tunable in `held.ron` (`vessel`). A bucket is **held, not worked**, as a
+- **Hung from the fist as the lantern is** (`held::light`'s hold and
+  hanging frame): the pickaxe's fist closed on the bail, the bucket under
+  it with the eye's up. Unlike the lantern's, the bail runs away from the
+  eye (`held.ron`'s `vessel`: grip (0.3, -0.08, -0.7), bail (0.45,
+  -0.05, 1.0)), so the arm comes up from below as it does for the tools and
+  the water shows over the rim; the lantern's own hold put the sleeve
+  across the whole view (tried in the stills, 2026-12-05). A bucket is **held, not worked**, as a
   light is (`dual-wield` 3c): with a tool in the tool slot it is drawn in
   the left hand and the left button keeps the tool; with none it is in the
   right hand and the fist is put away. It sways with the held lights'
@@ -326,10 +329,11 @@ goods table so no saved code moves.
   `plank`, and a rose at its end, every part one fitted form (the spout
   tapers out of the body, the handle's feet blend into the top). Full, a
   disc of `still_water` shows in the filling hole. Held by its handle as
-  the bucket by its bail, the spout forward across the view.
+  the bucket by its bail, the spout forward and to the inside.
 - **Its icon:** 16 px pixel art in the bucket icons' palette with the 1 px
   outline of the UI rule, empty and full (the full one with water at its
-  mouth and a drop at the rose), by `tools/art/vessel_art.py`.
+  mouth and a drop at the rose), by `tools/gen_item_icons.py` beside the
+  bucket's own.
 
 **The missions** (`starter-missions` design "The watering can after the
 bucket"): finishing "Water the field" unlocks the can's recipe, and a new

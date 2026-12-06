@@ -273,6 +273,20 @@
             objectives: [
                 (kind: pour, what: "water", count: 1),
             ],
+            // crop-water design 12: the can that never spills.
+            unlocks: ["watering-can"],
+        ),
+        // The watering can after the bucket (owner, 2026-12-05): beside the
+        // line, so Harvest wheat still needs only Water the field.
+        (
+            id: "watering-can",
+            branch: "farming",
+            icon: "goods/watering-can",
+            needs: ["water-field"],
+            objectives: [
+                (kind: craft, what: "watering-can|recipe:watering-can", count: 1),
+                (kind: pour, what: "can", count: 3),
+            ],
         ),
         (
             id: "harvest",

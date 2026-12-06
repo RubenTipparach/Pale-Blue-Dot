@@ -823,6 +823,7 @@ impl Launch {
                                 | "pack-pick"
                                 | "pack-locked"
                                 | "bench"
+                                | "bench-can"
                                 | "bench-view"
                                 | "carpenter"
                         ),

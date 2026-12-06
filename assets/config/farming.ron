@@ -27,6 +27,8 @@
     water_speed: 2.0,
     water_days: 1.0,
     bucket_waterings: 10,
+    // crop-water design 12: a full watering can waters this many crops.
+    can_waterings: 10,
     // crop-water (survey G16): moisture 0 dry to 1 waterlogged. Levels are
     // 0..1; a game day is 24 game hours of 120 s of world time.
     water: (

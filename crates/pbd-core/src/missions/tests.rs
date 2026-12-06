@@ -339,7 +339,7 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         .resolve(&shipped_catalog(&book))
         .unwrap()
         .for_mode(Mode::Explorer);
-    assert_eq!(chain.missions.len(), 45);
+    assert_eq!(chain.missions.len(), 46);
     // One parent each, and only `gather` without one.
     for m in &chain.missions {
         assert!(m.needs.len() <= 1, "{}: {:?}", m.id, m.needs);
@@ -445,6 +445,8 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         ev(Kind::Till, "any", 6),
         ev(Kind::Plant, "wheat-seed", 6),
         ev(Kind::Pour, "water", 1),
+        ev(Kind::Craft, "recipe:watering-can", 1),
+        ev(Kind::Pour, "can", 3),
         ev(Kind::Harvest, "wheat", 6),
         ev(Kind::Cook, "flatbread", 2),
         ev(Kind::Harvest, "turnip", 3),
@@ -1373,4 +1375,48 @@ fn a_world_past_the_fire_keeps_its_branches_when_the_sleep_comes_in() {
     assert!(begun.is_done(PATHS_FROM));
     let open: Vec<&str> = begun.open(&chain).map(|m| m.id.as_str()).collect();
     assert!(open.contains(&"rod") && open.contains(&"drink"), "{open:?}");
+}
+
+/// `crop-water` design 12 (owner, 2026-12-05: "this would need to be added
+/// in addition to bucket mission"): the watering can's recipe is locked
+/// until Water the field is done, and Water with a can then opens beside
+/// the line: Harvest wheat still needs Water the field alone. A world that
+/// finished Water the field before this build has the can's step open and
+/// its recipe unlocked; a crop watered with the can counts it.
+#[test]
+fn the_watering_can_follows_the_bucket() {
+    let book = shipped_book();
+    let chain = shipped_file()
+        .resolve(&shipped_catalog(&book))
+        .unwrap()
+        .for_mode(Mode::Explorer);
+    let can = chain
+        .missions
+        .iter()
+        .find(|m| m.id == "watering-can")
+        .expect("Water with a can");
+    assert_eq!(can.needs, ["water-field"]);
+    let harvest = chain.missions.iter().find(|m| m.id == "harvest").unwrap();
+    assert_eq!(harvest.needs, ["water-field"], "not a new gate on the line");
+    assert_eq!(
+        chain.unlocked_by("watering-can").map(|m| m.id.as_str()),
+        Some("water-field")
+    );
+    let mut progress = Progress::default();
+    assert!(!chain.recipe_open(&progress, "watering-can", &[], false));
+    // An old world past Water the field.
+    progress.done.insert("water-field".to_string());
+    assert!(chain.recipe_open(&progress, "watering-can", &[], false));
+    progress.record(
+        &chain,
+        &Happened::new(Kind::Craft, "recipe:watering-can", 1),
+        &none,
+    );
+    progress.record(&chain, &Happened::new(Kind::Pour, "water", 3), &none);
+    assert!(
+        !progress.is_done("watering-can"),
+        "a bucket's watering is not the can's"
+    );
+    progress.record(&chain, &Happened::new(Kind::Pour, "can", 3), &none);
+    assert!(progress.is_done("watering-can"));
 }

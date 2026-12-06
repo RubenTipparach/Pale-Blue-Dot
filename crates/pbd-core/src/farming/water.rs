@@ -490,5 +490,127 @@ impl BucketSips {
     }
 }
 
+/// The watering can's fill (`crop-water` design 12): one record of each
+/// player's, by the player's number, its `watered` the waterings taken
+/// (`taken` stays nought: a can is never drunk from); none reads as nothing
+/// used.
+pub const CAN_KIND: &str = "watering-can";
+pub const CAN_SCHEMA: u32 = 1;
+
+/// What waters a crop from the hand (`crop-water` design 12): the bucket,
+/// which also pours and is drunk from, and the watering can, which only
+/// waters. The fill is the good, so the slot's icon shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vessel {
+    Bucket,
+    Can,
+}
+
+/// Why the right button leaves a vessel as it is ([`Vessel::swap`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unswapped {
+    /// A full watering can: it never pours.
+    NeverPours,
+    /// An empty watering can at the sea: it takes no salt water.
+    SaltWater,
+}
+
+/// What a vessel holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fill {
+    Empty,
+    Fresh,
+    Sea,
+}
+
+impl Vessel {
+    /// The vessel a good is, and what it holds; `None` for any other good.
+    pub fn of(good: crate::goods::Good) -> Option<(Vessel, Fill)> {
+        use crate::goods::Good;
+        Some(match good {
+            g if g == Good::BUCKET => (Vessel::Bucket, Fill::Empty),
+            g if g == Good::WATER_BUCKET => (Vessel::Bucket, Fill::Fresh),
+            g if g == Good::SEA_BUCKET => (Vessel::Bucket, Fill::Sea),
+            g if g == Good::WATERING_CAN => (Vessel::Can, Fill::Empty),
+            g if g == Good::FULL_WATERING_CAN => (Vessel::Can, Fill::Fresh),
+            _ => return None,
+        })
+    }
+
+    /// The vessel in a slot's item, and what it holds.
+    pub fn in_item(item: Option<crate::inventory::Item>) -> Option<(Vessel, Fill)> {
+        match item? {
+            crate::inventory::Item::Good(good) => Self::of(good),
+            _ => None,
+        }
+    }
+
+    /// The good this vessel is, empty.
+    pub fn empty(self) -> crate::goods::Good {
+        match self {
+            Vessel::Bucket => crate::goods::Good::BUCKET,
+            Vessel::Can => crate::goods::Good::WATERING_CAN,
+        }
+    }
+
+    /// What filling it at water gives: its full good, or `None` where it
+    /// takes no water there. A can refuses the sea; there is no can of
+    /// sea water.
+    pub fn filled(self, sea: bool) -> Option<crate::goods::Good> {
+        use crate::goods::Good;
+        match (self, sea) {
+            (Vessel::Bucket, false) => Some(Good::WATER_BUCKET),
+            (Vessel::Bucket, true) => Some(Good::SEA_BUCKET),
+            (Vessel::Can, false) => Some(Good::FULL_WATERING_CAN),
+            (Vessel::Can, true) => None,
+        }
+    }
+
+    /// Whether the right button pours it out where a block would go: the
+    /// bucket only. A can never spills.
+    pub fn pours(self) -> bool {
+        self == Vessel::Bucket
+    }
+
+    /// What the right button swaps this vessel, holding `fill`, for: a full
+    /// one pours and is empty after, an empty one fills at the water the
+    /// eye meets (`sea` whether that is the sea's). A full can never pours,
+    /// and an empty can is refused the sea; either way nothing in the world
+    /// changes.
+    pub fn swap(self, fill: Fill, sea: bool) -> Result<crate::goods::Good, Unswapped> {
+        match fill {
+            Fill::Empty => self.filled(sea).ok_or(Unswapped::SaltWater),
+            Fill::Fresh | Fill::Sea if self.pours() => Ok(self.empty()),
+            Fill::Fresh | Fill::Sea => Err(Unswapped::NeverPours),
+        }
+    }
+
+    /// Its fill record's kind and schema.
+    pub fn record(self) -> (&'static str, u32) {
+        match self {
+            Vessel::Bucket => (BUCKET_KIND, BUCKET_SCHEMA),
+            Vessel::Can => (CAN_KIND, CAN_SCHEMA),
+        }
+    }
+
+    /// Waterings a full one holds.
+    pub fn waterings(self, farm: &super::FarmSettings) -> u8 {
+        match self {
+            Vessel::Bucket => farm.bucket_waterings,
+            Vessel::Can => farm.can_waterings,
+        }
+    }
+
+    /// Sips a full one gives (`survival-mode` design 15): a bucket's
+    /// `bucket_sips`; a can is never drunk from, so its waterings alone use
+    /// it up.
+    pub fn sips(self, bucket_sips: u8) -> u8 {
+        match self {
+            Vessel::Bucket => bucket_sips,
+            Vessel::Can => 1,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

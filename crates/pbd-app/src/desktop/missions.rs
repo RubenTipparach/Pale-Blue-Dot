@@ -778,6 +778,9 @@ pub(super) fn script() -> Vec<Scripted> {
     steps.extend(n(6, S::Did(Kind::Till, "block:grass")));
     steps.extend(n(6, S::Planted("wheat")));
     steps.push(S::Did(Kind::Pour, "water"));
+    // Water with a can (`crop-water` design 12).
+    steps.push(S::Did(Kind::Craft, "recipe:watering-can"));
+    steps.extend(n(3, S::Did(Kind::Pour, "can")));
     steps.extend([
         S::Gained(good("wheat"), 6, Harvested),
         S::Cooked("flatbread", 2),

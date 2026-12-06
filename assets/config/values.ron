@@ -392,5 +392,8 @@
         ("part-airship-fin", 40, goods),
         ("part-ballast-tank", 60, goods),
         ("part-mooring-cone", 70, goods),
+        // crop-water design 12: the watering can, empty and full.
+        ("watering-can", 8, goods),
+        ("full-watering-can", 8, goods),
     ],
 )

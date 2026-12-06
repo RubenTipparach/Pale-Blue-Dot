@@ -81,5 +81,6 @@ that rule, so it gets a change of its own rather than a line in
 - No save is reset and no planted crop dies on load (design 7).
 - Design 12: two goods appended (`watering-can`, `full-watering-can`), a
   `watering-can` record, a recipe and a mission appended;
-  `held_vessels.glb` from `tools/art/vessel_models.py`, the can's icons and
-  a `sea_water` texture from `tools/art/vessel_art.py`; `held::vessel`.
+  `held_vessels.glb` from `tools/art/vessel_models.py`, the can's icons
+  from `tools/gen_item_icons.py`, a `sea_water` texture from
+  `tools/art/vessel_art.py`; `held::vessel`.

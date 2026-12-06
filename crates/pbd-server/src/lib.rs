@@ -1476,7 +1476,7 @@ impl Server {
         now_s: f64,
         slots: Slots,
     ) -> Result<Slots, Refusal> {
-        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+        use pbd_core::farming::water::{BucketSips, Vessel};
         if !self.players.contains_key(&player) {
             return Err(Refusal::Cheat);
         }
@@ -1488,23 +1488,30 @@ impl Server {
             Ok(wet) => wet,
             Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
         };
+        // The vessel in hand, a bucket or a watering can (design 12): its
+        // own record counts its waterings.
+        let Some((vessel, _)) = Vessel::in_item(slots.held().map(|s| s.item)) else {
+            return Err(self.refuse_hands(player, id, Refusal::NoCrop));
+        };
+        let (kind, schema) = vessel.record();
         let used: BucketSips = store
-            .record(BUCKET_KIND, u64::from(player))
+            .record(kind, u64::from(player))
             .and_then(|r| r.read())
             .unwrap_or_default();
-        let (used, empty) = used.watered_once(self.bucket_sips, self.farm.bucket_waterings);
+        let (used, empty) =
+            used.watered_once(vessel.sips(self.bucket_sips), vessel.waterings(&self.farm));
         let mut after = slots;
         if empty {
             let at = after.selected();
             after.set(
                 at,
                 Some(pbd_core::inventory::Stack::new(
-                    pbd_core::inventory::Item::Good(pbd_core::goods::Good::BUCKET),
+                    pbd_core::inventory::Item::Good(vessel.empty()),
                     1,
                 )),
             );
         }
-        let bucket = Record::of(BUCKET_KIND, u64::from(player), BUCKET_SCHEMA, &used);
+        let bucket = Record::of(kind, u64::from(player), schema, &used);
         if !store.commit_record(&Author::Player(player), bucket) {
             return Err(self.refuse_hands(player, id, Refusal::NotSaved));
         }
@@ -1526,7 +1533,7 @@ impl Server {
     ) -> Result<Slots, Refusal> {
         use pbd_core::building::well;
         use pbd_core::building::{PIECE_RECORD, PieceBody};
-        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips, Vessel};
         if !self.players.contains_key(&player) {
             return Err(Refusal::Cheat);
         }
@@ -1540,12 +1547,11 @@ impl Server {
             Ok(after) => after,
             Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
         };
-        let bucket = Record::of(
-            BUCKET_KIND,
-            u64::from(player),
-            BUCKET_SCHEMA,
-            &BucketSips::default(),
-        );
+        // The filled vessel's waterings start over (design 12: a can's
+        // record, a bucket's).
+        let (kind, schema) = Vessel::in_item(after.held().map(|s| s.item))
+            .map_or((BUCKET_KIND, BUCKET_SCHEMA), |(v, _)| v.record());
+        let bucket = Record::of(kind, u64::from(player), schema, &BucketSips::default());
         if !store.commit_record_with_hands(&Author::Player(player), bucket, &after) {
             return Err(self.refuse_hands(player, id, Refusal::NotSaved));
         }

@@ -503,3 +503,71 @@ fn a_bucket_says_the_waterings_it_holds() {
     };
     assert_eq!(sipped.waterings_left(4, 10), 7);
 }
+
+/// `crop-water` design 12: the watering can waters as a full bucket does,
+/// an empty one waters nothing; it fills only with fresh water, never pours,
+/// and its waterings are its own record's, `can_waterings` of them.
+#[test]
+fn a_watering_can_waters_never_pours_and_refuses_the_sea() {
+    let f = farm();
+    let plot = Plot::sown(7, Crop::WHEAT, 0.0);
+    let can = accept::water(&plot, &f, SOIL, &bucket(Good::FULL_WATERING_CAN), 10.0).unwrap();
+    let by_bucket = accept::water(&plot, &f, SOIL, &bucket(Good::WATER_BUCKET), 10.0).unwrap();
+    assert_eq!(can, by_bucket, "a can's watering is a bucket's");
+    assert_eq!(
+        accept::water(&plot, &f, SOIL, &bucket(Good::WATERING_CAN), 10.0).err(),
+        Some(Refused::EmptySlot)
+    );
+    assert_eq!(
+        Vessel::of(Good::FULL_WATERING_CAN),
+        Some((Vessel::Can, Fill::Fresh))
+    );
+    assert_eq!(
+        Vessel::of(Good::WATERING_CAN),
+        Some((Vessel::Can, Fill::Empty))
+    );
+    assert_eq!(
+        Vessel::of(Good::SEA_BUCKET),
+        Some((Vessel::Bucket, Fill::Sea))
+    );
+    assert_eq!(Vessel::of(Good::FERTILIZER), None);
+    assert_eq!(Vessel::Can.filled(false), Some(Good::FULL_WATERING_CAN));
+    assert_eq!(Vessel::Can.filled(true), None, "no can of sea water");
+    assert_eq!(Vessel::Bucket.filled(true), Some(Good::SEA_BUCKET));
+    assert!(Vessel::Bucket.pours() && !Vessel::Can.pours());
+    // The right button: a full can never pours, an empty one is refused
+    // the sea; the bucket pours and fills at either, as before.
+    assert_eq!(
+        Vessel::Can.swap(Fill::Fresh, false),
+        Err(Unswapped::NeverPours)
+    );
+    assert_eq!(
+        Vessel::Can.swap(Fill::Empty, true),
+        Err(Unswapped::SaltWater)
+    );
+    assert_eq!(
+        Vessel::Can.swap(Fill::Empty, false),
+        Ok(Good::FULL_WATERING_CAN)
+    );
+    assert_eq!(Vessel::Bucket.swap(Fill::Sea, false), Ok(Good::BUCKET));
+    assert_eq!(Vessel::Bucket.swap(Fill::Empty, true), Ok(Good::SEA_BUCKET));
+    assert_eq!(
+        Vessel::Bucket.swap(Fill::Empty, false),
+        Ok(Good::WATER_BUCKET)
+    );
+    assert_eq!(Vessel::Can.record(), (CAN_KIND, CAN_SCHEMA));
+    assert_ne!(
+        CAN_KIND, BUCKET_KIND,
+        "a can's waterings never share a bucket's count"
+    );
+    // Ten waterings use a full can up, sips or none.
+    let n = Vessel::Can.waterings(&f);
+    assert_eq!(n, 10);
+    let mut used = BucketSips::default();
+    for k in 1..=n {
+        assert_eq!(used.waterings_left(Vessel::Can.sips(4), n), n - k + 1);
+        let (next, empty) = used.watered_once(Vessel::Can.sips(4), n);
+        assert_eq!(empty, k == n, "watering {k}");
+        used = next;
+    }
+}
